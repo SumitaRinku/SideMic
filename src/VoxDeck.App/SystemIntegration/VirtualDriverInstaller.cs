@@ -1,0 +1,383 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
+using VoxDeck.App.Audio;
+using VoxDeck.App.Models;
+
+namespace VoxDeck.App.SystemIntegration;
+
+public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceService)
+{
+    public const string OfficialPageUrl = "https://vb-audio.com/Cable/";
+    public const string FallbackZipUrl = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip";
+
+    [GeneratedRegex(@"https?://download\.vb-audio\.com/Download_CABLE/VBCABLE_Driver_Pack\d+\.zip", RegexOptions.IgnoreCase)]
+    private static partial Regex VbCableZipRegex();
+
+    public static string ParseLatestDownloadUrl(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return FallbackZipUrl;
+        var matches = VbCableZipRegex().Matches(html);
+        if (matches.Count == 0) return FallbackZipUrl;
+
+        string best = FallbackZipUrl;
+        int bestNum = -1;
+        foreach (Match m in matches)
+        {
+            var digits = Regex.Match(m.Value, @"Pack(\d+)\.zip", RegexOptions.IgnoreCase);
+            int num = digits.Success && int.TryParse(digits.Groups[1].Value, out int parsed) ? parsed : 0;
+            if (num > bestNum)
+            {
+                bestNum = num;
+                best = m.Value;
+            }
+        }
+        return best;
+    }
+
+    public static void OpenOfficialPage()
+    {
+        Process.Start(new ProcessStartInfo(OfficialPageUrl) { UseShellExecute = true });
+    }
+
+    public async Task<bool> InstallOnlineAsync(
+        IProgress<DriverInstallProgress> progress,
+        CancellationToken ct = default)
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"VoxDeck_VBCable_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        var zipPath = Path.Combine(tempRoot, "vbcable.zip");
+
+        try
+        {
+            progress.Report(new DriverInstallProgress
+            {
+                Stage = "resolving",
+                Percent = 5,
+                Message = "正在获取 VB-Audio Virtual Cable 官方最新版链接..."
+            });
+
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("VoxDeck/1.0 (+https://vb-audio.com)");
+
+            string downloadUrl = FallbackZipUrl;
+            try
+            {
+                var html = await http.GetStringAsync(OfficialPageUrl, ct);
+                downloadUrl = ParseLatestDownloadUrl(html);
+            }
+            catch
+            {
+                // Fall back to known official URL
+            }
+
+            progress.Report(new DriverInstallProgress
+            {
+                Stage = "downloading",
+                Percent = 12,
+                Message = $"正在下载官方驱动安装包 ({Path.GetFileName(downloadUrl)})..."
+            });
+
+            using (var resp = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
+            {
+                resp.EnsureSuccessStatusCode();
+                long? totalBytes = resp.Content.Headers.ContentLength;
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                await using var fs = File.Create(zipPath);
+
+                var buf = new byte[65536];
+                long totalRead = 0;
+                int read;
+                while ((read = await stream.ReadAsync(buf, ct)) > 0)
+                {
+                    await fs.WriteAsync(buf.AsMemory(0, read), ct);
+                    totalRead += read;
+                    if (totalBytes is > 0)
+                    {
+                        int pct = 12 + (int)(totalRead * 53.0 / totalBytes.Value);
+                        progress.Report(new DriverInstallProgress
+                        {
+                            Stage = "downloading",
+                            Percent = Math.Clamp(pct, 12, 65),
+                            Message = $"正在下载驱动 ({totalRead / 1024} KB / {totalBytes.Value / 1024} KB)..."
+                        });
+                    }
+                }
+            }
+
+            return await ExtractVerifyAndInstallAsync(zipPath, tempRoot, progress, ct);
+        }
+        catch (Exception ex)
+        {
+            progress.Report(new DriverInstallProgress
+            {
+                Stage = "error",
+                Percent = 100,
+                Completed = true,
+                Success = false,
+                Message = $"安装失败: {ex.Message}"
+            });
+            return false;
+        }
+        finally
+        {
+            TryCleanupDir(tempRoot);
+        }
+    }
+
+    public async Task<bool> InstallFromLocalZipAsync(
+        string zipPath,
+        IProgress<DriverInstallProgress> progress,
+        CancellationToken ct = default)
+    {
+        if (!File.Exists(zipPath))
+        {
+            progress.Report(new DriverInstallProgress
+            {
+                Stage = "error",
+                Percent = 100,
+                Completed = true,
+                Success = false,
+                Message = "找不到指定的本地驱动 ZIP 文件。"
+            });
+            return false;
+        }
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"VoxDeck_VBCable_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            return await ExtractVerifyAndInstallAsync(zipPath, tempRoot, progress, ct);
+        }
+        catch (Exception ex)
+        {
+            progress.Report(new DriverInstallProgress
+            {
+                Stage = "error",
+                Percent = 100,
+                Completed = true,
+                Success = false,
+                Message = $"安装失败: {ex.Message}"
+            });
+            return false;
+        }
+        finally
+        {
+            TryCleanupDir(tempRoot);
+        }
+    }
+
+    private async Task<bool> ExtractVerifyAndInstallAsync(
+        string zipPath,
+        string tempRoot,
+        IProgress<DriverInstallProgress> progress,
+        CancellationToken ct)
+    {
+        progress.Report(new DriverInstallProgress
+        {
+            Stage = "extracting",
+            Percent = 68,
+            Message = "正在解压驱动包..."
+        });
+
+        var extractDir = Path.Combine(tempRoot, "extracted");
+        ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+
+        string exeName = Environment.Is64BitOperatingSystem ? "VBCABLE_Setup_x64.exe" : "VBCABLE_Setup.exe";
+        var setupExe = Directory.GetFiles(extractDir, exeName, SearchOption.AllDirectories).FirstOrDefault()
+                       ?? Directory.GetFiles(extractDir, "VBCABLE_Setup*.exe", SearchOption.AllDirectories).FirstOrDefault();
+
+        if (setupExe is null)
+        {
+            throw new InvalidOperationException("驱动压缩包中未找到 VBCABLE_Setup_x64.exe。");
+        }
+
+        progress.Report(new DriverInstallProgress
+        {
+            Stage = "verifying",
+            Percent = 74,
+            Message = "正在校验官方数字签名..."
+        });
+
+        if (!VerifyAuthenticodePublisher(setupExe, "VB-AUDIO", out string sigReason))
+        {
+            throw new InvalidOperationException($"驱动数字签名校验未通过 ({sigReason})，已中止安装以保障系统安全。");
+        }
+
+        progress.Report(new DriverInstallProgress
+        {
+            Stage = "installing",
+            Percent = 80,
+            Message = "请在弹出的 UAC 窗口中点击“是”以静默安装虚拟麦克风驱动..."
+        });
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = setupExe,
+            Arguments = "-i -h",
+            WorkingDirectory = Path.GetDirectoryName(setupExe)!,
+            UseShellExecute = true,
+            Verb = "runas"
+        };
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("未能启动安装程序。");
+        await proc.WaitForExitAsync(ct);
+
+        progress.Report(new DriverInstallProgress
+        {
+            Stage = "detecting",
+            Percent = 90,
+            Message = "安装完成，正在检测虚拟音频设备上线..."
+        });
+
+        for (int i = 0; i < 20; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var inv = deviceService.GetInventory();
+            var vbPair = inv.VirtualPairs.FirstOrDefault(p =>
+                p.Family.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase) &&
+                p.RenderDevice is not null);
+
+            if (vbPair is not null)
+            {
+                deviceService.FixEndpointAudioHealth(vbPair.CaptureDevice.Id);
+                if (vbPair.RenderDevice is not null)
+                {
+                    deviceService.FixEndpointAudioHealth(vbPair.RenderDevice.Id);
+                }
+
+                progress.Report(new DriverInstallProgress
+                {
+                    Stage = "done",
+                    Percent = 100,
+                    Completed = true,
+                    Success = true,
+                    Message = $"安装成功！已自动绑定虚拟麦克风：{vbPair.CaptureDevice.FriendlyName}"
+                });
+                return true;
+            }
+            await Task.Delay(500, ct);
+        }
+
+        progress.Report(new DriverInstallProgress
+        {
+            Stage = "done",
+            Percent = 100,
+            Completed = true,
+            Success = false,
+            Message = "安装程序已退出，但暂未枚举到虚拟设备。可能需要重启电脑一次后即可使用。"
+        });
+        return false;
+    }
+
+    public static bool VerifyAuthenticodePublisher(string exePath, string expectedPublisherSubstring, out string reason)
+    {
+        try
+        {
+            if (!WinTrustVerifyFile(exePath))
+            {
+                reason = "Windows Authenticode 签名链验证失败";
+                return false;
+            }
+
+            using var cert = X509CertificateLoader.LoadCertificateFromFile(exePath);
+            if (!cert.Subject.Contains(expectedPublisherSubstring, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = $"签名证书主体不匹配: {cert.Subject}";
+                return false;
+            }
+
+            reason = "OK";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            reason = ex.Message;
+            return false;
+        }
+    }
+
+    #region WinVerifyTrust P/Invoke
+
+    private static readonly Guid WinTrustActionGenericVerifyV2 = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+    [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
+    private static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, ref WINTRUST_DATA pWVTData);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WINTRUST_FILE_INFO
+    {
+        public uint cbStruct;
+        public string pcwszFilePath;
+        public IntPtr hFile;
+        public IntPtr pgKnownSubject;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WINTRUST_DATA
+    {
+        public uint cbStruct;
+        public IntPtr pPolicyCallbackData;
+        public IntPtr pSIPClientData;
+        public uint dwUIChoice;
+        public uint fdwRevocationChecks;
+        public uint dwUnionChoice;
+        public IntPtr pFile;
+        public uint dwStateAction;
+        public IntPtr hWVTStateData;
+        public string? pwszURLReference;
+        public uint dwProvFlags;
+        public uint dwUIContext;
+        public IntPtr pSignatureSettings;
+    }
+
+    private static bool WinTrustVerifyFile(string filePath)
+    {
+        var fileInfo = new WINTRUST_FILE_INFO
+        {
+            cbStruct = (uint)Marshal.SizeOf<WINTRUST_FILE_INFO>(),
+            pcwszFilePath = filePath
+        };
+
+        IntPtr fileInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf<WINTRUST_FILE_INFO>());
+        try
+        {
+            Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
+            var data = new WINTRUST_DATA
+            {
+                cbStruct = (uint)Marshal.SizeOf<WINTRUST_DATA>(),
+                dwUIChoice = 2, // WTD_UI_NONE
+                fdwRevocationChecks = 0, // WTD_REVOKE_NONE
+                dwUnionChoice = 1, // WTD_CHOICE_FILE
+                pFile = fileInfoPtr,
+                dwStateAction = 1, // WTD_STATEACTION_VERIFY
+                dwProvFlags = 0x00000010 // WTD_REVOCATION_CHECK_NONE
+            };
+
+            int result = WinVerifyTrust(IntPtr.Zero, WinTrustActionGenericVerifyV2, ref data);
+            data.dwStateAction = 2; // WTD_STATEACTION_CLOSE
+            WinVerifyTrust(IntPtr.Zero, WinTrustActionGenericVerifyV2, ref data);
+            return result == 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(fileInfoPtr);
+        }
+    }
+
+    #endregion
+
+    private static void TryCleanupDir(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+        catch
+        {
+            // Best effort
+        }
+    }
+}

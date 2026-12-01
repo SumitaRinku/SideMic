@@ -1,0 +1,152 @@
+export type PlayMode = 'Overlap' | 'Restart' | 'Exclusive' | 'Hold'
+export type AudioFlow = 'Render' | 'Capture'
+export type ThemeMode = 'dark' | 'light'
+export type LanguageCode = 'zh-CN' | 'en-US'
+export type ViewMode = 'grid' | 'list'
+export type SortMode = 'recent' | 'name' | 'plays' | 'duration'
+
+export interface SoundClip {
+  id: string
+  name: string
+  filePath: string
+  categoryId: string
+  color: string
+  icon: string
+  gainDb: number
+  trimStartSec: number
+  trimEndSec: number
+  fadeInSec: number
+  fadeOutSec: number
+  speed: number
+  pitchSemitones: number
+  playMode: PlayMode
+  loop: boolean
+  hotkey: string
+  favorite: boolean
+  durationSec: number
+  peakDb: number
+  rmsDb: number
+  waveformPeaks: number[]
+  createdAtUtc: string
+  playCount: number
+}
+
+export interface Category {
+  id: string
+  name: string
+  color: string
+  order: number
+}
+
+export interface AppSettings {
+  targetVirtualMicId: string | null
+  targetVirtualRenderId: string | null
+  manualRenderMode: boolean
+  physicalMicId: string | null
+  micPassthroughEnabled: boolean
+  micGainDb: number
+  micMuted: boolean
+  noiseGateEnabled: boolean
+  noiseGateThresholdDb: number
+  virtualOutputVolume: number
+  soundboardMuted: boolean
+  monitorDeviceId: string | null
+  monitorEnabled: boolean
+  monitorVolume: number
+  duckingEnabled: boolean
+  duckingAmountDb: number
+  normalizeTargetDb: number
+  stopAllHotkey: string
+  toggleMicMuteHotkey: string
+  toggleSoundboardMuteHotkey: string
+  theme: ThemeMode
+  language: LanguageCode
+  minimizeToTray: boolean
+  launchOnStartup: boolean
+  copyFilesToLibrary: boolean
+  viewMode: ViewMode
+}
+
+export interface AudioDeviceInfo {
+  id: string
+  friendlyName: string
+  deviceInterfaceName: string
+  dataFlow: AudioFlow
+  isDefault: boolean
+  isVirtual: boolean
+  virtualFamily: string
+  volumeScalar: number
+  isMuted: boolean
+  sampleRate: number
+  channels: number
+}
+
+export interface VirtualMicPair {
+  captureDevice: AudioDeviceInfo
+  renderDevice: AudioDeviceInfo | null
+  family: string
+  isHealthy: boolean
+  renderMuted: boolean
+  renderLowVolume: boolean
+  captureMuted: boolean
+  captureLowVolume: boolean
+}
+
+export interface DeviceInventory {
+  renderDevices: AudioDeviceInfo[]
+  captureDevices: AudioDeviceInfo[]
+  virtualPairs: VirtualMicPair[]
+}
+
+export interface ActiveVoiceState {
+  voiceId: string
+  clipId: string
+  name: string
+  color: string
+  positionSec: number
+  trimStartSec: number
+  trimEndSec: number
+  durationSec: number
+  isPaused: boolean
+  isLooping: boolean
+  isLocalPreviewOnly: boolean
+}
+
+export interface MeterSnapshot {
+  soundboardPeak: number
+  soundboardRms: number
+  micPeak: number
+  micRms: number
+  virtualOutPeak: number
+  virtualOutRms: number
+  monitorPeak: number
+  monitorRms: number
+  micGateOpen: boolean
+  duckingActive: boolean
+}
+
+export interface DriverInstallProgress {
+  stage: string
+  percent: number
+  message: string
+  completed: boolean
+  success: boolean
+}
+
+export interface LoopbackTestResult {
+  passed: boolean
+  peakDb: number
+  rmsDb: number
+  message: string
+}
+
+export interface InitialAppState {
+  settings: AppSettings
+  categories: Category[]
+  clips: SoundClip[]
+  devices: DeviceInventory
+  activeVoices: ActiveVoiceState[]
+  ffmpegAvailable: boolean
+  dataDirectory: string
+  appVersion: string
+}

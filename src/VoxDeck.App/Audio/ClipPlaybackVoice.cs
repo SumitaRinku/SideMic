@@ -1,0 +1,381 @@
+using NAudio.Wave;
+using VoxDeck.App.Models;
+
+namespace VoxDeck.App.Audio;
+
+public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
+{
+    private const int SampleRate = AudioClipDecoder.TargetSampleRate;
+    private const int Channels = AudioClipDecoder.TargetChannels;
+
+    private readonly object _stateLock = new();
+    private readonly WaveStream? _ownedStream;
+    private readonly ISampleProvider? _streamProvider;
+    private readonly float[]? _cachedSamples;
+    private readonly RawSegmentProvider _segmentProvider;
+    private readonly SoundTouchSampleProvider? _soundTouch;
+    private readonly double _totalDurationSec;
+
+    private long _cursorFrame;
+    private long _startFrame;
+    private long _endFrame;
+    private long _fadeInFrames;
+    private long _fadeOutFrames;
+    private float _gainLinear;
+    private double _speed;
+    private double _pitchSemitones;
+    private bool _loop;
+    private volatile bool _isPaused;
+    private volatile bool _isFinished;
+
+    private bool _releaseFading;
+    private int _releaseFadeRemainingFrames;
+    private int _releaseFadeTotalFrames;
+
+    public string VoiceId { get; } = Guid.NewGuid().ToString("N");
+    public string ClipId { get; }
+    public string Name { get; set; }
+    public string Color { get; set; }
+    public bool IsLocalPreviewOnly { get; }
+    public bool IsPaused => _isPaused;
+    public bool IsLooping => _loop;
+    public bool IsFinished => _isFinished;
+    public double DurationSec => _totalDurationSec;
+    public double TrimStartSec { get; private set; }
+    public double TrimEndSec { get; private set; }
+
+    public double PositionSec
+    {
+        get
+        {
+            long frame = Volatile.Read(ref _cursorFrame);
+            return frame / (double)SampleRate;
+        }
+    }
+
+    public WaveFormat WaveFormat => AudioClipDecoder.CanonicalFormat;
+
+    public ClipPlaybackVoice(
+        SoundClip clip,
+        AudioClipDecoder decoder,
+        bool localPreviewOnly)
+        : this(
+            clip,
+            decoder.TryGetCachedSamples(clip.FilePath),
+            decoder.TryGetCachedSamples(clip.FilePath) is null ? decoder.OpenCanonicalStream(clip.FilePath) : default,
+            localPreviewOnly)
+    {
+    }
+
+    internal ClipPlaybackVoice(
+        SoundClip clip,
+        float[]? cachedSamples,
+        (WaveStream Stream, ISampleProvider Provider) streamTuple,
+        bool localPreviewOnly)
+    {
+        ClipId = clip.Id;
+        Name = clip.Name;
+        Color = clip.Color;
+        IsLocalPreviewOnly = localPreviewOnly;
+        _cachedSamples = cachedSamples;
+        _ownedStream = streamTuple.Stream;
+        _streamProvider = streamTuple.Provider;
+
+        _totalDurationSec = cachedSamples is not null
+            ? cachedSamples.Length / (double)(SampleRate * Channels)
+            : (clip.DurationSec > 0 ? clip.DurationSec : (_ownedStream?.TotalTime.TotalSeconds ?? 0));
+
+        _segmentProvider = new RawSegmentProvider(this);
+        _speed = Math.Clamp(clip.Speed, 0.5, 2.0);
+        _pitchSemitones = Math.Clamp(clip.PitchSemitones, -12.0, 12.0);
+
+        if (Math.Abs(_speed - 1.0) > 0.001 || Math.Abs(_pitchSemitones) > 0.01)
+        {
+            _soundTouch = new SoundTouchSampleProvider(_segmentProvider, _speed, _pitchSemitones);
+        }
+
+        UpdateClipParameters(clip);
+        _cursorFrame = _startFrame;
+    }
+
+    public void UpdateClipParameters(SoundClip clip)
+    {
+        lock (_stateLock)
+        {
+            Name = clip.Name;
+            Color = clip.Color;
+            _gainLinear = AudioMath.DbToLinear(Math.Clamp(clip.GainDb, -24f, 18f));
+            _loop = clip.Loop;
+
+            if (_soundTouch is not null)
+            {
+                _soundTouch.Speed = clip.Speed;
+                _soundTouch.PitchSemitones = clip.PitchSemitones;
+            }
+
+            double maxDur = _totalDurationSec > 0 ? _totalDurationSec : 36000;
+            TrimStartSec = Math.Clamp(clip.TrimStartSec, 0, Math.Max(0, maxDur - 0.05));
+            double rawEnd = clip.TrimEndSec > 0 ? clip.TrimEndSec : maxDur;
+            TrimEndSec = Math.Clamp(rawEnd, TrimStartSec + 0.05, maxDur);
+
+            _startFrame = (long)Math.Round(TrimStartSec * SampleRate);
+            _endFrame = _cachedSamples is not null
+                ? Math.Min(_cachedSamples.Length / Channels, (long)Math.Round(TrimEndSec * SampleRate))
+                : (long)Math.Round(TrimEndSec * SampleRate);
+
+            if (_endFrame <= _startFrame)
+            {
+                _endFrame = _startFrame + 1;
+            }
+
+            long spanFrames = _endFrame - _startFrame;
+            _fadeInFrames = Math.Min(spanFrames / 2, (long)Math.Round(Math.Max(0, clip.FadeInSec) * SampleRate));
+            _fadeOutFrames = Math.Min(spanFrames / 2, (long)Math.Round(Math.Max(0, clip.FadeOutSec) * SampleRate));
+
+            if (_cursorFrame < _startFrame)
+            {
+                SeekInternal(TrimStartSec);
+            }
+        }
+    }
+
+    public void SetPaused(bool paused)
+    {
+        _isPaused = paused;
+    }
+
+    public void TogglePaused()
+    {
+        _isPaused = !_isPaused;
+    }
+
+    public void Seek(double positionSec)
+    {
+        lock (_stateLock)
+        {
+            SeekInternal(positionSec);
+        }
+    }
+
+    public void Restart()
+    {
+        lock (_stateLock)
+        {
+            _releaseFading = false;
+            _isFinished = false;
+            _isPaused = false;
+            SeekInternal(TrimStartSec);
+        }
+    }
+
+    public void TriggerReleaseFade(double fadeMs = 20.0)
+    {
+        lock (_stateLock)
+        {
+            if (_isFinished || _releaseFading) return;
+            _releaseFadeTotalFrames = Math.Max(1, (int)Math.Round(fadeMs * 0.001 * SampleRate));
+            _releaseFadeRemainingFrames = _releaseFadeTotalFrames;
+            _releaseFading = true;
+        }
+    }
+
+    public int Read(float[] buffer, int offset, int count)
+    {
+        if (_isFinished) return 0;
+
+        if (_isPaused)
+        {
+            Array.Clear(buffer, offset, count);
+            return count;
+        }
+
+        ISampleProvider active = _soundTouch is not null ? _soundTouch : _segmentProvider;
+        int read = active.Read(buffer, offset, count);
+
+        if (read <= 0)
+        {
+            _isFinished = true;
+            return 0;
+        }
+
+        bool applyReleaseFade;
+        lock (_stateLock)
+        {
+            applyReleaseFade = _releaseFading;
+            if (applyReleaseFade)
+            {
+                for (int i = 0; i + 1 < read; i += Channels)
+                {
+                    float env = _releaseFadeRemainingFrames > 0
+                        ? _releaseFadeRemainingFrames / (float)_releaseFadeTotalFrames
+                        : 0f;
+                    buffer[offset + i] *= env;
+                    buffer[offset + i + 1] *= env;
+                    if (_releaseFadeRemainingFrames > 0)
+                    {
+                        _releaseFadeRemainingFrames--;
+                    }
+                }
+                if (_releaseFadeRemainingFrames <= 0)
+                {
+                    _isFinished = true;
+                }
+            }
+        }
+
+        return read;
+    }
+
+    private void SeekInternal(double positionSec)
+    {
+        double clamped = Math.Clamp(positionSec, TrimStartSec, Math.Max(TrimStartSec, TrimEndSec - 0.01));
+        long targetFrame = (long)Math.Round(clamped * SampleRate);
+        _cursorFrame = targetFrame;
+        _soundTouch?.Reset();
+
+        if (_ownedStream is not null && _ownedStream.CanSeek)
+        {
+            _ownedStream.CurrentTime = TimeSpan.FromSeconds(clamped);
+        }
+    }
+
+    private int ReadRawSegment(float[] buffer, int offset, int count)
+    {
+        lock (_stateLock)
+        {
+            if (_isFinished) return 0;
+
+            int samplesWritten = 0;
+            int framesRequested = count / Channels;
+
+            while (samplesWritten < framesRequested * Channels)
+            {
+                if (_cursorFrame >= _endFrame)
+                {
+                    if (_loop)
+                    {
+                        SeekInternal(TrimStartSec);
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                long framesAvailable = _endFrame - _cursorFrame;
+                int framesToRead = (int)Math.Min(framesAvailable, framesRequested - (samplesWritten / Channels));
+                if (framesToRead <= 0) break;
+
+                int samplesToRead = framesToRead * Channels;
+                int actuallyReadSamples;
+
+                if (_cachedSamples is not null)
+                {
+                    long srcIndex = _cursorFrame * Channels;
+                    long remaining = _cachedSamples.Length - srcIndex;
+                    actuallyReadSamples = (int)Math.Min(samplesToRead, Math.Max(0, remaining));
+                    if (actuallyReadSamples > 0)
+                    {
+                        Array.Copy(_cachedSamples, srcIndex, buffer, offset + samplesWritten, actuallyReadSamples);
+                    }
+                }
+                else if (_streamProvider is not null)
+                {
+                    actuallyReadSamples = _streamProvider.Read(buffer, offset + samplesWritten, samplesToRead);
+                }
+                else
+                {
+                    actuallyReadSamples = 0;
+                }
+
+                if (actuallyReadSamples <= 0)
+                {
+                    if (_loop && _cursorFrame > _startFrame)
+                    {
+                        SeekInternal(TrimStartSec);
+                        continue;
+                    }
+                    break;
+                }
+
+                int actualFrames = actuallyReadSamples / Channels;
+                for (int f = 0; f < actualFrames; f++)
+                {
+                    long framePos = _cursorFrame + f;
+                    float env = _gainLinear;
+
+                    if (_fadeInFrames > 0)
+                    {
+                        long into = framePos - _startFrame;
+                        if (into < _fadeInFrames)
+                        {
+                            float t = Math.Clamp(into / (float)_fadeInFrames, 0f, 1f);
+                            env *= 0.5f * (1f - MathF.Cos(MathF.PI * t));
+                        }
+                    }
+
+                    if (_fadeOutFrames > 0)
+                    {
+                        long remainingOut = _endFrame - framePos;
+                        if (remainingOut < _fadeOutFrames)
+                        {
+                            float t = Math.Clamp(remainingOut / (float)_fadeOutFrames, 0f, 1f);
+                            env *= 0.5f * (1f - MathF.Cos(MathF.PI * t));
+                        }
+                    }
+
+                    int idx = offset + samplesWritten + f * Channels;
+                    buffer[idx] *= env;
+                    buffer[idx + 1] *= env;
+                }
+
+                _cursorFrame += actualFrames;
+                samplesWritten += actualFrames * Channels;
+
+                if (actualFrames < framesToRead)
+                {
+                    if (_loop)
+                    {
+                        SeekInternal(TrimStartSec);
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (samplesWritten == 0)
+            {
+                _isFinished = true;
+            }
+            return samplesWritten;
+        }
+    }
+
+    public ActiveVoiceState ToState() => new()
+    {
+        VoiceId = VoiceId,
+        ClipId = ClipId,
+        Name = Name,
+        Color = Color,
+        PositionSec = PositionSec,
+        TrimStartSec = TrimStartSec,
+        TrimEndSec = TrimEndSec,
+        DurationSec = DurationSec,
+        IsPaused = IsPaused,
+        IsLooping = IsLooping,
+        IsLocalPreviewOnly = IsLocalPreviewOnly
+    };
+
+    public void Dispose()
+    {
+        _ownedStream?.Dispose();
+    }
+
+    private sealed class RawSegmentProvider(ClipPlaybackVoice owner) : ISampleProvider
+    {
+        public WaveFormat WaveFormat => AudioClipDecoder.CanonicalFormat;
+        public int Read(float[] buffer, int offset, int count) => owner.ReadRawSegment(buffer, offset, count);
+    }
+}

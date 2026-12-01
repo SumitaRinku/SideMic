@@ -1,0 +1,169 @@
+import type {
+  ActiveVoiceState,
+  AppSettings,
+  Category,
+  DeviceInventory,
+  DriverInstallProgress,
+  InitialAppState,
+  LoopbackTestResult,
+  MeterSnapshot,
+  SoundClip,
+} from '../types/voxdeck'
+
+interface WebView2Bridge {
+  postMessage: (message: unknown) => void
+  postMessageWithAdditionalObjects: (message: unknown, additionalObjects: unknown[]) => void
+  addEventListener: (type: 'message', listener: (ev: MessageEvent) => void) => void
+}
+
+declare global {
+  interface Window {
+    chrome?: {
+      webview?: WebView2Bridge
+    }
+  }
+}
+
+type EventHandler = (payload: unknown) => void
+
+class VoxDeckBridge {
+  private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+  private listeners = new Map<string, Set<EventHandler>>()
+  private seq = 0
+
+  constructor() {
+    const wv = window.chrome?.webview
+    if (wv) {
+      wv.addEventListener('message', (ev: MessageEvent) => {
+        const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data
+        if (!data || typeof data !== 'object') return
+
+        if ('id' in data && data.id) {
+          const item = this.pending.get(data.id)
+          if (item) {
+            this.pending.delete(data.id)
+            if (data.ok) {
+              item.resolve(data.result)
+            } else {
+              item.reject(new Error(data.error || 'Unknown RPC error'))
+            }
+          }
+          return
+        }
+
+        if ('event' in data && data.event) {
+          const set = this.listeners.get(data.event)
+          if (set) {
+            for (const fn of set) fn(data.payload)
+          }
+        }
+      })
+    }
+  }
+
+  public get isNativeHost(): boolean {
+    return Boolean(window.chrome?.webview)
+  }
+
+  public on<T = unknown>(eventName: string, handler: (payload: T) => void): () => void {
+    let set = this.listeners.get(eventName)
+    if (!set) {
+      set = new Set()
+      this.listeners.set(eventName, set)
+    }
+    const wrapped = handler as EventHandler
+    set.add(wrapped)
+    return () => set!.delete(wrapped)
+  }
+
+  public postDroppedFiles(files: FileList | File[]): void {
+    const wv = window.chrome?.webview
+    const arr = Array.from(files)
+    if (wv?.postMessageWithAdditionalObjects && arr.length > 0) {
+      wv.postMessageWithAdditionalObjects({ type: 'dropFiles' }, arr)
+    }
+  }
+
+  public call<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> {
+    const wv = window.chrome?.webview
+    if (!wv) {
+      return Promise.reject(new Error(`WebView2 host unavailable for ${method}`))
+    }
+
+    const id = `rpc_${++this.seq}_${Date.now()}`
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, {
+        resolve: resolve as (v: unknown) => void,
+        reject,
+      })
+      wv.postMessage(JSON.stringify({ id, method, params: params ?? {} }))
+    })
+  }
+}
+
+export const bridge = new VoxDeckBridge()
+
+export const api = {
+  getInitialState: () => bridge.call<InitialAppState>('app.getInitialState'),
+  minimizeWindow: () => bridge.call<boolean>('window.minimize'),
+  toggleMaximizeWindow: () => bridge.call<boolean>('window.toggleMaximize'),
+  closeWindow: () => bridge.call<boolean>('window.close'),
+  startWindowDrag: () => bridge.call<boolean>('window.startDrag'),
+
+  listDevices: () => bridge.call<DeviceInventory>('devices.list'),
+  fixDeviceHealth: (deviceId: string) =>
+    bridge.call<{ fixedOk: boolean; devices: DeviceInventory }>('devices.fixHealth', { deviceId }),
+  openSoundSettings: () => bridge.call<boolean>('devices.openSoundSettings'),
+  verifyLoopback: (renderDeviceId?: string | null, captureDeviceId?: string | null) =>
+    bridge.call<LoopbackTestResult>('devices.verifyLoopback', { renderDeviceId, captureDeviceId }),
+
+  installDriverOnline: () => bridge.call<boolean>('driver.installOnline'),
+  installDriverFromZip: () => bridge.call<boolean>('driver.installFromZip'),
+  openDriverOfficialPage: () => bridge.call<boolean>('driver.openOfficialPage'),
+
+  importClipsDialog: (categoryId: string) =>
+    bridge.call<SoundClip[]>('clips.importDialog', { categoryId }),
+  generateDemoClips: () => bridge.call<SoundClip[]>('clips.generateDemo'),
+  updateClip: (clip: SoundClip) => bridge.call<SoundClip>('clips.update', { clip }),
+  deleteClip: (clipId: string) => bridge.call<boolean>('clips.delete', { clipId }),
+  duplicateClip: (clipId: string) => bridge.call<SoundClip>('clips.duplicate', { clipId }),
+  normalizeClip: (clipId: string) => bridge.call<SoundClip>('clips.normalize', { clipId }),
+  getClipWaveform: (clipId: string) => bridge.call<SoundClip>('clips.getWaveform', { clipId }),
+
+  createCategory: (name: string, color: string) =>
+    bridge.call<Category>('categories.create', { name, color }),
+  updateCategory: (category: Category) =>
+    bridge.call<Category>('categories.update', { category }),
+  deleteCategory: (categoryId: string) =>
+    bridge.call<boolean>('categories.delete', { categoryId }),
+
+  playClip: (clipId: string, localPreviewOnly = false) =>
+    bridge.call<{ voiceId: string }>('playback.play', { clipId, localPreviewOnly }),
+  releaseHoldClip: (clipId: string) => bridge.call<boolean>('playback.releaseHold', { clipId }),
+  stopClip: (id: string) => bridge.call<boolean>('playback.stopClip', { id }),
+  stopAll: () => bridge.call<boolean>('playback.stopAll'),
+  pauseToggle: (voiceId?: string) => bridge.call<boolean>('playback.pauseToggle', { voiceId }),
+  seekVoice: (voiceId: string, positionSec: number) =>
+    bridge.call<boolean>('playback.seek', { voiceId, positionSec }),
+
+  updateSettings: (settings: AppSettings) =>
+    bridge.call<AppSettings>('settings.update', { settings }),
+
+  startHotkeyRecord: () => bridge.call<boolean>('hotkeys.startRecord'),
+  cancelHotkeyRecord: () => bridge.call<boolean>('hotkeys.cancelRecord'),
+
+  exportBackupDialog: (includeAudio: boolean) =>
+    bridge.call<{ exported: boolean; path?: string }>('backup.exportDialog', { includeAudio }),
+  importBackupDialog: () =>
+    bridge.call<{ imported: boolean }>('backup.importDialog'),
+}
+
+export type BridgeEventTypes = {
+  meters: MeterSnapshot
+  playbackState: ActiveVoiceState[]
+  devicesChanged: DeviceInventory
+  libraryUpdated: { categories: Category[]; clips: SoundClip[] }
+  settingsUpdated: AppSettings
+  hotkeyRecorded: { hotkey: string }
+  driverInstallProgress: DriverInstallProgress
+}

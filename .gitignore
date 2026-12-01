@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+PublishProfiles/
+
+# Frontend
+src/frontend/node_modules/
+src/frontend/dist/
+src/VoxDeck.App/wwwroot/
+
+# Distribution & local runtime data
+dist/
+data/
+*.zip
+*.log
