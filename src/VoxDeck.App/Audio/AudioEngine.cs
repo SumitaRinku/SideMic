@@ -43,26 +43,44 @@ public sealed class AudioEngine : IDisposable
 {
     private const int SampleRate = AudioClipDecoder.TargetSampleRate;
     private const int Channels = AudioClipDecoder.TargetChannels;
-    private const int MonitorRingMax = (int)(SampleRate * Channels * 0.090);
-    private const int MonitorRingTrim = (int)(SampleRate * Channels * 0.032);
+
+    private sealed record RoutingKey(
+        string? VirtualMicId,
+        string? VirtualRenderId,
+        bool ManualRenderMode,
+        string? PhysicalMicId,
+        bool MicPassthroughEnabled,
+        string? MonitorDeviceId,
+        bool MonitorEnabled);
 
     private readonly AudioDeviceService _deviceService;
     private readonly AudioClipDecoder _decoder;
     private readonly MicPassthroughProvider _micProvider = new();
-    private readonly FloatRingBuffer _monitorTeeRing = new(SampleRate * Channels / 2);
+    private readonly AdaptiveRingBuffer _monitorTeeRing = new(SampleRate, capacityMs: 320, targetMs: 48, primeMs: 36);
 
     private readonly object _voicesLock = new();
     private readonly List<ClipPlaybackVoice> _soundboardVoices = [];
     private readonly List<ClipPlaybackVoice> _localPreviewVoices = [];
 
+    private readonly SemaphoreSlim _reconfigGate = new(1, 1);
     private readonly object _outputLock = new();
     private WasapiOut? _virtualOut;
     private WasapiOut? _monitorOut;
     private string? _activeVirtualRenderId;
     private string? _activeMonitorId;
+    private RoutingKey? _lastRoutingKey;
 
-    private AppSettings _settings = new();
+    private volatile AppSettings _settings = new();
     private readonly System.Threading.Timer _telemetryTimer;
+
+    // Reusable zero-alloc audio callback scratch buffers
+    private float[] _virtSbBuf = new float[16384];
+    private float[] _virtMicBuf = new float[16384];
+    private float[] _virtVoiceTemp = new float[16384];
+    private float[] _monTeeBuf = new float[16384];
+    private float[] _monPreviewBuf = new float[16384];
+    private float[] _monSbBuf = new float[16384];
+    private float[] _monVoiceTemp = new float[16384];
 
     private float _soundboardPeak;
     private float _soundboardRms;
@@ -70,9 +88,14 @@ public sealed class AudioEngine : IDisposable
     private float _virtualOutRms;
     private float _monitorPeak;
     private float _monitorRms;
+
+    // Smooth per-frame ramps (eliminates zipper noise when dragging sliders)
     private float _duckingGain = 1f;
+    private float _virtualVolRamp = 1f;
+    private float _monitorVolRamp = 0.85f;
     private volatile bool _duckingActive;
     private volatile bool _windowVisible = true;
+    private bool _hadActiveVoicesLastTick;
     private bool _disposed;
 
     public event Action<MeterSnapshot>? MetersUpdated;
@@ -82,7 +105,7 @@ public sealed class AudioEngine : IDisposable
     {
         _deviceService = deviceService;
         _decoder = decoder;
-        _telemetryTimer = new System.Threading.Timer(_ => EmitTelemetry(), null, 40, 40);
+        _telemetryTimer = new System.Threading.Timer(_ => EmitTelemetry(), null, 60, 60);
     }
 
     public void SetWindowVisible(bool visible) => _windowVisible = visible;
@@ -99,29 +122,74 @@ public sealed class AudioEngine : IDisposable
         _micProvider.NoiseGateEnabled = settings.NoiseGateEnabled;
         _micProvider.NoiseGateThresholdDb = settings.NoiseGateThresholdDb;
 
-        ReconfigureDevices();
+        var key = new RoutingKey(
+            settings.TargetVirtualMicId,
+            settings.TargetVirtualRenderId,
+            settings.ManualRenderMode,
+            settings.PhysicalMicId,
+            settings.MicPassthroughEnabled,
+            settings.MonitorDeviceId,
+            settings.MonitorEnabled);
+
+        if (key == _lastRoutingKey)
+        {
+            return;
+        }
+        _lastRoutingKey = key;
+        ScheduleReconfigureDevices();
+    }
+
+    public void ScheduleReconfigureDevices()
+    {
+        if (_disposed) return;
+        _ = Task.Run(async () =>
+        {
+            await _reconfigGate.WaitAsync();
+            try
+            {
+                ReconfigureDevicesCore();
+            }
+            finally
+            {
+                _reconfigGate.Release();
+            }
+        });
     }
 
     public void ReconfigureDevices()
+    {
+        if (_disposed) return;
+        _reconfigGate.Wait();
+        try
+        {
+            ReconfigureDevicesCore();
+        }
+        finally
+        {
+            _reconfigGate.Release();
+        }
+    }
+
+    private void ReconfigureDevicesCore()
     {
         lock (_outputLock)
         {
             if (_disposed) return;
 
+            var s = _settings;
             var inventory = _deviceService.GetInventory();
-            string? resolvedVirtualRenderId = ResolveVirtualRenderId(_settings, inventory);
+            string? resolvedVirtualRenderId = ResolveVirtualRenderId(s, inventory);
 
-            // Guard against routing virtual capture back into its own render sink
             if (_micProvider.Enabled &&
-                !string.IsNullOrWhiteSpace(_settings.PhysicalMicId) &&
-                string.Equals(_settings.PhysicalMicId, _settings.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase))
+                !string.IsNullOrWhiteSpace(s.PhysicalMicId) &&
+                string.Equals(s.PhysicalMicId, s.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase))
             {
                 _micProvider.Enabled = false;
             }
 
-            if (_micProvider.Enabled && !string.IsNullOrWhiteSpace(_settings.PhysicalMicId))
+            if (_micProvider.Enabled && !string.IsNullOrWhiteSpace(s.PhysicalMicId))
             {
-                using var micDev = _deviceService.GetDeviceById(_settings.PhysicalMicId);
+                using var micDev = _deviceService.GetDeviceById(s.PhysicalMicId);
                 _micProvider.SetCaptureDevice(micDev);
             }
             else
@@ -130,7 +198,7 @@ public sealed class AudioEngine : IDisposable
             }
 
             ConfigureVirtualOutputLocked(resolvedVirtualRenderId);
-            ConfigureMonitorOutputLocked(_settings.MonitorEnabled ? _settings.MonitorDeviceId : null, resolvedVirtualRenderId);
+            ConfigureMonitorOutputLocked(s.MonitorEnabled ? s.MonitorDeviceId : null, resolvedVirtualRenderId);
         }
     }
 
@@ -180,7 +248,7 @@ public sealed class AudioEngine : IDisposable
         {
             var masterBus = new VirtualBusProvider(this);
             var safe = CreateWasapiSafeProvider(masterBus, dev);
-            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 40);
+            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 60);
             output.Init(safe);
             output.Play();
             _virtualOut = output;
@@ -195,7 +263,6 @@ public sealed class AudioEngine : IDisposable
 
     private void ConfigureMonitorOutputLocked(string? monitorDeviceId, string? virtualRenderId)
     {
-        // Guard against feedback: never monitor into the virtual cable sink
         if (!string.IsNullOrWhiteSpace(monitorDeviceId) &&
             string.Equals(monitorDeviceId, virtualRenderId, StringComparison.OrdinalIgnoreCase))
         {
@@ -230,7 +297,7 @@ public sealed class AudioEngine : IDisposable
         {
             var monitorBus = new MonitorBusProvider(this);
             var safe = CreateWasapiSafeProvider(monitorBus, dev);
-            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 40);
+            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 60);
             output.Init(safe);
             output.Play();
             _monitorOut = output;
@@ -271,6 +338,39 @@ public sealed class AudioEngine : IDisposable
         }
 
         return adapted;
+    }
+
+    public void PlayMonitorTestTone()
+    {
+        const double dur = 0.45;
+        int frames = (int)(SampleRate * dur);
+        var samples = new float[frames * Channels];
+        for (int f = 0; f < frames; f++)
+        {
+            double t = f / (double)SampleRate;
+            double env1 = Math.Exp(-t * 8.0) * Math.Min(1.0, t / 0.008);
+            double env2 = t > 0.12 ? Math.Exp(-(t - 0.12) * 7.0) * Math.Min(1.0, (t - 0.12) / 0.008) : 0;
+            float s = (float)(0.24 * (env1 * Math.Sin(2 * Math.PI * 523.25 * t) + env2 * Math.Sin(2 * Math.PI * 659.25 * t)));
+            samples[f * 2] = s;
+            samples[f * 2 + 1] = s;
+        }
+
+        var testClip = new SoundClip
+        {
+            Id = "__monitor_test__",
+            Name = "耳机测试音",
+            Color = "#38BDF8",
+            DurationSec = dur,
+            TrimStartSec = 0,
+            TrimEndSec = dur
+        };
+
+        FadeOutList(_localPreviewVoices, 10.0);
+        var voice = new ClipPlaybackVoice(testClip, samples, default, localPreviewOnly: true);
+        lock (_voicesLock)
+        {
+            _localPreviewVoices.Add(voice);
+        }
     }
 
     public string PlayClip(SoundClip clip, bool localPreviewOnly = false, bool forceRestart = false)
@@ -453,51 +553,65 @@ public sealed class AudioEngine : IDisposable
 
     private int ReadVirtualMasterBus(float[] buffer, int offset, int count)
     {
-        var sbBuf = new float[count];
-        MixVoices(_soundboardVoices, sbBuf, count);
+        EnsureCapacity(ref _virtSbBuf, count);
+        EnsureCapacity(ref _virtMicBuf, count);
+        Array.Clear(_virtSbBuf, 0, count);
 
-        float[] micBuf = new float[count];
-        _micProvider.Read(micBuf, 0, count);
+        MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp);
 
-        // Compute ducking envelope when real mic is speaking
+        _micProvider.Read(_virtMicBuf, 0, count);
+
+        var s = _settings;
+        // Pre-fader tee to Monitor Bus (NOT multiplied by VirtualOutputVolume so sliders never stack!)
+        if (_monitorOut is not null)
+        {
+            if (s.SoundboardMuted)
+            {
+                // Still keep adaptive ring fed with silence so clock-drift stays locked without clicks
+                EnsureCapacity(ref _monSbBuf, count);
+                Array.Clear(_monSbBuf, 0, count);
+                _monitorTeeRing.Write(_monSbBuf.AsSpan(0, count));
+            }
+            else
+            {
+                _monitorTeeRing.Write(_virtSbBuf.AsSpan(0, count));
+            }
+        }
+
         float micRms = _micProvider.Rms;
-        bool speaking = _micProvider.Enabled && !_settings.MicMuted && micRms > AudioMath.DbToLinear(-38f);
-        float targetDuck = (_settings.DuckingEnabled && speaking)
-            ? AudioMath.DbToLinear(Math.Clamp(_settings.DuckingAmountDb, -30f, 0f))
+        bool speaking = _micProvider.Enabled && !s.MicMuted && micRms > AudioMath.DbToLinear(-38f);
+        float targetDuck = (s.DuckingEnabled && speaking)
+            ? AudioMath.DbToLinear(Math.Clamp(s.DuckingAmountDb, -30f, 0f))
             : 1.0f;
-        _duckingActive = _settings.DuckingEnabled && speaking;
+        _duckingActive = s.DuckingEnabled && speaking;
 
         float attackStep = 1f / (SampleRate * 0.030f);
         float releaseStep = 1f / (SampleRate * 0.300f);
-
-        float sbMasterVol = _settings.SoundboardMuted ? 0f : Math.Clamp(_settings.VirtualOutputVolume, 0f, 1.5f);
+        float volRampStep = 1f / (SampleRate * 0.005f);
+        float targetVirtVol = s.SoundboardMuted ? 0f : Math.Clamp(s.VirtualOutputVolume, 0f, 1.5f);
 
         for (int i = 0; i + 1 < count; i += Channels)
         {
             if (_duckingGain > targetDuck) _duckingGain = Math.Max(targetDuck, _duckingGain - attackStep);
             else if (_duckingGain < targetDuck) _duckingGain = Math.Min(targetDuck, _duckingGain + releaseStep);
 
-            float sbGain = sbMasterVol * _duckingGain;
-            sbBuf[i] *= sbGain;
-            sbBuf[i + 1] *= sbGain;
+            if (_virtualVolRamp < targetVirtVol) _virtualVolRamp = Math.Min(targetVirtVol, _virtualVolRamp + volRampStep);
+            else if (_virtualVolRamp > targetVirtVol) _virtualVolRamp = Math.Max(targetVirtVol, _virtualVolRamp - volRampStep);
+
+            float sbGain = _virtualVolRamp * _duckingGain;
+            float sbL = _virtSbBuf[i] * sbGain;
+            float sbR = _virtSbBuf[i + 1] * sbGain;
+
+            _virtSbBuf[i] = sbL;
+            _virtSbBuf[i + 1] = sbR;
+
+            buffer[offset + i] = AudioMath.SoftClip(sbL + _virtMicBuf[i]);
+            buffer[offset + i + 1] = AudioMath.SoftClip(sbR + _virtMicBuf[i + 1]);
         }
 
-        var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(sbBuf, Volatile.Read(ref _soundboardPeak));
+        var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_virtSbBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
         Volatile.Write(ref _soundboardPeak, sbPeak);
         Volatile.Write(ref _soundboardRms, sbRms);
-
-        // Tee soundboard (without mic!) to Monitor Bus if Monitor is active
-        if (_monitorOut is not null)
-        {
-            _monitorTeeRing.Write(sbBuf, MonitorRingMax, MonitorRingTrim);
-        }
-
-        // Mix Soundboard + Mic into Virtual Mic Bus with soft clipping limiter
-        for (int i = 0; i < count; i++)
-        {
-            float sum = sbBuf[i] + micBuf[i];
-            buffer[offset + i] = MathF.Abs(sum) > 0.92f ? MathF.Tanh(sum) : sum;
-        }
 
         var (outPeak, outRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _virtualOutPeak));
         Volatile.Write(ref _virtualOutPeak, outPeak);
@@ -508,45 +622,42 @@ public sealed class AudioEngine : IDisposable
 
     private int ReadMonitorBus(float[] buffer, int offset, int count)
     {
-        Array.Clear(buffer, offset, count);
+        EnsureCapacity(ref _monTeeBuf, count);
+        EnsureCapacity(ref _monPreviewBuf, count);
+        Array.Clear(_monTeeBuf, 0, count);
+        Array.Clear(_monPreviewBuf, 0, count);
 
-        // When Virtual Out is running, soundboard audio arrives via the tee ring buffer.
-        // When no Virtual Out is configured, pull soundboard voices directly so local auditioning always works!
+        var s = _settings;
+
         if (_virtualOut is not null)
         {
-            var teeBuf = new float[count];
-            int got = _monitorTeeRing.Read(teeBuf, 0, count);
-            for (int i = 0; i < got; i++)
-            {
-                buffer[offset + i] += teeBuf[i];
-            }
+            _monitorTeeRing.Read(_monTeeBuf, 0, count);
         }
         else
         {
-            var sbBuf = new float[count];
-            MixVoices(_soundboardVoices, sbBuf, count);
-            float sbMasterVol = _settings.SoundboardMuted ? 0f : Math.Clamp(_settings.VirtualOutputVolume, 0f, 1.5f);
-            for (int i = 0; i < count; i++)
+            MixVoices(_soundboardVoices, _monTeeBuf, count, ref _monVoiceTemp);
+            if (s.SoundboardMuted)
             {
-                float s = sbBuf[i] * sbMasterVol;
-                sbBuf[i] = s;
-                buffer[offset + i] += s;
+                Array.Clear(_monTeeBuf, 0, count);
             }
 
-            var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(sbBuf, Volatile.Read(ref _soundboardPeak));
+            var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_monTeeBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
             Volatile.Write(ref _soundboardPeak, sbPeak);
             Volatile.Write(ref _soundboardRms, sbRms);
         }
 
-        // Add local-only preview voices (never sent to virtual mic)
-        var previewBuf = new float[count];
-        MixVoices(_localPreviewVoices, previewBuf, count);
+        MixVoices(_localPreviewVoices, _monPreviewBuf, count, ref _monVoiceTemp);
 
-        float monVol = _settings.MonitorEnabled ? Math.Clamp(_settings.MonitorVolume, 0f, 1.5f) : 0f;
-        for (int i = 0; i < count; i++)
+        float targetMonVol = s.MonitorEnabled ? Math.Clamp(s.MonitorVolume, 0f, 1.5f) : 0f;
+        float volRampStep = 1f / (SampleRate * 0.005f);
+
+        for (int i = 0; i + 1 < count; i += Channels)
         {
-            float mixed = (buffer[offset + i] + previewBuf[i]) * monVol;
-            buffer[offset + i] = MathF.Abs(mixed) > 0.92f ? MathF.Tanh(mixed) : mixed;
+            if (_monitorVolRamp < targetMonVol) _monitorVolRamp = Math.Min(targetMonVol, _monitorVolRamp + volRampStep);
+            else if (_monitorVolRamp > targetMonVol) _monitorVolRamp = Math.Max(targetMonVol, _monitorVolRamp - volRampStep);
+
+            buffer[offset + i] = AudioMath.SoftClip((_monTeeBuf[i] + _monPreviewBuf[i]) * _monitorVolRamp);
+            buffer[offset + i + 1] = AudioMath.SoftClip((_monTeeBuf[i + 1] + _monPreviewBuf[i + 1]) * _monitorVolRamp);
         }
 
         var (mPeak, mRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _monitorPeak));
@@ -556,7 +667,7 @@ public sealed class AudioEngine : IDisposable
         return count;
     }
 
-    private void MixVoices(List<ClipPlaybackVoice> voices, float[] dest, int count)
+    private void MixVoices(List<ClipPlaybackVoice> voices, float[] dest, int count, ref float[] temp)
     {
         List<ClipPlaybackVoice> snapshot;
         List<ClipPlaybackVoice>? finished = null;
@@ -567,7 +678,7 @@ public sealed class AudioEngine : IDisposable
             snapshot = [.. voices];
         }
 
-        var temp = new float[count];
+        EnsureCapacity(ref temp, count);
         foreach (var v in snapshot)
         {
             int read = v.Read(temp, 0, count);
@@ -595,6 +706,14 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    private static void EnsureCapacity(ref float[] buffer, int minLength)
+    {
+        if (buffer.Length < minLength)
+        {
+            buffer = new float[minLength];
+        }
+    }
+
     private void EmitTelemetry()
     {
         if (_disposed || !_windowVisible) return;
@@ -614,12 +733,20 @@ public sealed class AudioEngine : IDisposable
         };
 
         MetersUpdated?.Invoke(snapshot);
-        EmitPlaybackState();
+
+        var voices = GetActiveVoices();
+        if (voices.Count > 0 || _hadActiveVoicesLastTick)
+        {
+            _hadActiveVoicesLastTick = voices.Count > 0;
+            PlaybackStateUpdated?.Invoke(voices);
+        }
     }
 
     private void EmitPlaybackState()
     {
-        PlaybackStateUpdated?.Invoke(GetActiveVoices());
+        var voices = GetActiveVoices();
+        _hadActiveVoicesLastTick = voices.Count > 0;
+        PlaybackStateUpdated?.Invoke(voices);
     }
 
     private static void DisposeOut(ref WasapiOut? output)
@@ -648,6 +775,7 @@ public sealed class AudioEngine : IDisposable
             _soundboardVoices.Clear();
             _localPreviewVoices.Clear();
         }
+        _reconfigGate.Dispose();
     }
 
     private sealed class VirtualBusProvider(AudioEngine owner) : ISampleProvider

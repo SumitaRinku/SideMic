@@ -11,10 +11,10 @@ public static class DemoClipGenerator
         Directory.CreateDirectory(targetDir);
         var specs = new[]
         {
-            new DemoClipSpec("demo_chime.wav", "提示音 · 清脆双音", "#6366F1", 0.9),
-            new DemoClipSpec("demo_powerup.wav", "游戏 · 升级音效", "#10B981", 0.85),
+            new DemoClipSpec("demo_chime.wav", "提示音 · 清脆双音", "#F97316", 0.9),
+            new DemoClipSpec("demo_powerup.wav", "游戏 · 升级音效", "#38BDF8", 0.85),
             new DemoClipSpec("demo_rimshot.wav", "节奏 · 鼓点提示", "#F59E0B", 0.55),
-            new DemoClipSpec("demo_chord.wav", "氛围 · 暖色和弦", "#EC4899", 1.8)
+            new DemoClipSpec("demo_chord.wav", "氛围 · 暖色和弦", "#E11D48", 1.8)
         };
 
         var results = new List<(DemoClipSpec, string)>(specs.Length);

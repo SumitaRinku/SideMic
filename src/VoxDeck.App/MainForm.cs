@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Forms;
@@ -16,6 +17,7 @@ public sealed class MainForm : Form, IWindowHost
     private const int HTCAPTION = 0x02;
     private const int WM_NCHITTEST = 0x0084;
     private const int ResizeBorder = 6;
+    private const string VirtualOrigin = "https://app.voxdeck.local/";
 
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();
@@ -27,6 +29,8 @@ public sealed class MainForm : Form, IWindowHost
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
+
+    private static readonly Dictionary<string, string> EmbeddedAssets = BuildEmbeddedAssetMap();
 
     private readonly string? _devUrl;
     private readonly string _userDataDir;
@@ -41,8 +45,9 @@ public sealed class MainForm : Form, IWindowHost
     private AudioEngine? _audioEngine;
     private GlobalHotkeyService? _hotkeyService;
     private WebBridgeHandler? _bridge;
+    private Task? _backendInitTask;
     private bool _reallyExiting;
-    private bool _webReady;
+    private volatile bool _webReady;
 
     public MainForm(string? devUrl, bool startMinimized, string dataDirectory)
     {
@@ -56,7 +61,7 @@ public sealed class MainForm : Form, IWindowHost
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(980, 640);
         Size = new Size(1240, 800);
-        BackColor = Color.FromArgb(11, 13, 18);
+        BackColor = Color.FromArgb(13, 15, 18);
         DoubleBuffered = true;
         MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
 
@@ -91,30 +96,38 @@ public sealed class MainForm : Form, IWindowHost
 
     private async Task InitializeAsync(bool startMinimized)
     {
-        var configStore = new ConfigStore();
-        _deviceService = new AudioDeviceService();
-        _decoder = new AudioClipDecoder(configStore.DataDirectory);
-        _audioEngine = new AudioEngine(_deviceService, _decoder);
-        _hotkeyService = new GlobalHotkeyService();
-        _hotkeyService.Install();
+        // Start audio & device initialization on a background thread so UI/mouse never freeze on launch
+        _backendInitTask = Task.Run(() =>
+        {
+            var configStore = new ConfigStore();
+            _deviceService = new AudioDeviceService();
+            _decoder = new AudioClipDecoder(configStore.DataDirectory);
+            _audioEngine = new AudioEngine(_deviceService, _decoder);
+            if (startMinimized)
+            {
+                _audioEngine.SetWindowVisible(false);
+            }
 
-        var driverInstaller = new VirtualDriverInstaller(_deviceService);
-        var loopbackVerifier = new LoopbackVerifier(_deviceService);
+            _hotkeyService = new GlobalHotkeyService();
+            _hotkeyService.Install();
 
-        _bridge = new WebBridgeHandler(
-            configStore,
-            _deviceService,
-            _decoder,
-            _audioEngine,
-            _hotkeyService,
-            driverInstaller,
-            loopbackVerifier,
-            this);
+            var driverInstaller = new VirtualDriverInstaller(_deviceService);
+            var loopbackVerifier = new LoopbackVerifier(_deviceService);
+
+            _bridge = new WebBridgeHandler(
+                configStore,
+                _deviceService,
+                _decoder,
+                _audioEngine,
+                _hotkeyService,
+                driverInstaller,
+                loopbackVerifier,
+                this);
+        });
 
         if (startMinimized)
         {
             Hide();
-            _audioEngine.SetWindowVisible(false);
         }
 
         Directory.CreateDirectory(_userDataDir);
@@ -126,7 +139,7 @@ public sealed class MainForm : Form, IWindowHost
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.Settings.AreDevToolsEnabled = !string.IsNullOrWhiteSpace(_devUrl);
-        _webView.DefaultBackgroundColor = Color.FromArgb(11, 13, 18);
+        _webView.DefaultBackgroundColor = Color.FromArgb(13, 15, 18);
 
         core.WebMessageReceived += OnWebMessageReceived;
         core.NavigationCompleted += (_, _) => { _webReady = true; };
@@ -134,6 +147,12 @@ public sealed class MainForm : Form, IWindowHost
         if (!string.IsNullOrWhiteSpace(_devUrl))
         {
             core.Navigate(_devUrl);
+        }
+        else if (HasEmbeddedIndex())
+        {
+            core.AddWebResourceRequestedFilter($"{VirtualOrigin}*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (s, args) => OnWebResourceRequested(core, args);
+            core.Navigate($"{VirtualOrigin}index.html");
         }
         else
         {
@@ -152,16 +171,74 @@ public sealed class MainForm : Form, IWindowHost
                 "app.voxdeck.local",
                 wwwroot,
                 CoreWebView2HostResourceAccessKind.Allow);
-            core.Navigate("https://app.voxdeck.local/index.html");
+            core.Navigate($"{VirtualOrigin}index.html");
         }
     }
 
+    public static bool HasEmbeddedIndex() => EmbeddedAssets.ContainsKey("wwwroot/index.html");
+
+    private static Dictionary<string, string> BuildEmbeddedAssetMap()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var asm = Assembly.GetExecutingAssembly();
+        foreach (var name in asm.GetManifestResourceNames())
+        {
+            var normalized = name.Replace('\\', '/');
+            if (normalized.StartsWith("wwwroot/", StringComparison.OrdinalIgnoreCase))
+            {
+                map[normalized] = name;
+            }
+        }
+        return map;
+    }
+
+    private static void OnWebResourceRequested(CoreWebView2 core, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri)) return;
+        var rel = uri.AbsolutePath.TrimStart('/');
+        if (string.IsNullOrEmpty(rel)) rel = "index.html";
+        var key = $"wwwroot/{rel}";
+
+        if (!EmbeddedAssets.TryGetValue(key, out var manifestName))
+        {
+            return;
+        }
+
+        var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(manifestName);
+        if (stream is null) return;
+
+        var contentType = GetContentType(Path.GetExtension(rel));
+        e.Response = core.Environment.CreateWebResourceResponse(
+            stream,
+            200,
+            "OK",
+            $"Content-Type: {contentType}\r\nCache-Control: no-cache");
+    }
+
+    private static string GetContentType(string ext) => ext.ToLowerInvariant() switch
+    {
+        ".html" => "text/html; charset=utf-8",
+        ".js" or ".mjs" => "application/javascript; charset=utf-8",
+        ".css" => "text/css; charset=utf-8",
+        ".svg" => "image/svg+xml",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".webp" => "image/webp",
+        ".json" => "application/json; charset=utf-8",
+        ".woff2" => "font/woff2",
+        ".woff" => "font/woff",
+        _ => "application/octet-stream"
+    };
+
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (_bridge is null) return;
         _webReady = true;
+        if (_backendInitTask is not null && !_backendInitTask.IsCompleted)
+        {
+            await _backendInitTask;
+        }
+        if (_bridge is null) return;
 
-        // Handle native Windows Explorer drag-and-drop files passed via postMessageWithAdditionalObjects
         if (e.AdditionalObjects is { Count: > 0 })
         {
             var droppedPaths = new List<string>();
@@ -182,13 +259,12 @@ public sealed class MainForm : Form, IWindowHost
         var raw = e.WebMessageAsJson;
         if (string.IsNullOrWhiteSpace(raw)) return;
 
-        // If frontend used postMessage(JSON.stringify(...)), WebMessageAsJson is a JSON string literal; unwrap if needed.
         if (raw.StartsWith('"'))
         {
             raw = JsonSerializer.Deserialize<string>(raw) ?? raw;
         }
 
-        var responseJson = await _bridge.HandleMessageAsync(raw);
+        var responseJson = await Task.Run(() => _bridge.HandleMessageAsync(raw));
         RunOnUiThread(() =>
         {
             if (IsDisposed || _webView.CoreWebView2 is null) return;
@@ -258,7 +334,7 @@ public sealed class MainForm : Form, IWindowHost
         var json = JsonSerializer.Serialize(new { @event = eventName, payload }, BridgeJsonOptions);
         RunOnUiThread(() =>
         {
-            if (!_webReady || _webView.CoreWebView2 is null) return;
+            if (IsDisposed || _webView.CoreWebView2 is null) return;
             _webView.CoreWebView2.PostWebMessageAsJson(json);
         });
     }
@@ -267,6 +343,7 @@ public sealed class MainForm : Form, IWindowHost
     {
         RunOnUiThread(() =>
         {
+            if (IsDisposed) return;
             var text = $"VoxDeck · {virtualMicName}";
             _trayIcon.Text = text.Length > 63 ? text[..63] : text;
             _trayMuteMicItem.Checked = micMuted;
@@ -277,6 +354,7 @@ public sealed class MainForm : Form, IWindowHost
     private void ExitApplication()
     {
         _reallyExiting = true;
+        _bridge?.FlushPendingSaves();
         _trayIcon.Visible = false;
         Close();
     }
@@ -292,6 +370,7 @@ public sealed class MainForm : Form, IWindowHost
             _audioEngine?.SetWindowVisible(false);
             return;
         }
+        _bridge?.FlushPendingSaves();
         base.OnFormClosing(e);
     }
 
@@ -318,6 +397,7 @@ public sealed class MainForm : Form, IWindowHost
     {
         if (disposing)
         {
+            _bridge?.FlushPendingSaves();
             _hotkeyService?.Dispose();
             _audioEngine?.Dispose();
             _deviceService?.Dispose();

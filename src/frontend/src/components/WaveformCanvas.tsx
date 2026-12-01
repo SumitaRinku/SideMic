@@ -56,11 +56,9 @@ export function WaveformCanvas({
     const startX = startRatio * width
     const endX = endRatio * width
 
-    // Highlight active trimmed region
-    ctx.fillStyle = 'rgba(99, 102, 241, 0.08)'
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.08)'
     ctx.fillRect(startX, 0, Math.max(0, endX - startX), height)
 
-    // Draw waveform bars
     const barSlot = width / bars.length
     const barW = Math.max(1.5, barSlot * 0.65)
     const midY = height / 2
@@ -77,15 +75,13 @@ export function WaveformCanvas({
       ctx.fill()
     }
 
-    // Dim trimmed-out edges
-    ctx.fillStyle = 'rgba(5, 7, 11, 0.58)'
+    ctx.fillStyle = 'rgba(7, 9, 12, 0.62)'
     if (startX > 0) ctx.fillRect(0, 0, startX, height)
     if (endX < width) ctx.fillRect(endX, 0, width - endX, height)
 
-    // Fade-in & Fade-out translucent slope overlays
     if (fadeInSec > 0) {
       const fadeInW = Math.min(endX - startX, (fadeInSec / dur) * width)
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.16)'
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)'
       ctx.beginPath()
       ctx.moveTo(startX, height)
       ctx.lineTo(startX, 0)
@@ -93,7 +89,7 @@ export function WaveformCanvas({
       ctx.closePath()
       ctx.fill()
 
-      ctx.strokeStyle = '#10b981'
+      ctx.strokeStyle = '#38bdf8'
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(startX, height)
@@ -119,20 +115,18 @@ export function WaveformCanvas({
       ctx.stroke()
     }
 
-    // Trim Start & End vertical handles
     ctx.fillStyle = '#38bdf8'
     ctx.fillRect(startX - 1, 0, 2, height)
     ctx.beginPath()
     ctx.roundRect(startX - 5, 2, 10, 14, 3)
     ctx.fill()
 
-    ctx.fillStyle = '#f43f5e'
+    ctx.fillStyle = '#f97316'
     ctx.fillRect(endX - 1, 0, 2, height)
     ctx.beginPath()
     ctx.roundRect(endX - 5, 2, 10, 14, 3)
     ctx.fill()
 
-    // Live playhead
     if (playheadSec !== null && durationSec > 0) {
       const px = Math.max(0, Math.min(width, (playheadSec / dur) * width))
       ctx.strokeStyle = '#ffffff'

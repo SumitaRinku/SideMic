@@ -65,16 +65,16 @@ export function HotkeyInput({
           onClick={toggleRecording}
           className={`flex-1 flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
             recording
-              ? 'border-indigo-500 bg-indigo-500/15 text-indigo-300 ring-2 ring-indigo-500/30 animate-pulse'
+              ? 'border-orange-500 bg-orange-500/15 text-orange-300 ring-2 ring-orange-500/30 animate-pulse'
               : 'border-strong bg-elevated text-primary hover-surface'
           }`}
         >
           <span className="flex items-center gap-2 truncate">
-            <Keyboard className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <Keyboard className="w-3.5 h-3.5 text-orange-400 shrink-0" />
             {recording ? (
               <span>请按下键盘组合键或鼠标侧键 (Esc 取消)...</span>
             ) : value ? (
-              <span className="font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              <span className="font-mono px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">
                 {value}
               </span>
             ) : (

@@ -38,6 +38,8 @@ public sealed class WebBridgeHandler
     private LibraryData _library;
     private readonly object _stateLock = new();
     private CancellationTokenSource? _driverInstallCts;
+    private System.Threading.Timer? _saveSettingsDebounce;
+    private volatile bool _settingsDirty;
 
     public WebBridgeHandler(
         ConfigStore configStore,
@@ -76,6 +78,34 @@ public sealed class WebBridgeHandler
     public AppSettings CurrentSettings
     {
         get { lock (_stateLock) return _settings; }
+    }
+
+    public void FlushPendingSaves()
+    {
+        _saveSettingsDebounce?.Dispose();
+        _saveSettingsDebounce = null;
+        if (_settingsDirty)
+        {
+            _settingsDirty = false;
+            lock (_stateLock)
+            {
+                _configStore.SaveSettings(_settings);
+            }
+        }
+    }
+
+    private void ScheduleSettingsSave()
+    {
+        _settingsDirty = true;
+        _saveSettingsDebounce?.Dispose();
+        _saveSettingsDebounce = new System.Threading.Timer(_ =>
+        {
+            if (!_settingsDirty) return;
+            _settingsDirty = false;
+            AppSettings snapshot;
+            lock (_stateLock) snapshot = _settings;
+            _configStore.SaveSettings(snapshot);
+        }, null, 250, Timeout.Infinite);
     }
 
     public void ToggleMicMute()
@@ -188,14 +218,18 @@ public sealed class WebBridgeHandler
                 return true;
 
             case "devices.list":
-                return _deviceService.GetInventory();
+                return _deviceService.GetInventory(forceRefresh: true);
 
             case "devices.fixHealth":
             {
                 var deviceId = GetRequiredString(p, "deviceId");
                 bool fixedOk = _deviceService.FixEndpointAudioHealth(deviceId);
-                return new { fixedOk, devices = _deviceService.GetInventory() };
+                return new { fixedOk, devices = _deviceService.GetInventory(forceRefresh: true) };
             }
+
+            case "audio.playMonitorTestTone":
+                _audioEngine.PlayMonitorTestTone();
+                return true;
 
             case "devices.openSoundSettings":
                 AudioDeviceService.OpenWindowsSoundSettings();
@@ -579,18 +613,26 @@ public sealed class WebBridgeHandler
             {
                 var incoming = DeserializeRequired<AppSettings>(p, "settings");
                 bool startupChanged;
+                bool trayRelevantChanged;
                 lock (_stateLock)
                 {
                     startupChanged = _settings.LaunchOnStartup != incoming.LaunchOnStartup;
+                    trayRelevantChanged =
+                        !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
+                        _settings.MicMuted != incoming.MicMuted ||
+                        _settings.SoundboardMuted != incoming.SoundboardMuted;
                     _settings = incoming;
-                    _configStore.SaveSettings(_settings);
                 }
+                ScheduleSettingsSave();
                 if (startupChanged)
                 {
                     StartupManager.SetStartupEnabled(incoming.LaunchOnStartup);
                 }
                 _audioEngine.ApplySettings(incoming);
-                SyncTrayState();
+                if (trayRelevantChanged)
+                {
+                    SyncTrayState();
+                }
                 return incoming;
             }
 
@@ -657,7 +699,7 @@ public sealed class WebBridgeHandler
 
     private async Task<List<SoundClip>> ImportPathsAsync(IEnumerable<string> paths, string categoryId)
     {
-        var palette = new[] { "#6366F1", "#10B981", "#F59E0B", "#EC4899", "#06B6D4", "#8B5CF6", "#F43F5E" };
+        var palette = new[] { "#F97316", "#38BDF8", "#F59E0B", "#E11D48", "#3B82F6", "#94A3B8" };
         var imported = new List<SoundClip>();
         bool copyFiles = CurrentSettings.CopyFilesToLibrary;
 

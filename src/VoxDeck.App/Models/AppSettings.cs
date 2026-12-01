@@ -36,4 +36,5 @@ public sealed class AppSettings
     public bool LaunchOnStartup { get; set; } = false;
     public bool CopyFilesToLibrary { get; set; } = false;
     public string ViewMode { get; set; } = "grid";
+    public bool OnboardingCompleted { get; set; } = false;
 }

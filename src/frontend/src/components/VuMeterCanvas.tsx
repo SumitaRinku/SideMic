@@ -49,7 +49,7 @@ export function VuMeterCanvas({
       peakTimeRef.current = now
     }
 
-    const segments = 20
+    const segments = 18
     const gap = 2
 
     if (orientation === 'horizontal') {
@@ -61,9 +61,9 @@ export function VuMeterCanvas({
         const x = i * (segW + gap)
 
         if (active || isHold) {
-          if (thresh > 0.86) ctx.fillStyle = '#f43f5e'
+          if (thresh > 0.86) ctx.fillStyle = '#ef4444'
           else if (thresh > 0.68) ctx.fillStyle = '#f59e0b'
-          else ctx.fillStyle = '#10b981'
+          else ctx.fillStyle = '#38bdf8'
         } else {
           ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'
         }
@@ -79,9 +79,9 @@ export function VuMeterCanvas({
         const active = level >= thresh - 0.02
         const y = height - (i + 1) * segH - i * gap
         if (active) {
-          if (thresh > 0.86) ctx.fillStyle = '#f43f5e'
+          if (thresh > 0.86) ctx.fillStyle = '#ef4444'
           else if (thresh > 0.68) ctx.fillStyle = '#f59e0b'
-          else ctx.fillStyle = '#10b981'
+          else ctx.fillStyle = '#38bdf8'
         } else {
           ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'
         }

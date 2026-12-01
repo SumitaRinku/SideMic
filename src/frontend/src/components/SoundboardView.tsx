@@ -79,7 +79,6 @@ export function SoundboardView() {
       onClick={() => setCtxMenu(null)}
       className="flex-1 flex flex-col min-w-0 bg-app overflow-hidden relative"
     >
-      {/* Non-blocking Driver Onboarding Banner if no virtual cable installed */}
       {!hasVirtualMic && (
         <div className="mx-5 mt-4 p-3.5 rounded-xl border border-amber-500/35 bg-amber-500/10 flex items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -100,7 +99,7 @@ export function SoundboardView() {
       )}
 
       {/* Toolbar */}
-      <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-subtle shrink-0">
+      <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-subtle shrink-0">
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -108,7 +107,7 @@ export function SoundboardView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t.searchPlaceholder}
-            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface border border-subtle focus:border-indigo-500/70 text-xs text-primary outline-none transition-colors"
+            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface border border-subtle focus:border-orange-500/70 text-xs text-primary outline-none transition-colors"
           />
         </div>
 
@@ -130,18 +129,18 @@ export function SoundboardView() {
           <div className="flex items-center rounded-xl bg-surface border border-subtle p-0.5">
             <button
               type="button"
-              onClick={() => void updateSettings({ viewMode: 'grid' })}
+              onClick={() => void updateSettings({ viewMode: 'grid' }, true)}
               className={`p-1.5 rounded-lg cursor-pointer ${
-                settings.viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-secondary hover:text-primary'
+                settings.viewMode === 'grid' ? 'bg-orange-500 text-white' : 'text-secondary hover:text-primary'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => void updateSettings({ viewMode: 'list' })}
+              onClick={() => void updateSettings({ viewMode: 'list' }, true)}
               className={`p-1.5 rounded-lg cursor-pointer ${
-                settings.viewMode === 'list' ? 'bg-indigo-600 text-white' : 'text-secondary hover:text-primary'
+                settings.viewMode === 'list' ? 'bg-orange-500 text-white' : 'text-secondary hover:text-primary'
               }`}
             >
               <List className="w-3.5 h-3.5" />
@@ -153,7 +152,7 @@ export function SoundboardView() {
             onClick={() => void importClipsDialog()}
             className="px-3 py-1.5 rounded-xl bg-surface border border-strong hover-surface text-xs font-medium text-primary flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-indigo-400" />
+            <Plus className="w-3.5 h-3.5 text-orange-400" />
             <span>{t.importAudio}</span>
           </button>
         </div>
@@ -163,8 +162,8 @@ export function SoundboardView() {
       <div className="flex-1 overflow-y-auto p-5">
         {filteredClips.length === 0 ? (
           <div className="h-full min-h-[280px] flex flex-col items-center justify-center text-center max-w-md mx-auto">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center mb-4">
-              <Upload className="w-7 h-7 text-indigo-400" />
+            <div className="w-16 h-16 rounded-2xl bg-orange-500/10 border border-orange-500/25 flex items-center justify-center mb-4">
+              <Upload className="w-7 h-7 text-orange-400" />
             </div>
             <h3 className="text-base font-semibold text-primary">{t.emptyTitle}</h3>
             <p className="text-xs text-secondary mt-1.5 leading-relaxed">{t.emptySubtitle}</p>
@@ -172,7 +171,7 @@ export function SoundboardView() {
               <button
                 type="button"
                 onClick={() => void importClipsDialog()}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.importAudio}</span>
@@ -180,7 +179,7 @@ export function SoundboardView() {
               <button
                 type="button"
                 onClick={() => void generateDemoClips()}
-                className="px-4 py-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>{t.generateDemos}</span>
@@ -188,7 +187,7 @@ export function SoundboardView() {
             </div>
           </div>
         ) : settings.viewMode === 'grid' ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {filteredClips.map((clip) => (
               <SoundPadCard
                 key={clip.id}
@@ -238,7 +237,7 @@ export function SoundboardView() {
             }}
             className="w-full px-3 py-2 flex items-center gap-2.5 text-primary hover-surface cursor-pointer"
           >
-            <Play className="w-3.5 h-3.5 text-indigo-400" />
+            <Play className="w-3.5 h-3.5 text-orange-400" />
             <span>{t.playToMic}</span>
           </button>
           <button
@@ -249,7 +248,7 @@ export function SoundboardView() {
             }}
             className="w-full px-3 py-2 flex items-center gap-2.5 text-primary hover-surface cursor-pointer"
           >
-            <Headphones className="w-3.5 h-3.5 text-emerald-400" />
+            <Headphones className="w-3.5 h-3.5 text-sky-400" />
             <span>{t.localPreview}</span>
           </button>
           <button
@@ -260,7 +259,7 @@ export function SoundboardView() {
             }}
             className="w-full px-3 py-2 flex items-center gap-2.5 text-primary hover-surface cursor-pointer"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
             <span>{t.editTrim}</span>
           </button>
           <button

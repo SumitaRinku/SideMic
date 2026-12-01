@@ -7,7 +7,7 @@ import type { PlayMode, SoundClip } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { WaveformCanvas } from './WaveformCanvas'
 
-const SWATCHES = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6', '#F43F5E']
+const SWATCHES = ['#F97316', '#38BDF8', '#F59E0B', '#E11D48', '#3B82F6', '#94A3B8']
 
 export function ClipEditorDrawer() {
   const editingClipId = useVoxDeckStore((s) => s.editingClipId)
@@ -69,7 +69,6 @@ export function ClipEditorDrawer() {
 
   return (
     <div className="fixed inset-y-12 right-0 w-[440px] max-w-full z-40 bg-surface border-l border-strong shadow-2xl flex flex-col">
-      {/* Drawer Header */}
       <div className="px-5 py-3.5 border-b border-subtle flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold text-primary">音效编辑与波形裁剪</h2>
@@ -84,9 +83,7 @@ export function ClipEditorDrawer() {
         </button>
       </div>
 
-      {/* Body */}
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {/* Name, Category, Accent Color */}
         <div className="space-y-3">
           <div>
             <label className="text-[11px] font-medium text-secondary block mb-1">显示名称</label>
@@ -94,7 +91,7 @@ export function ClipEditorDrawer() {
               type="text"
               value={draft.name}
               onChange={(e) => patchDraft({ name: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-elevated border border-subtle focus:border-indigo-500 text-xs text-primary outline-none"
+              className="w-full px-3 py-2 rounded-lg bg-elevated border border-subtle focus:border-orange-500 text-xs text-primary outline-none"
             />
           </div>
 
@@ -133,7 +130,6 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        {/* Waveform + Trim Handles */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-medium text-secondary">无损起止裁剪 (拖动左右标尺)</span>
@@ -171,7 +167,7 @@ export function ClipEditorDrawer() {
               />
             </div>
             <div>
-              <label className="text-[11px] text-rose-400 block mb-1">终点 (秒)</label>
+              <label className="text-[11px] text-orange-400 block mb-1">终点 (秒)</label>
               <input
                 type="number"
                 step="0.05"
@@ -189,11 +185,10 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        {/* Fade In / Out */}
         <div className="grid grid-cols-2 gap-4 p-3 rounded-xl bg-elevated border border-subtle">
           <div>
             <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-emerald-400">淡入 (Fade In)</span>
+              <span className="text-sky-400">淡入 (Fade In)</span>
               <span className="font-mono text-primary">{draft.fadeInSec.toFixed(2)}s</span>
             </div>
             <input
@@ -224,16 +219,15 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        {/* Gain + Loudness Normalization */}
         <div className="p-3 rounded-xl bg-elevated border border-subtle space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="text-xs font-medium text-primary">
-              增益调整: <span className="font-mono text-indigo-400">{draft.gainDb >= 0 ? '+' : ''}{draft.gainDb.toFixed(1)} dB</span>
+              增益调整: <span className="font-mono text-orange-400">{draft.gainDb >= 0 ? '+' : ''}{draft.gainDb.toFixed(1)} dB</span>
             </div>
             <button
               type="button"
               onClick={() => void normalizeClip(draft.id)}
-              className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 hover:bg-indigo-500/25 text-indigo-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 hover:bg-orange-500/25 text-orange-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
             >
               <Sparkles className="w-3 h-3" />
               <span>一键响度标准化</span>
@@ -250,7 +244,6 @@ export function ClipEditorDrawer() {
           />
         </div>
 
-        {/* Speed & Pitch */}
         <div className="grid grid-cols-2 gap-4 p-3 rounded-xl bg-elevated border border-subtle">
           <div>
             <div className="flex justify-between text-[11px] mb-1">
@@ -287,7 +280,6 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        {/* Play Mode + Loop */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-secondary">触发模式</span>
@@ -296,7 +288,7 @@ export function ClipEditorDrawer() {
               onClick={() => patchDraft({ loop: !draft.loop })}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 cursor-pointer ${
                 draft.loop
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                  ? 'bg-sky-500/15 border-sky-500/40 text-sky-400'
                   : 'bg-elevated border-subtle text-secondary'
               }`}
             >
@@ -313,7 +305,7 @@ export function ClipEditorDrawer() {
                 onClick={() => patchDraft({ playMode: mode })}
                 className={`py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   draft.playMode === mode
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-orange-500 text-white'
                     : 'text-secondary hover:text-primary'
                 }`}
               >
@@ -323,7 +315,6 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        {/* Hotkey */}
         <div>
           <label className="text-xs font-medium text-secondary block mb-1.5">全局快捷键</label>
           <HotkeyInput
@@ -334,7 +325,6 @@ export function ClipEditorDrawer() {
         </div>
       </div>
 
-      {/* Footer Audition Bar */}
       <div className="p-4 border-t border-subtle bg-elevated flex items-center justify-between gap-2">
         <button
           type="button"
@@ -362,13 +352,13 @@ export function ClipEditorDrawer() {
                 onClick={() => void playClip(draft.id, true)}
                 className="px-3.5 py-2 rounded-xl bg-surface border border-strong hover-surface text-xs font-medium text-primary flex items-center gap-1.5 cursor-pointer"
               >
-                <Headphones className="w-3.5 h-3.5 text-emerald-400" />
+                <Headphones className="w-3.5 h-3.5 text-sky-400" />
                 <span>{t.localPreview}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void playClip(draft.id, false)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>播到麦克风</span>

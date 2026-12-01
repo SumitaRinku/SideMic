@@ -44,4 +44,27 @@ public class AudioAnalysisTests
         float gain3 = AudioClipDecoder.CalculateNormalizedGainDb(-120f, -120f);
         Assert.Equal(0f, gain3);
     }
+
+    [Fact]
+    public void SoftClip_IsContinuousMonotonicAndStrictlyBounded()
+    {
+        float prev = -1f;
+        for (float x = 0f; x <= 5.0f; x += 0.01f)
+        {
+            float y = AudioMath.SoftClip(x);
+            Assert.InRange(y, 0f, 1.0f);
+            Assert.True(y <= 1.0f);
+            Assert.True(y >= prev);
+            if (x <= 0.90f)
+            {
+                Assert.Equal(x, y, 5);
+            }
+            prev = y;
+        }
+
+        // Continuity across threshold 0.90
+        float justBelow = AudioMath.SoftClip(0.8999f);
+        float justAbove = AudioMath.SoftClip(0.9001f);
+        Assert.InRange(justAbove - justBelow, 0f, 0.001f);
+    }
 }

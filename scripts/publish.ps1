@@ -24,18 +24,26 @@ Write-Host "[2/4] Running unit tests..." -ForegroundColor Cyan
 dotnet test $slnPath -c Release
 if ($LASTEXITCODE -ne 0) { throw "dotnet test failed." }
 
-Write-Host "[3/4] Publishing self-contained portable Windows x64 build..." -ForegroundColor Cyan
+Write-Host "[3/4] Publishing clean single-file Windows x64 build..." -ForegroundColor Cyan
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 New-Item -ItemType Directory -Path $distRoot -Force | Out-Null
 
-dotnet publish $appProj -c Release -r win-x64 --self-contained true -o $publishDir
+dotnet publish $appProj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true `
+  -p:DebugType=None `
+  -p:DebugSymbols=false `
+  -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
 
-# Create portable marker optional comment file? Keep default %APPDATA% unless user adds portable.flag
+Get-ChildItem $publishDir -Include "*.pdb","*.xml" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+
 Write-Host "[4/4] Creating portable ZIP package..." -ForegroundColor Cyan
 Compress-Archive -Path "$publishDir\*" -DestinationPath $zipPath -Force
 
 Write-Host "Done! Output:" -ForegroundColor Green
 Write-Host "  Folder: $publishDir"
 Write-Host "  Archive: $zipPath"
+Get-ChildItem $publishDir | Format-Table Name, Length -AutoSize

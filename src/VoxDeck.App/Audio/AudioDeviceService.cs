@@ -161,6 +161,8 @@ public sealed class AudioDeviceService : IDisposable
     private readonly MMDeviceEnumerator _enumerator = new();
     private readonly DeviceNotificationClient _notificationClient;
     private readonly object _debounceLock = new();
+    private readonly object _cacheLock = new();
+    private DeviceInventory? _cachedInventory;
     private System.Threading.Timer? _debounceTimer;
     private bool _disposed;
 
@@ -180,16 +182,26 @@ public sealed class AudioDeviceService : IDisposable
             _debounceTimer?.Dispose();
             _debounceTimer = new System.Threading.Timer(_ =>
             {
-                if (!_disposed)
-                {
-                    DevicesChanged?.Invoke();
-                }
+                if (_disposed) return;
+                _ = GetInventory(forceRefresh: true);
+                DevicesChanged?.Invoke();
             }, null, 250, Timeout.Infinite);
         }
     }
 
-    public DeviceInventory GetInventory()
+    public DeviceInventory GetInventory(bool forceRefresh = false)
     {
+        if (!forceRefresh)
+        {
+            lock (_cacheLock)
+            {
+                if (_cachedInventory is not null)
+                {
+                    return _cachedInventory;
+                }
+            }
+        }
+
         string? defaultRenderId = TryGetDefaultDeviceId(DataFlow.Render, Role.Multimedia);
         string? defaultCaptureId = TryGetDefaultDeviceId(DataFlow.Capture, Role.Communications)
                                    ?? TryGetDefaultDeviceId(DataFlow.Capture, Role.Multimedia);
@@ -198,12 +210,18 @@ public sealed class AudioDeviceService : IDisposable
         var captures = EnumerateFlow(DataFlow.Capture, AudioFlow.Capture, defaultCaptureId);
         var pairs = VirtualDeviceMatcher.BuildPairs(renders, captures);
 
-        return new DeviceInventory
+        var inv = new DeviceInventory
         {
             RenderDevices = renders,
             CaptureDevices = captures,
             VirtualPairs = pairs
         };
+
+        lock (_cacheLock)
+        {
+            _cachedInventory = inv;
+        }
+        return inv;
     }
 
     public MMDevice? GetDeviceById(string? id)

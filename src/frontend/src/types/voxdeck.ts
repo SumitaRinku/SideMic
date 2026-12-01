@@ -65,6 +65,7 @@ export interface AppSettings {
   launchOnStartup: boolean
   copyFilesToLibrary: boolean
   viewMode: ViewMode
+  onboardingCompleted: boolean
 }
 
 export interface AudioDeviceInfo {

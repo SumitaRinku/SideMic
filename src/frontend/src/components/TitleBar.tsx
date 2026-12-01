@@ -28,9 +28,8 @@ export function TitleBar() {
       }}
       className="h-12 px-4 flex items-center justify-between border-b border-subtle bg-surface shrink-0 select-none"
     >
-      {/* Brand */}
       <div className="flex items-center gap-3">
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-sm shadow-indigo-500/30">
+        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center shadow-sm shadow-orange-500/25">
           <AudioWaveform className="w-4 h-4 text-white" />
         </div>
         <div className="flex items-baseline gap-2">
@@ -38,13 +37,12 @@ export function TitleBar() {
           <span className="text-[11px] text-muted hidden sm:inline">{t.appTagline}</span>
         </div>
 
-        {/* Live Virtual Mic Status Pill */}
         <button
           type="button"
           onClick={() => setShowRoutingModal(true)}
           className={`ml-2 flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
             hasVirtualMic && isHealthy
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+              ? 'bg-sky-500/10 border-sky-500/30 text-sky-400 hover:bg-sky-500/20'
               : hasVirtualMic
                 ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20'
                 : 'bg-rose-500/10 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
@@ -52,7 +50,7 @@ export function TitleBar() {
         >
           {hasVirtualMic && isHealthy ? (
             <>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-sky-400" />
               <Volume2 className="w-3.5 h-3.5" />
               <span className="max-w-[240px] truncate">
                 {selectedPair?.captureDevice.friendlyName ?? t.virtualMicReady}
@@ -67,12 +65,11 @@ export function TitleBar() {
         </button>
       </div>
 
-      {/* Right controls */}
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() =>
-            void updateSettings({ language: settings.language === 'zh-CN' ? 'en-US' : 'zh-CN' })
+            void updateSettings({ language: settings.language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)
           }
           title="切换语言 / Switch Language"
           className="h-7 px-2.5 rounded-md text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-1 cursor-pointer"
@@ -84,7 +81,7 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() =>
-            void updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+            void updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' }, true)
           }
           title="切换深浅主题"
           className="w-7 h-7 rounded-md flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"

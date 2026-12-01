@@ -22,12 +22,13 @@ interface VoxDeckStore {
   ffmpegAvailable: boolean
   dataDirectory: string
 
-  selectedFilter: string // 'all' | 'favorites' | categoryId
+  selectedFilter: string
   searchQuery: string
   sortMode: SortMode
   editingClipId: string | null
   showRoutingModal: boolean
   showSettingsModal: boolean
+  showOnboardingWizard: boolean
   driverProgress: DriverInstallProgress | null
   toastMessage: string | null
 
@@ -38,11 +39,12 @@ interface VoxDeckStore {
   setEditingClipId: (id: string | null) => void
   setShowRoutingModal: (open: boolean) => void
   setShowSettingsModal: (open: boolean) => void
+  setShowOnboardingWizard: (open: boolean) => void
   showToast: (msg: string) => void
   refreshDevices: () => Promise<void>
   setDevices: (devices: DeviceInventory) => void
 
-  updateSettings: (partial: Partial<AppSettings>) => Promise<void>
+  updateSettings: (partial: Partial<AppSettings>, immediate?: boolean) => Promise<void>
   importClipsDialog: () => Promise<void>
   generateDemoClips: () => Promise<void>
   updateClip: (clip: SoundClip) => Promise<void>
@@ -84,6 +86,7 @@ const defaultSettings: AppSettings = {
   launchOnStartup: false,
   copyFilesToLibrary: false,
   viewMode: 'grid',
+  onboardingCompleted: false,
 }
 
 const defaultMeters: MeterSnapshot = {
@@ -100,6 +103,8 @@ const defaultMeters: MeterSnapshot = {
 }
 
 let toastTimer: number | undefined
+let settingsFlushTimer: number | undefined
+let pendingSettingsSnapshot: AppSettings | null = null
 
 function applyThemeToDom(theme: 'dark' | 'light') {
   const root = document.documentElement
@@ -129,6 +134,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   editingClipId: null,
   showRoutingModal: false,
   showSettingsModal: false,
+  showOnboardingWizard: false,
   driverProgress: null,
   toastMessage: null,
 
@@ -146,7 +152,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<DriverInstallProgress>('driverInstallProgress', (driverProgress) => set({ driverProgress }))
 
     if (!bridge.isNativeHost) {
-      set({ initialized: true })
+      set({ initialized: true, showOnboardingWizard: true })
       return
     }
 
@@ -161,6 +167,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
       activeVoices: state.activeVoices,
       ffmpegAvailable: state.ffmpegAvailable,
       dataDirectory: state.dataDirectory,
+      showOnboardingWizard: !state.settings.onboardingCompleted,
     })
   },
 
@@ -170,6 +177,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   setEditingClipId: (editingClipId) => set({ editingClipId }),
   setShowRoutingModal: (showRoutingModal) => set({ showRoutingModal }),
   setShowSettingsModal: (showSettingsModal) => set({ showSettingsModal }),
+  setShowOnboardingWizard: (showOnboardingWizard) => set({ showOnboardingWizard }),
 
   showToast: (toastMessage) => {
     window.clearTimeout(toastTimer)
@@ -185,13 +193,30 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
 
   setDevices: (devices) => set({ devices }),
 
-  updateSettings: async (partial) => {
+  updateSettings: async (partial, immediate = false) => {
     const next = { ...get().settings, ...partial }
     applyThemeToDom(next.theme)
     set({ settings: next })
-    if (bridge.isNativeHost) {
-      const saved = await api.updateSettings(next)
-      set({ settings: saved })
+
+    if (!bridge.isNativeHost) return
+
+    pendingSettingsSnapshot = next
+    if (immediate) {
+      window.clearTimeout(settingsFlushTimer)
+      settingsFlushTimer = undefined
+      const snap = pendingSettingsSnapshot
+      pendingSettingsSnapshot = null
+      if (snap) await api.updateSettings(snap)
+      return
+    }
+
+    if (settingsFlushTimer === undefined) {
+      settingsFlushTimer = window.setTimeout(() => {
+        settingsFlushTimer = undefined
+        const snap = pendingSettingsSnapshot
+        pendingSettingsSnapshot = null
+        if (snap) void api.updateSettings(snap)
+      }, 45)
     }
   },
 

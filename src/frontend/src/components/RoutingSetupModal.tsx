@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Compass,
   Copy,
   Download,
   ExternalLink,
@@ -24,6 +25,7 @@ import type { LoopbackTestResult } from '../types/voxdeck'
 export function RoutingSetupModal() {
   const show = useVoxDeckStore((s) => s.showRoutingModal)
   const setShow = useVoxDeckStore((s) => s.setShowRoutingModal)
+  const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
   const settings = useVoxDeckStore((s) => s.settings)
   const devices = useVoxDeckStore((s) => s.devices)
   const driverProgress = useVoxDeckStore((s) => s.driverProgress)
@@ -95,11 +97,10 @@ export function RoutingSetupModal() {
   return (
     <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-2xl max-h-[88vh] rounded-2xl bg-surface border border-strong shadow-2xl flex flex-col overflow-hidden">
-        {/* Header */}
         <div className="px-6 py-4 border-b border-subtle flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-              <Cable className="w-4 h-4 text-emerald-400" />
+            <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center">
+              <Cable className="w-4 h-4 text-sky-400" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-primary">虚拟麦克风与音频路由诊断</h2>
@@ -108,24 +109,37 @@ export function RoutingSetupModal() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShow(false)}
-            className="p-1.5 rounded-lg text-secondary hover-surface hover:text-primary cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShow(false)
+                setShowOnboardingWizard(true)
+              }}
+              className="px-2.5 py-1 rounded-lg bg-elevated border border-subtle hover-surface text-[11px] text-orange-400 flex items-center gap-1 cursor-pointer"
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>打开初次配置向导</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShow(false)}
+              className="p-1.5 rounded-lg text-secondary hover-surface hover:text-primary cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Section 1: Target Virtual Mic */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-primary">1. 目标虚拟麦克风 (语音软件中选择的输入设备)</h3>
               <button
                 type="button"
                 onClick={() => void refreshDevices().then(() => showToast('已刷新设备列表'))}
-                className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
+                className="text-[11px] text-orange-400 hover:text-orange-300 flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>刷新设备</span>
@@ -141,24 +155,27 @@ export function RoutingSetupModal() {
                       key={pair.captureDevice.id}
                       type="button"
                       onClick={() =>
-                        void updateSettings({
-                          targetVirtualMicId: pair.captureDevice.id,
-                          targetVirtualRenderId: pair.renderDevice?.id ?? null,
-                          manualRenderMode: false,
-                        })
+                        void updateSettings(
+                          {
+                            targetVirtualMicId: pair.captureDevice.id,
+                            targetVirtualRenderId: pair.renderDevice?.id ?? null,
+                            manualRenderMode: false,
+                          },
+                          true
+                        )
                       }
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                         selected
-                          ? 'bg-indigo-500/12 border-indigo-500 ring-1 ring-indigo-500/40'
+                          ? 'bg-orange-500/10 border-orange-500 ring-1 ring-orange-500/35'
                           : 'bg-elevated border-subtle hover:border-strong'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-indigo-400">
+                        <span className="text-[11px] font-semibold text-orange-400">
                           {pair.family || 'Virtual Mic'}
                         </span>
                         {pair.isHealthy ? (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400">
                             状态正常
                           </span>
                         ) : (
@@ -183,14 +200,13 @@ export function RoutingSetupModal() {
               </div>
             )}
 
-            {/* Manual render override */}
             <div className="pt-1 flex items-center justify-between text-[11px] text-secondary">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={settings.manualRenderMode}
-                  onChange={(e) => void updateSettings({ manualRenderMode: e.target.checked })}
-                  className="accent-indigo-500"
+                  onChange={(e) => void updateSettings({ manualRenderMode: e.target.checked }, true)}
+                  className="accent-orange-500"
                 />
                 <span>手动指定虚拟输出渲染设备 (高级)</span>
               </label>
@@ -199,7 +215,7 @@ export function RoutingSetupModal() {
             {settings.manualRenderMode && (
               <select
                 value={settings.targetVirtualRenderId ?? ''}
-                onChange={(e) => void updateSettings({ targetVirtualRenderId: e.target.value || null })}
+                onChange={(e) => void updateSettings({ targetVirtualRenderId: e.target.value || null }, true)}
                 className="w-full px-3 py-2 rounded-xl bg-elevated border border-subtle text-xs text-primary outline-none"
               >
                 <option value="" className="bg-slate-900">请选择输出设备...</option>
@@ -212,7 +228,6 @@ export function RoutingSetupModal() {
             )}
           </section>
 
-          {/* Section 2: 1-Click VB-Audio Virtual Cable Installer */}
           <section className="p-4 rounded-xl bg-elevated border border-subtle space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -242,7 +257,7 @@ export function RoutingSetupModal() {
                   <button
                     type="button"
                     onClick={() => void api.installDriverOnline()}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>一键在线安装 VB-Cable</span>
@@ -281,8 +296,8 @@ export function RoutingSetupModal() {
                           driverProgress.completed && !driverProgress.success
                             ? 'bg-rose-500'
                             : driverProgress.success
-                              ? 'bg-emerald-500'
-                              : 'bg-indigo-500'
+                              ? 'bg-sky-400'
+                              : 'bg-orange-500'
                         }`}
                         style={{ width: `${driverProgress.percent}%` }}
                       />
@@ -293,7 +308,6 @@ export function RoutingSetupModal() {
             )}
           </section>
 
-          {/* Section 3: Physical Mic & Monitor Device */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-primary block">
@@ -301,7 +315,7 @@ export function RoutingSetupModal() {
               </label>
               <select
                 value={settings.physicalMicId ?? ''}
-                onChange={(e) => void updateSettings({ physicalMicId: e.target.value || null })}
+                onChange={(e) => void updateSettings({ physicalMicId: e.target.value || null }, true)}
                 className="w-full px-3 py-2 rounded-xl bg-elevated border border-subtle text-xs text-primary outline-none"
               >
                 <option value="" className="bg-slate-900">不使用物理麦克风</option>
@@ -319,7 +333,7 @@ export function RoutingSetupModal() {
               </label>
               <select
                 value={settings.monitorDeviceId ?? ''}
-                onChange={(e) => void updateSettings({ monitorDeviceId: e.target.value || null })}
+                onChange={(e) => void updateSettings({ monitorDeviceId: e.target.value || null }, true)}
                 className="w-full px-3 py-2 rounded-xl bg-elevated border border-subtle text-xs text-primary outline-none"
               >
                 <option value="" className="bg-slate-900">跟随系统默认输出</option>
@@ -332,11 +346,10 @@ export function RoutingSetupModal() {
             </div>
           </section>
 
-          {/* Section 4: Audio Health & Loopback Verification */}
           <section className="p-4 rounded-xl bg-elevated border border-subtle space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-400" />
+                <Activity className="w-4 h-4 text-sky-400" />
                 <span className="text-xs font-semibold text-primary">5. 端点健康检查与一键通路验证</span>
               </div>
 
@@ -367,7 +380,7 @@ export function RoutingSetupModal() {
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="px-3 py-2 rounded-lg bg-app border border-subtle flex items-center justify-between">
                   <span className="text-secondary truncate">渲染端音量</span>
-                  <span className={activePair.renderMuted || activePair.renderLowVolume ? 'text-amber-400 font-semibold' : 'text-emerald-400 font-mono'}>
+                  <span className={activePair.renderMuted || activePair.renderLowVolume ? 'text-amber-400 font-semibold' : 'text-sky-400 font-mono'}>
                     {activePair.renderDevice
                       ? activePair.renderMuted
                         ? '已静音'
@@ -377,7 +390,7 @@ export function RoutingSetupModal() {
                 </div>
                 <div className="px-3 py-2 rounded-lg bg-app border border-subtle flex items-center justify-between">
                   <span className="text-secondary truncate">虚拟麦采集音量</span>
-                  <span className={activePair.captureMuted || activePair.captureLowVolume ? 'text-amber-400 font-semibold' : 'text-emerald-400 font-mono'}>
+                  <span className={activePair.captureMuted || activePair.captureLowVolume ? 'text-amber-400 font-semibold' : 'text-sky-400 font-mono'}>
                     {activePair.captureMuted
                       ? '已静音'
                       : `${Math.round(activePair.captureDevice.volumeScalar * 100)}%`}
@@ -391,7 +404,7 @@ export function RoutingSetupModal() {
                 type="button"
                 disabled={testing}
                 onClick={() => void handleRunLoopback()}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Activity className="w-3.5 h-3.5" />
                 <span>{testing ? '正在发射测试信号并检测回环...' : '一键测试虚拟麦克风通路'}</span>
@@ -401,7 +414,7 @@ export function RoutingSetupModal() {
                 <div
                   className={`flex-1 px-3 py-2 rounded-xl text-xs flex items-center gap-2 border ${
                     testResult.passed
-                      ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300'
+                      ? 'bg-sky-500/10 border-sky-500/35 text-sky-300'
                       : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
                   }`}
                 >
@@ -416,7 +429,6 @@ export function RoutingSetupModal() {
             </div>
           </section>
 
-          {/* Collapsible 3-step App Integration Guide */}
           <section className="rounded-xl border border-subtle bg-elevated overflow-hidden">
             <button
               type="button"
@@ -433,7 +445,7 @@ export function RoutingSetupModal() {
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-app border border-subtle">
                   <span>
                     2. 打开目标语音软件的「语音设置 -&gt; 输入设备 (麦克风)」，选择：
-                    <strong className="text-indigo-300 ml-1">
+                    <strong className="text-orange-300 ml-1">
                       {activePair?.captureDevice.friendlyName ?? 'CABLE Output (VB-Audio Virtual Cable)'}
                     </strong>
                   </span>
@@ -443,7 +455,7 @@ export function RoutingSetupModal() {
                       onClick={handleCopyMicName}
                       className="px-2 py-1 rounded bg-elevated hover-surface text-[11px] text-primary flex items-center gap-1 shrink-0 cursor-pointer"
                     >
-                      {copiedMic ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      {copiedMic ? <Check className="w-3 h-3 text-sky-400" /> : <Copy className="w-3 h-3" />}
                       <span>{copiedMic ? '已复制' : '复制名称'}</span>
                     </button>
                   )}

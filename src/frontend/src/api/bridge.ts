@@ -116,6 +116,7 @@ export const api = {
   openSoundSettings: () => bridge.call<boolean>('devices.openSoundSettings'),
   verifyLoopback: (renderDeviceId?: string | null, captureDeviceId?: string | null) =>
     bridge.call<LoopbackTestResult>('devices.verifyLoopback', { renderDeviceId, captureDeviceId }),
+  playMonitorTestTone: () => bridge.call<boolean>('audio.playMonitorTestTone'),
 
   installDriverOnline: () => bridge.call<boolean>('driver.installOnline'),
   installDriverFromZip: () => bridge.call<boolean>('driver.installFromZip'),

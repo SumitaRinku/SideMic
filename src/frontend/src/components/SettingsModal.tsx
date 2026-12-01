@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, FolderUp, HardDrive, Settings, Shield, X } from 'lucide-react'
+import { Compass, Download, FolderUp, HardDrive, Settings, Shield, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import { HotkeyInput } from './HotkeyInput'
@@ -7,6 +7,7 @@ import { HotkeyInput } from './HotkeyInput'
 export function SettingsModal() {
   const show = useVoxDeckStore((s) => s.showSettingsModal)
   const setShow = useVoxDeckStore((s) => s.setShowSettingsModal)
+  const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
   const settings = useVoxDeckStore((s) => s.settings)
   const ffmpegAvailable = useVoxDeckStore((s) => s.ffmpegAvailable)
   const dataDirectory = useVoxDeckStore((s) => s.dataDirectory)
@@ -36,8 +37,8 @@ export function SettingsModal() {
       <div className="w-full max-w-xl max-h-[86vh] rounded-2xl bg-surface border border-strong shadow-2xl flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-subtle flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
-              <Settings className="w-4 h-4 text-indigo-400" />
+            <div className="w-8 h-8 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center">
+              <Settings className="w-4 h-4 text-orange-400" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-primary">全局设置与备份</h2>
@@ -54,7 +55,6 @@ export function SettingsModal() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Global Hotkeys */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold text-primary">全局控制热键 (游戏中不吞键)</h3>
             <div className="space-y-2.5">
@@ -62,27 +62,28 @@ export function SettingsModal() {
                 <label className="text-[11px] text-secondary block mb-1">紧急停止所有音效</label>
                 <HotkeyInput
                   value={settings.stopAllHotkey}
-                  onChange={(stopAllHotkey) => void updateSettings({ stopAllHotkey })}
+                  onChange={(stopAllHotkey) => void updateSettings({ stopAllHotkey }, true)}
                 />
               </div>
               <div>
                 <label className="text-[11px] text-secondary block mb-1">切换真实麦克风静音</label>
                 <HotkeyInput
                   value={settings.toggleMicMuteHotkey}
-                  onChange={(toggleMicMuteHotkey) => void updateSettings({ toggleMicMuteHotkey })}
+                  onChange={(toggleMicMuteHotkey) => void updateSettings({ toggleMicMuteHotkey }, true)}
                 />
               </div>
               <div>
                 <label className="text-[11px] text-secondary block mb-1">切换音效板静音</label>
                 <HotkeyInput
                   value={settings.toggleSoundboardMuteHotkey}
-                  onChange={(toggleSoundboardMuteHotkey) => void updateSettings({ toggleSoundboardMuteHotkey })}
+                  onChange={(toggleSoundboardMuteHotkey) =>
+                    void updateSettings({ toggleSoundboardMuteHotkey }, true)
+                  }
                 />
               </div>
             </div>
           </section>
 
-          {/* DSP & Audio Processing */}
           <section className="p-4 rounded-xl bg-elevated border border-subtle space-y-4">
             <h3 className="text-xs font-semibold text-primary">混音与音频处理参数</h3>
 
@@ -108,8 +109,8 @@ export function SettingsModal() {
                 <input
                   type="checkbox"
                   checked={settings.duckingEnabled}
-                  onChange={(e) => void updateSettings({ duckingEnabled: e.target.checked })}
-                  className="accent-indigo-500"
+                  onChange={(e) => void updateSettings({ duckingEnabled: e.target.checked }, true)}
+                  className="accent-orange-500"
                 />
               </label>
 
@@ -149,7 +150,6 @@ export function SettingsModal() {
             </div>
           </section>
 
-          {/* Behavior */}
           <section className="p-4 rounded-xl bg-elevated border border-subtle space-y-3">
             <h3 className="text-xs font-semibold text-primary">常规行为</h3>
 
@@ -158,8 +158,8 @@ export function SettingsModal() {
               <input
                 type="checkbox"
                 checked={settings.minimizeToTray}
-                onChange={(e) => void updateSettings({ minimizeToTray: e.target.checked })}
-                className="accent-indigo-500"
+                onChange={(e) => void updateSettings({ minimizeToTray: e.target.checked }, true)}
+                className="accent-orange-500"
               />
             </label>
 
@@ -168,8 +168,8 @@ export function SettingsModal() {
               <input
                 type="checkbox"
                 checked={settings.launchOnStartup}
-                onChange={(e) => void updateSettings({ launchOnStartup: e.target.checked })}
-                className="accent-indigo-500"
+                onChange={(e) => void updateSettings({ launchOnStartup: e.target.checked }, true)}
+                className="accent-orange-500"
               />
             </label>
 
@@ -178,17 +178,32 @@ export function SettingsModal() {
               <input
                 type="checkbox"
                 checked={settings.copyFilesToLibrary}
-                onChange={(e) => void updateSettings({ copyFilesToLibrary: e.target.checked })}
-                className="accent-indigo-500"
+                onChange={(e) => void updateSettings({ copyFilesToLibrary: e.target.checked }, true)}
+                className="accent-orange-500"
               />
             </label>
+
+            <div className="pt-2 border-t border-subtle flex items-center justify-between">
+              <span className="text-xs text-secondary">需要重新引导初始化设备？</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShow(false)
+                  setShowOnboardingWizard(true)
+                }}
+                className="px-2.5 py-1 rounded-lg bg-surface border border-strong hover-surface text-xs text-orange-400 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>重新打开初次配置向导</span>
+              </button>
+            </div>
 
             <div className="pt-2 border-t border-subtle flex items-center justify-between text-[11px] text-secondary">
               <span className="flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-sky-400" />
                 <span>扩展视频/OPUS 解码器 (FFmpeg)</span>
               </span>
-              <span className={ffmpegAvailable ? 'text-emerald-400 font-medium' : 'text-muted'}>
+              <span className={ffmpegAvailable ? 'text-sky-400 font-medium' : 'text-muted'}>
                 {ffmpegAvailable ? '已检测到本机 FFmpeg' : '未安装 (WAV/MP3/OGG/FLAC/M4A 仍原生免依赖支持)'}
               </span>
             </div>
@@ -204,7 +219,6 @@ export function SettingsModal() {
             )}
           </section>
 
-          {/* Backup & Restore */}
           <section className="p-4 rounded-xl bg-elevated border border-subtle space-y-3">
             <h3 className="text-xs font-semibold text-primary">配置与音效库迁移备份</h3>
             <label className="flex items-center gap-2 text-xs text-secondary cursor-pointer">
@@ -212,7 +226,7 @@ export function SettingsModal() {
                 type="checkbox"
                 checked={includeAudioInBackup}
                 onChange={(e) => setIncludeAudioInBackup(e.target.checked)}
-                className="accent-indigo-500"
+                className="accent-orange-500"
               />
               <span>导出备份压缩包时同时打包本地音频文件</span>
             </label>
@@ -221,7 +235,7 @@ export function SettingsModal() {
               <button
                 type="button"
                 onClick={() => void handleExport()}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>导出完整备份 (.zip)</span>
@@ -231,7 +245,7 @@ export function SettingsModal() {
                 onClick={() => void handleImport()}
                 className="px-3.5 py-2 rounded-xl bg-surface border border-strong hover-surface text-xs font-medium text-primary flex items-center gap-1.5 cursor-pointer"
               >
-                <FolderUp className="w-3.5 h-3.5 text-emerald-400" />
+                <FolderUp className="w-3.5 h-3.5 text-sky-400" />
                 <span>导入恢复备份 (.zip)</span>
               </button>
             </div>

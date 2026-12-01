@@ -5,9 +5,26 @@ import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import { formatSec } from './SoundPadCard'
 import { VuMeterCanvas } from './VuMeterCanvas'
 
+function VirtualOutMeter() {
+  const peak = useVoxDeckStore((s) => s.meters.virtualOutPeak)
+  const rms = useVoxDeckStore((s) => s.meters.virtualOutRms)
+  return <VuMeterCanvas peak={peak} rms={rms} width={88} height={8} />
+}
+
+function MonitorMeter() {
+  const peak = useVoxDeckStore((s) => s.meters.monitorPeak)
+  const rms = useVoxDeckStore((s) => s.meters.monitorRms)
+  return <VuMeterCanvas peak={peak} rms={rms} width={66} height={8} />
+}
+
+function RealMicMeter() {
+  const peak = useVoxDeckStore((s) => s.meters.micPeak)
+  const rms = useVoxDeckStore((s) => s.meters.micRms)
+  return <VuMeterCanvas peak={peak} rms={rms} width={76} height={8} />
+}
+
 export function MixerDock() {
   const settings = useVoxDeckStore((s) => s.settings)
-  const meters = useVoxDeckStore((s) => s.meters)
   const activeVoices = useVoxDeckStore((s) => s.activeVoices)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const stopAll = useVoxDeckStore((s) => s.stopAll)
@@ -22,16 +39,16 @@ export function MixerDock() {
     : 0
 
   return (
-    <footer className="h-[88px] px-4 border-t border-subtle bg-surface flex items-center justify-between gap-4 shrink-0 select-none">
+    <footer className="h-[78px] px-4 border-t border-subtle bg-surface flex items-center justify-between gap-4 shrink-0 select-none">
       {/* Left: Transport + Panic STOP ALL */}
-      <div className="flex items-center gap-3 min-w-[260px] max-w-[330px] flex-1">
+      <div className="flex items-center gap-3 min-w-[240px] max-w-[320px] flex-1">
         <button
           type="button"
           onClick={() => void stopAll()}
-          className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 transition-all cursor-pointer ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 transition-all cursor-pointer ${
             activeVoices.length > 0
-              ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/30'
-              : 'bg-rose-500/15 border border-rose-500/30 text-rose-400 hover:bg-rose-500/25'
+              ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/25'
+              : 'bg-rose-500/12 border border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
           }`}
         >
           <Square className="w-3.5 h-3.5 fill-current" />
@@ -85,22 +102,22 @@ export function MixerDock() {
         )}
       </div>
 
-      {/* Center/Right: 3 Channel Strips */}
-      <div className="flex items-center gap-3 overflow-x-auto">
-        {/* Strip 1: Virtual Mic Soundboard Output */}
-        <div className="px-3 py-2 rounded-xl bg-elevated border border-subtle flex flex-col gap-1.5 min-w-[205px]">
+      {/* Right: 3 Clean Channel Strips */}
+      <div className="flex items-center gap-2.5 overflow-x-auto">
+        {/* Strip 1: Virtual Mic Output */}
+        <div className="px-3 py-1.5 rounded-xl bg-elevated border border-subtle flex flex-col gap-1 min-w-[198px]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-primary flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-indigo-400" />
+              <Radio className="w-3.5 h-3.5 text-orange-400" />
               <span>{t.micOutChannel}</span>
             </span>
-            <VuMeterCanvas peak={meters.virtualOutPeak} rms={meters.virtualOutRms} width={92} height={9} />
+            <VirtualOutMeter />
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void updateSettings({ soundboardMuted: !settings.soundboardMuted })}
+              onClick={() => void updateSettings({ soundboardMuted: !settings.soundboardMuted }, true)}
               className={`p-1 rounded-md cursor-pointer ${
                 settings.soundboardMuted
                   ? 'bg-rose-500/20 text-rose-400'
@@ -125,22 +142,22 @@ export function MixerDock() {
         </div>
 
         {/* Strip 2: Local Monitor (No Mic Echo) */}
-        <div className="px-3 py-2 rounded-xl bg-elevated border border-subtle flex flex-col gap-1.5 min-w-[205px]">
+        <div className="px-3 py-1.5 rounded-xl bg-elevated border border-subtle flex flex-col gap-1 min-w-[202px]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-primary flex items-center gap-1.5">
-              <Headphones className="w-3.5 h-3.5 text-emerald-400" />
+              <Headphones className="w-3.5 h-3.5 text-sky-400" />
               <span>{t.monitorChannel}</span>
-              <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-400">
+              <span className="text-[9px] px-1 py-0.2 rounded bg-sky-500/12 text-sky-400">
                 {t.noSelfEcho}
               </span>
             </span>
-            <VuMeterCanvas peak={meters.monitorPeak} rms={meters.monitorRms} width={68} height={9} />
+            <MonitorMeter />
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void updateSettings({ monitorEnabled: !settings.monitorEnabled })}
+              onClick={() => void updateSettings({ monitorEnabled: !settings.monitorEnabled }, true)}
               className={`p-1 rounded-md cursor-pointer ${
                 !settings.monitorEnabled
                   ? 'bg-rose-500/20 text-rose-400'
@@ -165,15 +182,15 @@ export function MixerDock() {
         </div>
 
         {/* Strip 3: Real Mic Passthrough Mix */}
-        <div className="px-3 py-2 rounded-xl bg-elevated border border-subtle flex flex-col gap-1.5 min-w-[235px]">
+        <div className="px-3 py-1.5 rounded-xl bg-elevated border border-subtle flex flex-col gap-1 min-w-[224px]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => void updateSettings({ micPassthroughEnabled: !settings.micPassthroughEnabled })}
+                onClick={() => void updateSettings({ micPassthroughEnabled: !settings.micPassthroughEnabled }, true)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                   settings.micPassthroughEnabled
-                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
                     : 'bg-white/5 text-muted border border-subtle'
                 }`}
               >
@@ -182,23 +199,23 @@ export function MixerDock() {
 
               <button
                 type="button"
-                onClick={() => void updateSettings({ noiseGateEnabled: !settings.noiseGateEnabled })}
+                onClick={() => void updateSettings({ noiseGateEnabled: !settings.noiseGateEnabled }, true)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
                   settings.noiseGateEnabled
-                    ? 'bg-indigo-500/15 text-indigo-300'
+                    ? 'bg-orange-500/15 text-orange-300'
                     : 'bg-white/5 text-muted'
                 }`}
               >
                 {t.noiseGate}
               </button>
             </div>
-            <VuMeterCanvas peak={meters.micPeak} rms={meters.micRms} width={80} height={9} />
+            <RealMicMeter />
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void updateSettings({ micMuted: !settings.micMuted })}
+              onClick={() => void updateSettings({ micMuted: !settings.micMuted }, true)}
               className={`p-1 rounded-md cursor-pointer ${
                 settings.micMuted ? 'bg-rose-500/20 text-rose-400' : 'text-secondary hover:text-primary'
               }`}

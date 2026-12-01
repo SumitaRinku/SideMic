@@ -21,8 +21,8 @@ public static class IconGenerator
             using var path = RoundedRect(rect, size * 0.24f);
             using var bgBrush = new LinearGradientBrush(
                 rect,
-                Color.FromArgb(99, 102, 241),
-                Color.FromArgb(16, 185, 129),
+                Color.FromArgb(249, 115, 22),
+                Color.FromArgb(234, 88, 12),
                 45f);
             g.FillPath(bgBrush, path);
 

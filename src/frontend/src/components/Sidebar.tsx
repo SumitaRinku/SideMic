@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Cable,
+  Compass,
   FolderPlus,
   Layers,
   Plus,
@@ -12,7 +13,7 @@ import {
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
-const CAT_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6']
+const CAT_COLORS = ['#F97316', '#38BDF8', '#F59E0B', '#E11D48', '#3B82F6', '#94A3B8']
 
 export function Sidebar() {
   const settings = useVoxDeckStore((s) => s.settings)
@@ -27,6 +28,7 @@ export function Sidebar() {
   const updateClip = useVoxDeckStore((s) => s.updateClip)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
+  const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
 
   const [addingCat, setAddingCat] = useState(false)
   const [newCatName, setNewCatName] = useState('')
@@ -57,14 +59,13 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-60 shrink-0 border-r border-subtle bg-surface flex flex-col justify-between p-3 select-none">
+    <aside className="w-56 shrink-0 border-r border-subtle bg-surface flex flex-col justify-between p-3 select-none">
       <div className="space-y-4 overflow-y-auto pr-0.5">
-        {/* Primary Actions */}
         <div className="space-y-2">
           <button
             type="button"
             onClick={() => void importClipsDialog()}
-            className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm shadow-indigo-600/30 transition-colors cursor-pointer"
+            className="w-full py-2 px-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm shadow-orange-500/20 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{t.importAudio}</span>
@@ -74,7 +75,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={() => void generateDemoClips()}
-              className="w-full py-2 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full py-2 px-3 rounded-xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{t.generateDemos}</span>
@@ -82,14 +83,13 @@ export function Sidebar() {
           )}
         </div>
 
-        {/* Built-in Filters */}
         <div className="space-y-1">
           <button
             type="button"
             onClick={() => setSelectedFilter('all')}
             className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
               selectedFilter === 'all'
-                ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/25'
+                ? 'bg-orange-500/12 text-orange-400 border border-orange-500/25'
                 : 'text-secondary hover-surface hover:text-primary border border-transparent'
             }`}
           >
@@ -105,7 +105,7 @@ export function Sidebar() {
             onClick={() => setSelectedFilter('favorites')}
             className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
               selectedFilter === 'favorites'
-                ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
+                ? 'bg-amber-500/12 text-amber-400 border border-amber-500/25'
                 : 'text-secondary hover-surface hover:text-primary border border-transparent'
             }`}
           >
@@ -117,7 +117,6 @@ export function Sidebar() {
           </button>
         </div>
 
-        {/* Categories */}
         <div className="space-y-1.5">
           <div className="px-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -143,7 +142,7 @@ export function Sidebar() {
                   if (!newCatName.trim()) setAddingCat(false)
                 }}
                 placeholder="输入分类名称后回车..."
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-elevated border border-indigo-500/50 text-primary outline-none"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-elevated border border-orange-500/50 text-primary outline-none"
               />
             </form>
           )}
@@ -167,7 +166,7 @@ export function Sidebar() {
                   onDrop={(e) => void handleDropClipToCategory(e, cat.id)}
                   className={`group flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                     isDropTarget
-                      ? 'bg-indigo-500/25 border border-indigo-400'
+                      ? 'bg-orange-500/20 border border-orange-400'
                       : active
                         ? 'bg-elevated text-primary border border-strong'
                         : 'text-secondary hover-surface hover:text-primary border border-transparent'
@@ -176,7 +175,7 @@ export function Sidebar() {
                 >
                   <span className="flex items-center gap-2.5 truncate">
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: cat.color }}
                     />
                     <span className="truncate">{cat.name}</span>
@@ -204,14 +203,22 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Bottom System Navigation */}
       <div className="pt-3 border-t border-subtle space-y-1">
+        <button
+          type="button"
+          onClick={() => setShowOnboardingWizard(true)}
+          className="w-full px-3 py-2 rounded-lg text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-2.5 cursor-pointer"
+        >
+          <Compass className="w-4 h-4 text-orange-400" />
+          <span>{settings.language === 'en-US' ? 'Setup Wizard' : '初次配置向导'}</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setShowRoutingModal(true)}
           className="w-full px-3 py-2 rounded-lg text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-2.5 cursor-pointer"
         >
-          <Cable className="w-4 h-4 text-emerald-400" />
+          <Cable className="w-4 h-4 text-sky-400" />
           <span>{t.routingDoctor}</span>
         </button>
 
@@ -220,7 +227,7 @@ export function Sidebar() {
           onClick={() => setShowSettingsModal(true)}
           className="w-full px-3 py-2 rounded-lg text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-2.5 cursor-pointer"
         >
-          <Settings className="w-4 h-4 text-indigo-400" />
+          <Settings className="w-4 h-4 text-slate-400" />
           <span>{t.settingsAndBackup}</span>
         </button>
       </div>

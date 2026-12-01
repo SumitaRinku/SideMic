@@ -65,8 +65,10 @@ internal static class Program
         Console.WriteLine("=== VoxDeck Headless Self-Test ===");
 
         var wwwrootIndex = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
-        bool wwwrootOk = File.Exists(wwwrootIndex);
-        Console.WriteLine($"wwwroot/index.html present: {wwwrootOk} ({wwwrootIndex})");
+        bool hasDisk = File.Exists(wwwrootIndex);
+        bool hasEmbedded = MainForm.HasEmbeddedIndex();
+        bool wwwrootOk = hasEmbedded || hasDisk;
+        Console.WriteLine($"wwwroot/index.html present: {wwwrootOk} (embedded={hasEmbedded}, disk={hasDisk})");
 
         using var deviceService = new AudioDeviceService();
         var inventory = deviceService.GetInventory();

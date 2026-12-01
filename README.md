@@ -9,7 +9,8 @@
 ## 核心特性
 
 ### 1. 开箱即用的外部客户端兼容设计
-- **独立自包含分发**：通过 `scripts/publish.ps1` 构建免安装绿色版，内置 .NET 10 运行时，无需目标电脑预装任何环境。
+- **单文件便携绿色分发**：通过 `scripts/publish.ps1` 构建仅包含单个 `VoxDeck.exe` 的独立绿色版（内嵌前端资源、原生依赖与 .NET 10 运行时），目录极其清爽，无需任何额外文件。
+- **初次配置向导**：首次启动自动进入 3 步向导（虚拟声卡检测/一键安装、真实麦电平测试与耳机试听、一键环回验证与示范音效生成）。
 - **原生免依赖解码**：内置支持 `WAV`、`OGG`、`MP3`、`M4A`、`AAC`、`FLAC`、`WMA`（通过 Windows Media Foundation 与 NAudio.Vorbis），无需 FFmpeg；检测到本机或 `tools/ffmpeg.exe` 时自动解锁 `OPUS` / `WEBM` / `MP4` / `MKV` 视频提音。
 - **一键签名校验安装 VB-Cable**：内置 `VirtualDriverInstaller`，自动抓取 VB-Audio 官网最新版驱动链接、校验 Windows Authenticode 官方数字签名后静默安装，并支持离线本地 ZIP 安装。
 - **多驱动智能配对与中文端名兼容**：自动按底层适配器接口配对渲染端与采集端（例如自动将 `CABLE Output (VB-Audio Virtual Cable)` 配对至 2 声道 `扬声器 (VB-Audio Virtual Cable)`，智能避开 16 Ch 多声道端，完美适配 7.1 游戏耳机）。

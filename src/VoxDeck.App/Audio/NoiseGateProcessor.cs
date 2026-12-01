@@ -38,6 +38,16 @@ public static class AudioMath
         }
         return (float)Math.Sqrt(sumSq / samples.Length);
     }
+
+    public static float SoftClip(float x)
+    {
+        const float threshold = 0.90f;
+        float abs = MathF.Abs(x);
+        if (abs <= threshold) return x;
+        float excess = (abs - threshold) / (1f - threshold);
+        float limited = threshold + (1f - threshold) * MathF.Tanh(excess);
+        return x >= 0f ? limited : -limited;
+    }
 }
 
 public sealed class NoiseGateProcessor
