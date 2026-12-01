@@ -1,4 +1,4 @@
-import type { LanguageCode, PlayMode } from '../types/voxdeck'
+import type { LanguageCode, PlayMode, TransitionMode } from '../types/voxdeck'
 
 export const translations = {
   'zh-CN': {
@@ -45,6 +45,15 @@ export const translations = {
       Exclusive: '独占',
       Hold: '按住',
     } as Record<PlayMode, string>,
+    transitionModes: {
+      None: '关闭',
+      FadeIn: '渐入',
+      FadeOut: '渐出',
+      FadeInOut: '渐入渐出',
+    } as Record<TransitionMode, string>,
+    levelMusicLabel: '播放音频',
+    levelMicLabel: '真实麦克风',
+    transitionLabel: '切换过渡',
   },
   'en-US': {
     appTagline: 'Virtual Mic Soundboard',
@@ -90,6 +99,15 @@ export const translations = {
       Exclusive: 'Exclusive',
       Hold: 'Hold',
     } as Record<PlayMode, string>,
+    transitionModes: {
+      None: 'Off',
+      FadeIn: 'Fade In',
+      FadeOut: 'Fade Out',
+      FadeInOut: 'Crossfade',
+    } as Record<TransitionMode, string>,
+    levelMusicLabel: 'Playing Audio',
+    levelMicLabel: 'Real Mic',
+    transitionLabel: 'Transition',
   },
 }
 

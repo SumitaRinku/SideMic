@@ -1,4 +1,5 @@
 export type PlayMode = 'Overlap' | 'Restart' | 'Exclusive' | 'Hold'
+export type TransitionMode = 'None' | 'FadeIn' | 'FadeOut' | 'FadeInOut'
 export type AudioFlow = 'Render' | 'Capture'
 export type ThemeMode = 'dark' | 'light'
 export type LanguageCode = 'zh-CN' | 'en-US'
@@ -66,6 +67,8 @@ export interface AppSettings {
   copyFilesToLibrary: boolean
   viewMode: ViewMode
   onboardingCompleted: boolean
+  transitionMode: TransitionMode
+  transitionDurationSec: number
 }
 
 export interface AudioDeviceInfo {
@@ -111,6 +114,7 @@ export interface ActiveVoiceState {
   isPaused: boolean
   isLooping: boolean
   isLocalPreviewOnly: boolean
+  isFadingOut?: boolean
 }
 
 export interface MeterSnapshot {

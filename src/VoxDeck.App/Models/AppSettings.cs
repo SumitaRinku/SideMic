@@ -1,4 +1,15 @@
+using System.Text.Json.Serialization;
+
 namespace VoxDeck.App.Models;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum TransitionMode
+{
+    None,
+    FadeIn,
+    FadeOut,
+    FadeInOut
+}
 
 public sealed class AppSettings
 {
@@ -37,4 +48,6 @@ public sealed class AppSettings
     public bool CopyFilesToLibrary { get; set; } = false;
     public string ViewMode { get; set; } = "grid";
     public bool OnboardingCompleted { get; set; } = false;
+    public TransitionMode TransitionMode { get; set; } = TransitionMode.None;
+    public double TransitionDurationSec { get; set; } = 1.2;
 }

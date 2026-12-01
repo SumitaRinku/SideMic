@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Compass, Download, FolderUp, HardDrive, Settings, Shield, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import type { TransitionMode } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 
 export function SettingsModal() {
@@ -147,6 +148,53 @@ export function SettingsModal() {
                 onChange={(e) => void updateSettings({ normalizeTargetDb: Number(e.target.value) })}
                 className="w-full studio-slider"
               />
+            </div>
+
+            <div className="pt-2 border-t border-subtle space-y-2.5">
+              <div className="text-xs font-medium text-primary">切歌 / 播放音频过渡效果</div>
+              <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-app border border-subtle">
+                {(
+                  [
+                    ['None', '关闭'],
+                    ['FadeIn', '渐入'],
+                    ['FadeOut', '渐出'],
+                    ['FadeInOut', '渐入渐出'],
+                  ] as [TransitionMode, string][]
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => void updateSettings({ transitionMode: mode }, true)}
+                    className={`py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      settings.transitionMode === mode
+                        ? 'bg-orange-500 text-white'
+                        : 'text-secondary hover:text-primary'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {settings.transitionMode !== 'None' && (
+                <div>
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-secondary">过渡时长</span>
+                    <span className="font-mono text-orange-400">
+                      {settings.transitionDurationSec.toFixed(1)} 秒
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={5.0}
+                    step={0.1}
+                    value={settings.transitionDurationSec}
+                    onChange={(e) => void updateSettings({ transitionDurationSec: Number(e.target.value) })}
+                    className="w-full studio-slider"
+                  />
+                </div>
+              )}
             </div>
           </section>
 

@@ -380,11 +380,44 @@ public sealed class AudioEngine : IDisposable
             throw new FileNotFoundException($"音频文件不存在: {clip.FilePath}", clip.FilePath);
         }
 
+        var s = _settings;
+        var mode = s.TransitionMode;
+        double transMs = Math.Clamp(s.TransitionDurationSec, 0.2, 5.0) * 1000.0;
+        bool triggerAttackFade = false;
+
         if (!localPreviewOnly)
         {
-            if (clip.PlayMode == PlayMode.Exclusive)
+            if (clip.PlayMode == PlayMode.Hold)
             {
-                FadeOutSoundboardVoices(20.0);
+                lock (_voicesLock)
+                {
+                    var existing = _soundboardVoices.FirstOrDefault(v => v.ClipId == clip.Id && !v.IsFinished);
+                    if (existing is not null)
+                    {
+                        return existing.VoiceId;
+                    }
+                }
+            }
+            else if (mode != TransitionMode.None)
+            {
+                switch (mode)
+                {
+                    case TransitionMode.FadeIn:
+                        FadeOutSoundboardVoices(25.0, equalPower: false, forceShorten: true);
+                        triggerAttackFade = true;
+                        break;
+                    case TransitionMode.FadeOut:
+                        FadeOutSoundboardVoices(transMs, equalPower: true, forceShorten: false);
+                        break;
+                    case TransitionMode.FadeInOut:
+                        FadeOutSoundboardVoices(transMs, equalPower: true, forceShorten: false);
+                        triggerAttackFade = true;
+                        break;
+                }
+            }
+            else if (clip.PlayMode == PlayMode.Exclusive)
+            {
+                FadeOutSoundboardVoices(20.0, equalPower: false, forceShorten: true);
             }
             else if (clip.PlayMode == PlayMode.Restart || forceRestart)
             {
@@ -400,24 +433,17 @@ public sealed class AudioEngine : IDisposable
                     }
                 }
             }
-            else if (clip.PlayMode == PlayMode.Hold)
-            {
-                lock (_voicesLock)
-                {
-                    var existing = _soundboardVoices.FirstOrDefault(v => v.ClipId == clip.Id && !v.IsFinished);
-                    if (existing is not null)
-                    {
-                        return existing.VoiceId;
-                    }
-                }
-            }
         }
         else
         {
-            FadeOutList(_localPreviewVoices, 15.0);
+            FadeOutList(_localPreviewVoices, 15.0, equalPower: false, forceShorten: true);
         }
 
         var voice = new ClipPlaybackVoice(clip, _decoder, localPreviewOnly);
+        if (triggerAttackFade)
+        {
+            voice.TriggerAttackFade(transMs);
+        }
         lock (_voicesLock)
         {
             if (localPreviewOnly)
@@ -450,20 +476,27 @@ public sealed class AudioEngine : IDisposable
 
     public void StopClip(string clipIdOrVoiceId)
     {
+        var s = _settings;
+        bool useFadeOut = s.TransitionMode is TransitionMode.FadeOut or TransitionMode.FadeInOut;
+        double fadeMs = useFadeOut ? Math.Clamp(s.TransitionDurationSec, 0.2, 5.0) * 1000.0 : 18.0;
+
         lock (_voicesLock)
         {
             foreach (var v in _soundboardVoices)
             {
                 if (v.ClipId == clipIdOrVoiceId || v.VoiceId == clipIdOrVoiceId)
                 {
-                    v.TriggerReleaseFade(18.0);
+                    if (v.IsFadingOut)
+                        v.TriggerReleaseFade(25.0, equalPower: false, forceShorten: true);
+                    else
+                        v.TriggerReleaseFade(fadeMs, equalPower: useFadeOut, forceShorten: false);
                 }
             }
             foreach (var v in _localPreviewVoices)
             {
                 if (v.ClipId == clipIdOrVoiceId || v.VoiceId == clipIdOrVoiceId)
                 {
-                    v.TriggerReleaseFade(18.0);
+                    v.TriggerReleaseFade(18.0, equalPower: false, forceShorten: true);
                 }
             }
         }
@@ -471,8 +504,8 @@ public sealed class AudioEngine : IDisposable
 
     public void StopAll()
     {
-        FadeOutSoundboardVoices(18.0);
-        FadeOutList(_localPreviewVoices, 18.0);
+        FadeOutSoundboardVoices(25.0, equalPower: false, forceShorten: true);
+        FadeOutList(_localPreviewVoices, 25.0, equalPower: false, forceShorten: true);
         EmitPlaybackState();
     }
 
@@ -538,15 +571,16 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
-    private void FadeOutSoundboardVoices(double fadeMs) => FadeOutList(_soundboardVoices, fadeMs);
+    private void FadeOutSoundboardVoices(double fadeMs, bool equalPower = false, bool forceShorten = false) =>
+        FadeOutList(_soundboardVoices, fadeMs, equalPower, forceShorten);
 
-    private void FadeOutList(List<ClipPlaybackVoice> list, double fadeMs)
+    private void FadeOutList(List<ClipPlaybackVoice> list, double fadeMs, bool equalPower = false, bool forceShorten = false)
     {
         lock (_voicesLock)
         {
             foreach (var v in list)
             {
-                v.TriggerReleaseFade(fadeMs);
+                v.TriggerReleaseFade(fadeMs, equalPower, forceShorten);
             }
         }
     }

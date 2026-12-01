@@ -102,4 +102,75 @@ public class ClipPlaybackVoiceTests
         // At 1.25x speed, 0.5s stereo should yield roughly 0.4s = ~38400 samples
         Assert.InRange(total, 25000, 46000);
     }
+
+    [Fact]
+    public void AttackFadeAndEqualPowerRelease_RampsSmoothlyFromZeroAndDownToZero()
+    {
+        var samples = CreateConstantStereo(1.0, 0.8f);
+        var clip = new SoundClip { Name = "xfade", TrimStartSec = 0, TrimEndSec = 1.0 };
+
+        using var voice = new ClipPlaybackVoice(clip, samples, default, false);
+        voice.TriggerAttackFade(100.0); // 100ms attack = 4800 frames
+
+        var attackBuf = new float[4800 * 2];
+        int r1 = voice.Read(attackBuf, 0, attackBuf.Length);
+        Assert.Equal(attackBuf.Length, r1);
+        Assert.True(MathF.Abs(attackBuf[0]) < 0.01f); // starts at 0
+        Assert.InRange(attackBuf[4800], 0.50f, 0.62f); // sin(pi/4) * 0.8 ~= 0.565 at midpoint
+        Assert.InRange(attackBuf[^1], 0.78f, 0.81f); // reaches ~0.8 at 100ms
+
+        voice.TriggerReleaseFade(100.0, equalPower: true);
+        Assert.True(voice.IsFadingOut);
+        var releaseBuf = new float[4800 * 2];
+        int r2 = voice.Read(releaseBuf, 0, releaseBuf.Length);
+        Assert.Equal(releaseBuf.Length, r2);
+        Assert.InRange(releaseBuf[0], 0.78f, 0.81f); // starts near full amplitude
+        Assert.InRange(releaseBuf[4800], 0.50f, 0.62f); // cos(pi/4) * 0.8 ~= 0.565 at midpoint
+        Assert.True(MathF.Abs(releaseBuf[^1]) < 0.01f); // ends near 0
+        Assert.True(voice.IsFinished);
+    }
+
+    [Fact]
+    public void ForceShortenReleaseFade_InterruptsLongFadeOutImmediately()
+    {
+        var samples = CreateConstantStereo(3.0, 0.6f);
+        var clip = new SoundClip { Name = "shorten", TrimStartSec = 0, TrimEndSec = 3.0 };
+
+        using var voice = new ClipPlaybackVoice(clip, samples, default, false);
+        voice.TriggerReleaseFade(2000.0, equalPower: true); // 2s long fade-out
+
+        var first = new float[2400 * 2]; // 50ms
+        voice.Read(first, 0, first.Length);
+        Assert.False(voice.IsFinished);
+
+        // Interrupt with panic stop (forceShorten: true, 20ms)
+        voice.TriggerReleaseFade(20.0, equalPower: false, forceShorten: true);
+        var second = new float[1200 * 2]; // 25ms
+        voice.Read(second, 0, second.Length);
+        Assert.True(voice.IsFinished);
+        Assert.Equal(0f, second[^1]);
+    }
+
+    [Fact]
+    public void MidAttackReleaseFade_StartsFromCurrentAttackGainWithoutPop()
+    {
+        var samples = CreateConstantStereo(1.0, 1.0f);
+        var clip = new SoundClip { Name = "mid-attack", TrimStartSec = 0, TrimEndSec = 1.0 };
+
+        using var voice = new ClipPlaybackVoice(clip, samples, default, false);
+        voice.TriggerAttackFade(200.0); // 200ms = 9600 frames
+
+        // Read first 50ms (2400 frames -> gain = sin(pi/8) ~= 0.3827)
+        var first = new float[2400 * 2];
+        voice.Read(first, 0, first.Length);
+        float lastAttackSample = first[^1];
+        Assert.InRange(lastAttackSample, 0.35f, 0.42f);
+
+        // Immediately trigger release fade during attack -> first release sample must start near 0.3827, NOT jump to 1.0!
+        voice.TriggerReleaseFade(50.0, equalPower: true, forceShorten: true);
+        var release = new float[2400 * 2];
+        voice.Read(release, 0, release.Length);
+        Assert.InRange(release[0], 0.35f, 0.42f);
+        Assert.True(voice.IsFinished);
+    }
 }

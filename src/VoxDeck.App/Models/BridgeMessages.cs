@@ -36,6 +36,7 @@ public sealed class ActiveVoiceState
     public bool IsPaused { get; set; }
     public bool IsLooping { get; set; }
     public bool IsLocalPreviewOnly { get; set; }
+    public bool IsFadingOut { get; set; }
 }
 
 public sealed class MeterSnapshot

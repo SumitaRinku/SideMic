@@ -87,6 +87,8 @@ const defaultSettings: AppSettings = {
   copyFilesToLibrary: false,
   viewMode: 'grid',
   onboardingCompleted: false,
+  transitionMode: 'None',
+  transitionDurationSec: 1.2,
 }
 
 const defaultMeters: MeterSnapshot = {

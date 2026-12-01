@@ -28,7 +28,13 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
     private volatile bool _isPaused;
     private volatile bool _isFinished;
 
+    private bool _attackFading;
+    private int _attackFadeElapsedFrames;
+    private int _attackFadeTotalFrames;
+
     private bool _releaseFading;
+    private bool _releaseEqualPower;
+    private float _releaseStartGain = 1f;
     private int _releaseFadeRemainingFrames;
     private int _releaseFadeTotalFrames;
 
@@ -40,6 +46,10 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
     public bool IsPaused => _isPaused;
     public bool IsLooping => _loop;
     public bool IsFinished => _isFinished;
+    public bool IsFadingOut
+    {
+        get { lock (_stateLock) return _releaseFading; }
+    }
     public double DurationSec => _totalDurationSec;
     public double TrimStartSec { get; private set; }
     public double TrimEndSec { get; private set; }
@@ -161,18 +171,50 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
     {
         lock (_stateLock)
         {
+            _attackFading = false;
             _releaseFading = false;
+            _releaseStartGain = 1f;
             _isFinished = false;
             _isPaused = false;
             SeekInternal(TrimStartSec);
         }
     }
 
-    public void TriggerReleaseFade(double fadeMs = 20.0)
+    public void TriggerAttackFade(double fadeMs)
     {
         lock (_stateLock)
         {
-            if (_isFinished || _releaseFading) return;
+            if (_isFinished || fadeMs <= 1.0) return;
+            _attackFadeTotalFrames = Math.Max(1, (int)Math.Round(fadeMs * 0.001 * SampleRate));
+            _attackFadeElapsedFrames = 0;
+            _attackFading = true;
+        }
+    }
+
+    public void TriggerReleaseFade(double fadeMs = 20.0, bool equalPower = false, bool forceShorten = false)
+    {
+        lock (_stateLock)
+        {
+            if (_isFinished) return;
+            if (_releaseFading && !forceShorten) return;
+
+            float currentGain = 1f;
+            if (_releaseFading && _releaseFadeTotalFrames > 0)
+            {
+                float ratio = Math.Clamp(_releaseFadeRemainingFrames / (float)_releaseFadeTotalFrames, 0f, 1f);
+                currentGain = _releaseStartGain * (_releaseEqualPower
+                    ? MathF.Cos(0.5f * MathF.PI * (1f - ratio))
+                    : ratio);
+            }
+            else if (_attackFading && _attackFadeTotalFrames > 0)
+            {
+                float t = Math.Clamp(_attackFadeElapsedFrames / (float)_attackFadeTotalFrames, 0f, 1f);
+                currentGain = MathF.Sin(0.5f * MathF.PI * t);
+            }
+
+            _attackFading = false;
+            _releaseStartGain = currentGain;
+            _releaseEqualPower = equalPower;
             _releaseFadeTotalFrames = Math.Max(1, (int)Math.Round(fadeMs * 0.001 * SampleRate));
             _releaseFadeRemainingFrames = _releaseFadeTotalFrames;
             _releaseFading = true;
@@ -198,23 +240,43 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
             return 0;
         }
 
-        bool applyReleaseFade;
         lock (_stateLock)
         {
-            applyReleaseFade = _releaseFading;
-            if (applyReleaseFade)
+            if (_attackFading)
             {
                 for (int i = 0; i + 1 < read; i += Channels)
                 {
-                    float env = _releaseFadeRemainingFrames > 0
-                        ? _releaseFadeRemainingFrames / (float)_releaseFadeTotalFrames
-                        : 0f;
-                    buffer[offset + i] *= env;
-                    buffer[offset + i + 1] *= env;
+                    if (_attackFadeElapsedFrames < _attackFadeTotalFrames)
+                    {
+                        float t = _attackFadeElapsedFrames / (float)_attackFadeTotalFrames;
+                        float env = MathF.Sin(0.5f * MathF.PI * t);
+                        buffer[offset + i] *= env;
+                        buffer[offset + i + 1] *= env;
+                        _attackFadeElapsedFrames++;
+                    }
+                    else
+                    {
+                        _attackFading = false;
+                        break;
+                    }
+                }
+            }
+
+            if (_releaseFading)
+            {
+                for (int i = 0; i + 1 < read; i += Channels)
+                {
+                    float env = 0f;
                     if (_releaseFadeRemainingFrames > 0)
                     {
+                        float ratio = _releaseFadeRemainingFrames / (float)_releaseFadeTotalFrames;
+                        env = _releaseStartGain * (_releaseEqualPower
+                            ? MathF.Cos(0.5f * MathF.PI * (1f - ratio))
+                            : ratio);
                         _releaseFadeRemainingFrames--;
                     }
+                    buffer[offset + i] *= env;
+                    buffer[offset + i + 1] *= env;
                 }
                 if (_releaseFadeRemainingFrames <= 0)
                 {
@@ -365,7 +427,8 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         DurationSec = DurationSec,
         IsPaused = IsPaused,
         IsLooping = IsLooping,
-        IsLocalPreviewOnly = IsLocalPreviewOnly
+        IsLocalPreviewOnly = IsLocalPreviewOnly,
+        IsFadingOut = IsFadingOut
     };
 
     public void Dispose()
