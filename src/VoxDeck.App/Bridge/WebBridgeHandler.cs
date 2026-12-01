@@ -12,6 +12,7 @@ public interface IWindowHost
     void ToggleMaximizeWindow();
     void RequestCloseWindow();
     void StartWindowDrag();
+    void StartWindowResizeTop();
     void RunOnUiThread(Action action);
     void EmitBridgeEvent(string eventName, object? payload);
     void UpdateTrayStatus(string virtualMicName, bool micMuted, bool soundboardMuted);
@@ -40,6 +41,8 @@ public sealed class WebBridgeHandler
     private CancellationTokenSource? _driverInstallCts;
     private System.Threading.Timer? _saveSettingsDebounce;
     private volatile bool _settingsDirty;
+    private System.Threading.Timer? _saveLibraryDebounce;
+    private volatile bool _libraryDirty;
 
     public WebBridgeHandler(
         ConfigStore configStore,
@@ -73,6 +76,30 @@ public sealed class WebBridgeHandler
         _hotkeyService.HotkeyDown += OnHotkeyDown;
         _hotkeyService.HotkeyUp += OnHotkeyUp;
         _hotkeyService.HotkeyRecorded += combo => _windowHost.EmitBridgeEvent("hotkeyRecorded", new { hotkey = combo });
+
+        WarmClipCache();
+    }
+
+    /// <summary>
+    /// Decodes short clips into the in-memory PCM cache in the background so the first
+    /// hotkey press after launch plays from RAM instead of opening a decoder on demand.
+    /// </summary>
+    private void WarmClipCache()
+    {
+        List<string> paths;
+        lock (_stateLock)
+        {
+            paths = _library.Clips
+                .Where(c => c.DurationSec > 0 && c.DurationSec <= AudioClipDecoder.MaxCachedClipSeconds)
+                .OrderByDescending(c => c.Favorite)
+                .ThenByDescending(c => !string.IsNullOrEmpty(c.Hotkey))
+                .ThenByDescending(c => c.PlayCount)
+                .Select(c => c.FilePath)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        if (paths.Count == 0) return;
+        _ = Task.Run(() => _decoder.WarmCache(paths));
     }
 
     public AppSettings CurrentSettings
@@ -82,6 +109,17 @@ public sealed class WebBridgeHandler
 
     public void FlushPendingSaves()
     {
+        _saveLibraryDebounce?.Dispose();
+        _saveLibraryDebounce = null;
+        if (_libraryDirty)
+        {
+            _libraryDirty = false;
+            lock (_stateLock)
+            {
+                _configStore.SaveLibrary(_library);
+            }
+        }
+
         _saveSettingsDebounce?.Dispose();
         _saveSettingsDebounce = null;
         if (_settingsDirty)
@@ -92,6 +130,27 @@ public sealed class WebBridgeHandler
                 _configStore.SaveSettings(_settings);
             }
         }
+    }
+
+    /// <summary>
+    /// Play counts change on every trigger; persisting the whole library synchronously there
+    /// delayed sound start by a full JSON write. Coalesce those writes instead.
+    /// </summary>
+    private void ScheduleLibrarySave()
+    {
+        _libraryDirty = true;
+        var timer = _saveLibraryDebounce;
+        if (timer is not null)
+        {
+            timer.Change(1500, Timeout.Infinite);
+            return;
+        }
+        _saveLibraryDebounce = new System.Threading.Timer(_ =>
+        {
+            if (!_libraryDirty) return;
+            _libraryDirty = false;
+            lock (_stateLock) _configStore.SaveLibrary(_library);
+        }, null, 1500, Timeout.Infinite);
     }
 
     private void ScheduleSettingsSave()
@@ -215,6 +274,10 @@ public sealed class WebBridgeHandler
 
             case "window.startDrag":
                 _windowHost.RunOnUiThread(_windowHost.StartWindowDrag);
+                return true;
+
+            case "window.startResizeTop":
+                _windowHost.RunOnUiThread(_windowHost.StartWindowResizeTop);
                 return true;
 
             case "devices.list":
@@ -565,14 +628,17 @@ public sealed class WebBridgeHandler
                 {
                     clip = _library.Clips.FirstOrDefault(c => c.Id == clipId)?.Clone()
                            ?? throw new KeyNotFoundException("找不到音效片段。");
-                    if (!localPreviewOnly)
-                    {
-                        var orig = _library.Clips.First(c => c.Id == clipId);
-                        orig.PlayCount++;
-                        _configStore.SaveLibrary(_library);
-                    }
                 }
                 var voiceId = _audioEngine.PlayClip(clip, localPreviewOnly);
+                if (!localPreviewOnly)
+                {
+                    lock (_stateLock)
+                    {
+                        var orig = _library.Clips.FirstOrDefault(c => c.Id == clipId);
+                        if (orig is not null) orig.PlayCount++;
+                    }
+                    ScheduleLibrarySave();
+                }
                 return new { voiceId };
             }
 
@@ -836,12 +902,9 @@ public sealed class WebBridgeHandler
                 lock (_stateLock)
                 {
                     var orig = _library.Clips.FirstOrDefault(c => c.Id == clip.Id);
-                    if (orig is not null)
-                    {
-                        orig.PlayCount++;
-                        _configStore.SaveLibrary(_library);
-                    }
+                    if (orig is not null) orig.PlayCount++;
                 }
+                ScheduleLibrarySave();
             }
             catch
             {

@@ -109,6 +109,7 @@ export const api = {
   toggleMaximizeWindow: () => bridge.call<boolean>('window.toggleMaximize'),
   closeWindow: () => bridge.call<boolean>('window.close'),
   startWindowDrag: () => bridge.call<boolean>('window.startDrag'),
+  startWindowResizeTop: () => bridge.call<boolean>('window.startResizeTop'),
 
   listDevices: () => bridge.call<DeviceInventory>('devices.list'),
   fixDeviceHealth: (deviceId: string) =>

@@ -170,6 +170,76 @@ public sealed class AudioClipDecoder
         }
     }
 
+    private readonly HashSet<string> _warmInFlight = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Decodes short clips into the PCM cache (background thread). Skips anything already cached,
+    /// anything longer than <see cref="MaxCachedClipSeconds"/>, and files that fail to decode.
+    /// </summary>
+    public void WarmCache(IEnumerable<string> filePaths)
+    {
+        foreach (var path in filePaths)
+        {
+            TryWarmOne(path);
+        }
+    }
+
+    /// <summary>Fire-and-forget warm-up of a single file after a cache miss.</summary>
+    public void WarmCacheAsync(string filePath)
+    {
+        lock (_cacheLock)
+        {
+            if (_pcmCache.ContainsKey(filePath) || _warmInFlight.Contains(filePath)) return;
+        }
+        _ = Task.Run(() => TryWarmOne(filePath));
+    }
+
+    private void TryWarmOne(string filePath)
+    {
+        lock (_cacheLock)
+        {
+            if (_pcmCache.ContainsKey(filePath) || !_warmInFlight.Add(filePath)) return;
+        }
+
+        try
+        {
+            if (!File.Exists(filePath)) return;
+            var (stream, provider) = OpenCanonicalStream(filePath);
+            using (stream)
+            {
+                if (stream.TotalTime.TotalSeconds > MaxCachedClipSeconds + 1.0) return;
+
+                long maxSamples = (long)(MaxCachedClipSeconds * TargetSampleRate) * TargetChannels;
+                var estimated = (int)Math.Min(maxSamples, (long)(stream.TotalTime.TotalSeconds * TargetSampleRate + 4800) * TargetChannels);
+                var samples = new float[Math.Max(estimated, 4800)];
+                int filled = 0;
+                while (true)
+                {
+                    if (filled == samples.Length)
+                    {
+                        if (samples.Length >= maxSamples) return; // longer than allowed — keep streaming
+                        Array.Resize(ref samples, (int)Math.Min(maxSamples, samples.Length * 2L));
+                    }
+                    int read = provider.Read(samples, filled, samples.Length - filled);
+                    if (read <= 0) break;
+                    filled += read;
+                }
+
+                if (filled == 0) return;
+                if (filled != samples.Length) Array.Resize(ref samples, filled);
+                PutCachedSamples(filePath, samples);
+            }
+        }
+        catch
+        {
+            // Unreadable file: playback will fall back to streaming / report the error itself.
+        }
+        finally
+        {
+            lock (_cacheLock) _warmInFlight.Remove(filePath);
+        }
+    }
+
     public void InvalidateCache(string filePath)
     {
         lock (_cacheLock)

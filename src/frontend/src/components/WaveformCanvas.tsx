@@ -56,8 +56,6 @@ export function WaveformCanvas({
     const startX = startRatio * width
     const endX = endRatio * width
 
-    ctx.fillStyle = 'rgba(249, 115, 22, 0.08)'
-    ctx.fillRect(startX, 0, Math.max(0, endX - startX), height)
 
     const barSlot = width / bars.length
     const barW = Math.max(1.5, barSlot * 0.65)
@@ -69,19 +67,19 @@ export function WaveformCanvas({
       const inRange = ratio >= startRatio && ratio <= endRatio
       const amp = Math.max(0.05, Math.min(1, bars[i])) * (height * 0.42)
 
-      ctx.fillStyle = inRange ? accentColor : 'rgba(148, 163, 184, 0.22)'
+      ctx.fillStyle = inRange ? accentColor : 'rgba(140, 140, 150, 0.28)'
       ctx.beginPath()
       ctx.roundRect(x, midY - amp, barW, amp * 2, 1.5)
       ctx.fill()
     }
 
-    ctx.fillStyle = 'rgba(7, 9, 12, 0.62)'
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
     if (startX > 0) ctx.fillRect(0, 0, startX, height)
     if (endX < width) ctx.fillRect(endX, 0, width - endX, height)
 
     if (fadeInSec > 0) {
       const fadeInW = Math.min(endX - startX, (fadeInSec / dur) * width)
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)'
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)'
       ctx.beginPath()
       ctx.moveTo(startX, height)
       ctx.lineTo(startX, 0)
@@ -89,7 +87,7 @@ export function WaveformCanvas({
       ctx.closePath()
       ctx.fill()
 
-      ctx.strokeStyle = '#38bdf8'
+      ctx.strokeStyle = 'rgba(236, 236, 238, 0.7)'
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(startX, height)
@@ -99,7 +97,7 @@ export function WaveformCanvas({
 
     if (fadeOutSec > 0) {
       const fadeOutW = Math.min(endX - startX, (fadeOutSec / dur) * width)
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.16)'
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)'
       ctx.beginPath()
       ctx.moveTo(endX - fadeOutW, 0)
       ctx.lineTo(endX, 0)
@@ -107,7 +105,7 @@ export function WaveformCanvas({
       ctx.closePath()
       ctx.fill()
 
-      ctx.strokeStyle = '#f59e0b'
+      ctx.strokeStyle = 'rgba(236, 236, 238, 0.7)'
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(endX - fadeOutW, 4)
@@ -115,17 +113,15 @@ export function WaveformCanvas({
       ctx.stroke()
     }
 
-    ctx.fillStyle = '#38bdf8'
-    ctx.fillRect(startX - 1, 0, 2, height)
-    ctx.beginPath()
-    ctx.roundRect(startX - 5, 2, 10, 14, 3)
-    ctx.fill()
-
-    ctx.fillStyle = '#f97316'
-    ctx.fillRect(endX - 1, 0, 2, height)
-    ctx.beginPath()
-    ctx.roundRect(endX - 5, 2, 10, 14, 3)
-    ctx.fill()
+    // Trim handles: thin neutral rule with a grip tab
+    ctx.fillStyle = '#ececee'
+    for (const hx of [startX, endX]) {
+      const cx = Math.max(1, Math.min(width - 1, hx))
+      ctx.fillRect(cx - 0.75, 0, 1.5, height)
+      ctx.beginPath()
+      ctx.roundRect(Math.max(0, Math.min(width - 8, cx - 4)), height / 2 - 10, 8, 20, 3)
+      ctx.fill()
+    }
 
     if (playheadSec !== null && durationSec > 0) {
       const px = Math.max(0, Math.min(width, (playheadSec / dur) * width))
@@ -185,7 +181,7 @@ export function WaveformCanvas({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={() => setDragging(null)}
-      className="relative w-full h-[112px] rounded-xl border border-strong bg-[#07090d] overflow-hidden cursor-crosshair"
+      className="relative w-full h-[104px] rounded-lg bg-inset overflow-hidden cursor-crosshair"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>

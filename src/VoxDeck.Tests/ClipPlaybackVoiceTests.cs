@@ -173,4 +173,62 @@ public class ClipPlaybackVoiceTests
         Assert.InRange(release[0], 0.35f, 0.42f);
         Assert.True(voice.IsFinished);
     }
+
+    private static int DrainAll(ClipPlaybackVoice voice, int maxSamples)
+    {
+        var buf = new float[4096];
+        int total = 0;
+        while (total < maxSamples)
+        {
+            int r = voice.Read(buf, 0, buf.Length);
+            if (r <= 0) break;
+            total += r;
+        }
+        return total;
+    }
+
+    [Fact]
+    public void DoubleSpeed_ProducesRoughlyHalfTheSamples()
+    {
+        var samples = CreateConstantStereo(2.0, 0.3f);
+        var clip = new SoundClip { Name = "fast", TrimStartSec = 0, TrimEndSec = 2.0, Speed = 2.0 };
+
+        using var voice = new ClipPlaybackVoice(clip, samples, default, false);
+        int total = DrainAll(voice, samples.Length * 2);
+
+        // 2 s at 2x ≈ 1 s of output (SoundTouch adds a little latency/flush padding).
+        Assert.InRange(total, (int)(samples.Length * 0.45), (int)(samples.Length * 0.6));
+    }
+
+    [Fact]
+    public void LiveSpeedChange_OnVoiceStartedAtNormalSpeed_TakesEffect()
+    {
+        var samples = CreateConstantStereo(3.0, 0.3f);
+        var clip = new SoundClip { Name = "live", TrimStartSec = 0, TrimEndSec = 3.0, Speed = 1.0 };
+
+        using var voice = new ClipPlaybackVoice(clip, samples, default, false);
+        var buf = new float[4096];
+        voice.Read(buf, 0, buf.Length);
+
+        clip.Speed = 2.0;
+        voice.UpdateClipParameters(clip);
+        int total = buf.Length + DrainAll(voice, samples.Length * 2);
+
+        Assert.True(total < samples.Length * 0.7, $"expected faster playback, got {total} of {samples.Length}");
+    }
+
+    [Fact]
+    public void Dispose_WhileReading_StopsVoiceWithoutThrowing()
+    {
+        var samples = CreateConstantStereo(5.0, 0.3f);
+        var clip = new SoundClip { Name = "dispose", TrimStartSec = 0, TrimEndSec = 5.0 };
+        var voice = new ClipPlaybackVoice(clip, samples, default, false);
+
+        var reader = Task.Run(() => DrainAll(voice, int.MaxValue));
+        voice.Dispose();
+        reader.Wait(TimeSpan.FromSeconds(5));
+
+        Assert.True(voice.IsFinished);
+        Assert.Equal(0, voice.Read(new float[64], 0, 64));
+    }
 }

@@ -15,8 +15,10 @@ public sealed class MainForm : Form, IWindowHost
 {
     private const int WM_NCLBUTTONDOWN = 0x00A1;
     private const int HTCAPTION = 0x02;
-    private const int WM_NCHITTEST = 0x0084;
-    private const int ResizeBorder = 6;
+    private const int WM_NCCALCSIZE = 0x0083;
+    private const int HTTOP = 12;
+    private const int SM_CYFRAME = 33;
+    private const int SM_CXPADDEDBORDER = 92;
     private const string VirtualOrigin = "https://app.voxdeck.local/";
 
     [DllImport("user32.dll")]
@@ -24,6 +26,12 @@ public sealed class MainForm : Form, IWindowHost
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
 
     private static readonly JsonSerializerOptions BridgeJsonOptions = new()
     {
@@ -57,22 +65,24 @@ public sealed class MainForm : Form, IWindowHost
 
         Text = "VoxDeck";
         Icon = _appIcon;
-        FormBorderStyle = FormBorderStyle.None;
+        // A real sizable frame (caption stripped in WM_NCCALCSIZE) gives native edge resizing,
+        // Aero Snap and the system shadow. A borderless form can't be resized because the
+        // WebView2 child covers every pixel, so the form never sees edge hit-tests.
+        FormBorderStyle = FormBorderStyle.Sizable;
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(980, 640);
-        Size = new Size(1240, 800);
         BackColor = Color.FromArgb(13, 15, 18);
         DoubleBuffered = true;
-        MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
+        ApplyDpiAwareSizing(initial: true);
+        DpiChanged += (_, _) => ApplyDpiAwareSizing(initial: false);
 
         Controls.Add(_webView);
 
         var trayMenu = new ContextMenuStrip();
-        var openItem = new ToolStripMenuItem("打开 VoxDeck 主界面", null, (_, _) => RestoreFromTray());
-        var stopAllItem = new ToolStripMenuItem("立即停止所有音效", null, (_, _) => _bridge?.StopAllSounds());
-        _trayMuteMicItem = new ToolStripMenuItem("静音真实麦克风", null, (_, _) => _bridge?.ToggleMicMute());
-        _trayMuteSbItem = new ToolStripMenuItem("静音音效板输出", null, (_, _) => _bridge?.ToggleSoundboardMute());
-        var exitItem = new ToolStripMenuItem("完全退出", null, (_, _) => ExitApplication());
+        var openItem = new ToolStripMenuItem("打开 VoxDeck", null, (_, _) => RestoreFromTray());
+        var stopAllItem = new ToolStripMenuItem("全部停止", null, (_, _) => _bridge?.StopAllSounds());
+        _trayMuteMicItem = new ToolStripMenuItem("麦克风静音", null, (_, _) => _bridge?.ToggleMicMute());
+        _trayMuteSbItem = new ToolStripMenuItem("音效静音", null, (_, _) => _bridge?.ToggleSoundboardMute());
+        var exitItem = new ToolStripMenuItem("退出", null, (_, _) => ExitApplication());
 
         trayMenu.Items.AddRange([openItem, new ToolStripSeparator(), stopAllItem, _trayMuteMicItem, _trayMuteSbItem, new ToolStripSeparator(), exitItem]);
 
@@ -289,9 +299,31 @@ public sealed class MainForm : Form, IWindowHost
         WindowState = FormWindowState.Minimized;
     }
 
+    // Sizes are in CSS/logical pixels (96 DPI). The form is PerMonitorV2-aware, so raw pixel sizes
+    // would shrink the WebView's CSS viewport at 125–200% scaling (1240 px at 150% = 827 CSS px).
+    private const int LogicalWidth = 1360;
+    private const int LogicalHeight = 860;
+    private const int LogicalMinWidth = 960;
+    private const int LogicalMinHeight = 600;
+
+    private void ApplyDpiAwareSizing(bool initial)
+    {
+        var workArea = Screen.FromHandle(Handle).WorkingArea;
+        int minW = Math.Min(LogicalToDeviceUnits(LogicalMinWidth), workArea.Width);
+        int minH = Math.Min(LogicalToDeviceUnits(LogicalMinHeight), workArea.Height);
+        MinimumSize = new Size(minW, minH);
+
+        if (initial)
+        {
+            int w = Math.Min(LogicalToDeviceUnits(LogicalWidth), (int)(workArea.Width * 0.92));
+            int h = Math.Min(LogicalToDeviceUnits(LogicalHeight), (int)(workArea.Height * 0.92));
+            Size = new Size(Math.Max(w, minW), Math.Max(h, minH));
+        }
+
+    }
+
     public void ToggleMaximizeWindow()
     {
-        MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
         WindowState = WindowState == FormWindowState.Maximized
             ? FormWindowState.Normal
             : FormWindowState.Maximized;
@@ -307,6 +339,14 @@ public sealed class MainForm : Form, IWindowHost
             return;
         }
         ExitApplication();
+    }
+
+    /// <summary>The caption strip is client area now, so the top-edge resize is started from the page.</summary>
+    public void StartWindowResizeTop()
+    {
+        if (WindowState != FormWindowState.Normal) return;
+        ReleaseCapture();
+        SendMessage(Handle, WM_NCLBUTTONDOWN, HTTOP, 0);
     }
 
     public void StartWindowDrag()
@@ -376,18 +416,22 @@ public sealed class MainForm : Form, IWindowHost
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+        if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
         {
+            // Let Windows compute the sizable frame, then hand the caption + top border back to the
+            // client area. Left/right/bottom keep their resize borders (invisible on Windows 10/11).
+            var before = Marshal.PtrToStructure<RECT>(m.LParam);
             base.WndProc(ref m);
-            var pt = PointToClient(new Point((int)(m.LParam.ToInt64() & 0xFFFF), (int)((m.LParam.ToInt64() >> 16) & 0xFFFF)));
-            if (pt.X <= ResizeBorder && pt.Y <= ResizeBorder) { m.Result = (IntPtr)13; return; }
-            if (pt.X >= Width - ResizeBorder && pt.Y <= ResizeBorder) { m.Result = (IntPtr)14; return; }
-            if (pt.X <= ResizeBorder && pt.Y >= Height - ResizeBorder) { m.Result = (IntPtr)16; return; }
-            if (pt.X >= Width - ResizeBorder && pt.Y >= Height - ResizeBorder) { m.Result = (IntPtr)17; return; }
-            if (pt.X <= ResizeBorder) { m.Result = (IntPtr)10; return; }
-            if (pt.X >= Width - ResizeBorder) { m.Result = (IntPtr)11; return; }
-            if (pt.Y <= ResizeBorder) { m.Result = (IntPtr)12; return; }
-            if (pt.Y >= Height - ResizeBorder) { m.Result = (IntPtr)15; return; }
+            var after = Marshal.PtrToStructure<RECT>(m.LParam);
+            after.Top = before.Top;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                // A maximized window overhangs the monitor by the frame thickness on every side.
+                uint dpi = (uint)DeviceDpi;
+                after.Top += GetSystemMetricsForDpi(SM_CYFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            }
+            Marshal.StructureToPtr(after, m.LParam, false);
+            m.Result = IntPtr.Zero;
             return;
         }
         base.WndProc(ref m);

@@ -28,6 +28,12 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
     private volatile bool _isPaused;
     private volatile bool _isFinished;
 
+    // SoundTouch is not thread-safe: UI-thread edits are queued here and applied on the audio thread.
+    private double _pendingSpeed = double.NaN;
+    private double _pendingPitch = double.NaN;
+    private volatile bool _pendingSoundTouchReset;
+    private volatile bool _pendingParamChange;
+
     private bool _attackFading;
     private int _attackFadeElapsedFrames;
     private int _attackFadeTotalFrames;
@@ -65,16 +71,21 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
 
     public WaveFormat WaveFormat => AudioClipDecoder.CanonicalFormat;
 
-    public ClipPlaybackVoice(
-        SoundClip clip,
-        AudioClipDecoder decoder,
-        bool localPreviewOnly)
-        : this(
-            clip,
-            decoder.TryGetCachedSamples(clip.FilePath),
-            decoder.TryGetCachedSamples(clip.FilePath) is null ? decoder.OpenCanonicalStream(clip.FilePath) : default,
-            localPreviewOnly)
+    public static ClipPlaybackVoice Create(SoundClip clip, AudioClipDecoder decoder, bool localPreviewOnly)
     {
+        // Single lookup: two separate lookups could race with LRU eviction in between.
+        var cached = decoder.TryGetCachedSamples(clip.FilePath);
+        if (cached is not null)
+        {
+            return new ClipPlaybackVoice(clip, cached, default, localPreviewOnly);
+        }
+
+        var stream = decoder.OpenCanonicalStream(clip.FilePath);
+        if (clip.DurationSec > 0 && clip.DurationSec <= AudioClipDecoder.MaxCachedClipSeconds)
+        {
+            decoder.WarmCacheAsync(clip.FilePath);
+        }
+        return new ClipPlaybackVoice(clip, null, stream, localPreviewOnly);
     }
 
     internal ClipPlaybackVoice(
@@ -99,10 +110,8 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         _speed = Math.Clamp(clip.Speed, 0.5, 2.0);
         _pitchSemitones = Math.Clamp(clip.PitchSemitones, -12.0, 12.0);
 
-        if (Math.Abs(_speed - 1.0) > 0.001 || Math.Abs(_pitchSemitones) > 0.01)
-        {
-            _soundTouch = new SoundTouchSampleProvider(_segmentProvider, _speed, _pitchSemitones);
-        }
+        // Always present so speed/pitch can be changed live from the editor; it bypasses itself at 1.0x / 0 st.
+        _soundTouch = new SoundTouchSampleProvider(_segmentProvider, _speed, _pitchSemitones);
 
         UpdateClipParameters(clip);
         _cursorFrame = _startFrame;
@@ -117,11 +126,9 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
             _gainLinear = AudioMath.DbToLinear(Math.Clamp(clip.GainDb, -24f, 18f));
             _loop = clip.Loop;
 
-            if (_soundTouch is not null)
-            {
-                _soundTouch.Speed = clip.Speed;
-                _soundTouch.PitchSemitones = clip.PitchSemitones;
-            }
+            _pendingSpeed = Math.Clamp(clip.Speed, 0.5, 2.0);
+            _pendingPitch = Math.Clamp(clip.PitchSemitones, -12.0, 12.0);
+            _pendingParamChange = true;
 
             double maxDur = _totalDurationSec > 0 ? _totalDurationSec : 36000;
             TrimStartSec = Math.Clamp(clip.TrimStartSec, 0, Math.Max(0, maxDur - 0.05));
@@ -231,6 +238,8 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
             return count;
         }
 
+        ApplyPendingSoundTouchChanges();
+
         ISampleProvider active = _soundTouch is not null ? _soundTouch : _segmentProvider;
         int read = active.Read(buffer, offset, count);
 
@@ -288,12 +297,35 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         return read;
     }
 
+    private void ApplyPendingSoundTouchChanges()
+    {
+        if (_soundTouch is null) return;
+        if (!_pendingParamChange && !_pendingSoundTouchReset) return;
+
+        lock (_stateLock)
+        {
+            if (_pendingParamChange)
+            {
+                _pendingParamChange = false;
+                if (!double.IsNaN(_pendingSpeed)) _soundTouch.Speed = _pendingSpeed;
+                if (!double.IsNaN(_pendingPitch)) _soundTouch.PitchSemitones = _pendingPitch;
+            }
+            if (_pendingSoundTouchReset)
+            {
+                _pendingSoundTouchReset = false;
+                _soundTouch.Reset();
+            }
+        }
+    }
+
     private void SeekInternal(double positionSec)
     {
         double clamped = Math.Clamp(positionSec, TrimStartSec, Math.Max(TrimStartSec, TrimEndSec - 0.01));
         long targetFrame = (long)Math.Round(clamped * SampleRate);
         _cursorFrame = targetFrame;
-        _soundTouch?.Reset();
+        // Loop wrap happens on the audio thread inside SoundTouch's own read; resetting there would drop
+        // the processed tail, so only UI-initiated seeks request a reset (applied on the next audio read).
+        if (!_inAudioRead) _pendingSoundTouchReset = true;
 
         if (_ownedStream is not null && _ownedStream.CanSeek)
         {
@@ -301,11 +333,28 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         }
     }
 
+    private bool _inAudioRead;
+
     private int ReadRawSegment(float[] buffer, int offset, int count)
     {
         lock (_stateLock)
         {
             if (_isFinished) return 0;
+            _inAudioRead = true;
+            try
+            {
+                return ReadRawSegmentLocked(buffer, offset, count);
+            }
+            finally
+            {
+                _inAudioRead = false;
+            }
+        }
+    }
+
+    private int ReadRawSegmentLocked(float[] buffer, int offset, int count)
+    {
+        {
 
             int samplesWritten = 0;
             int framesRequested = count / Channels;
@@ -433,7 +482,13 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
 
     public void Dispose()
     {
-        _ownedStream?.Dispose();
+        // Taking the state lock guarantees no audio-thread read is inside the stream while it closes;
+        // any later read sees _isFinished and returns 0.
+        lock (_stateLock)
+        {
+            _isFinished = true;
+            _ownedStream?.Dispose();
+        }
     }
 
     private sealed class RawSegmentProvider(ClipPlaybackVoice owner) : ISampleProvider

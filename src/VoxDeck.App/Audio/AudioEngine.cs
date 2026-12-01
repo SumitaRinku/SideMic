@@ -250,9 +250,11 @@ public sealed class AudioEngine : IDisposable
             var safe = CreateWasapiSafeProvider(masterBus, dev);
             var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 60);
             output.Init(safe);
-            output.Play();
-            _virtualOut = output;
+            // Publish before Play(): the monitor bus decides whether it owns the soundboard voices by
+            // checking _virtualOut, so a gap here let both device threads advance the same voices.
+            Volatile.Write(ref _virtualOut, output);
             _activeVirtualRenderId = renderDeviceId;
+            output.Play();
         }
         catch
         {
@@ -299,9 +301,9 @@ public sealed class AudioEngine : IDisposable
             var safe = CreateWasapiSafeProvider(monitorBus, dev);
             var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 60);
             output.Init(safe);
-            output.Play();
-            _monitorOut = output;
+            Volatile.Write(ref _monitorOut, output);
             _activeMonitorId = monitorDeviceId;
+            output.Play();
         }
         catch
         {
@@ -439,7 +441,7 @@ public sealed class AudioEngine : IDisposable
             FadeOutList(_localPreviewVoices, 15.0, equalPower: false, forceShorten: true);
         }
 
-        var voice = new ClipPlaybackVoice(clip, _decoder, localPreviewOnly);
+        var voice = ClipPlaybackVoice.Create(clip, _decoder, localPreviewOnly);
         if (triggerAttackFade)
         {
             voice.TriggerAttackFade(transMs);
@@ -591,13 +593,13 @@ public sealed class AudioEngine : IDisposable
         EnsureCapacity(ref _virtMicBuf, count);
         Array.Clear(_virtSbBuf, 0, count);
 
-        MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp);
+        MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp, ref _virtSnapshot);
 
         _micProvider.Read(_virtMicBuf, 0, count);
 
         var s = _settings;
         // Pre-fader tee to Monitor Bus (NOT multiplied by VirtualOutputVolume so sliders never stack!)
-        if (_monitorOut is not null)
+        if (Volatile.Read(ref _monitorOut) is not null)
         {
             if (s.SoundboardMuted)
             {
@@ -663,13 +665,13 @@ public sealed class AudioEngine : IDisposable
 
         var s = _settings;
 
-        if (_virtualOut is not null)
+        if (Volatile.Read(ref _virtualOut) is not null)
         {
             _monitorTeeRing.Read(_monTeeBuf, 0, count);
         }
         else
         {
-            MixVoices(_soundboardVoices, _monTeeBuf, count, ref _monVoiceTemp);
+            MixVoices(_soundboardVoices, _monTeeBuf, count, ref _monVoiceTemp, ref _monSbSnapshot);
             if (s.SoundboardMuted)
             {
                 Array.Clear(_monTeeBuf, 0, count);
@@ -680,7 +682,7 @@ public sealed class AudioEngine : IDisposable
             Volatile.Write(ref _soundboardRms, sbRms);
         }
 
-        MixVoices(_localPreviewVoices, _monPreviewBuf, count, ref _monVoiceTemp);
+        MixVoices(_localPreviewVoices, _monPreviewBuf, count, ref _monVoiceTemp, ref _monPreviewSnapshot);
 
         float targetMonVol = s.MonitorEnabled ? Math.Clamp(s.MonitorVolume, 0f, 1.5f) : 0f;
         float volRampStep = 1f / (SampleRate * 0.005f);
@@ -701,41 +703,54 @@ public sealed class AudioEngine : IDisposable
         return count;
     }
 
-    private void MixVoices(List<ClipPlaybackVoice> voices, float[] dest, int count, ref float[] temp)
-    {
-        List<ClipPlaybackVoice> snapshot;
-        List<ClipPlaybackVoice>? finished = null;
+    // Per-bus scratch so the device threads never allocate (GC pauses on an audio thread = dropouts).
+    private ClipPlaybackVoice[] _virtSnapshot = new ClipPlaybackVoice[16];
+    private ClipPlaybackVoice[] _monSbSnapshot = new ClipPlaybackVoice[16];
+    private ClipPlaybackVoice[] _monPreviewSnapshot = new ClipPlaybackVoice[16];
 
+    private void MixVoices(List<ClipPlaybackVoice> voices, float[] dest, int count, ref float[] temp, ref ClipPlaybackVoice[] snapshot)
+    {
+        int n;
         lock (_voicesLock)
         {
-            if (voices.Count == 0) return;
-            snapshot = [.. voices];
+            n = voices.Count;
+            if (n == 0) return;
+            if (snapshot.Length < n) snapshot = new ClipPlaybackVoice[Math.Max(n, snapshot.Length * 2)];
+            voices.CopyTo(snapshot);
         }
 
         EnsureCapacity(ref temp, count);
-        foreach (var v in snapshot)
+        bool anyFinished = false;
+        for (int k = 0; k < n; k++)
         {
+            var v = snapshot[k];
             int read = v.Read(temp, 0, count);
-            for (int i = 0; i < read; i++)
+            var src = temp.AsSpan(0, read);
+            var dst = dest.AsSpan(0, read);
+            for (int i = 0; i < src.Length; i++)
             {
-                dest[i] += temp[i];
+                dst[i] += src[i];
             }
-            if (v.IsFinished || read == 0)
-            {
-                finished ??= [];
-                finished.Add(v);
-            }
+            if (v.IsFinished || read == 0) anyFinished = true;
         }
+        Array.Clear(snapshot, 0, n);
 
-        if (finished is not null)
+        if (anyFinished)
         {
-            lock (_voicesLock)
+            RemoveFinished(voices);
+        }
+    }
+
+    private void RemoveFinished(List<ClipPlaybackVoice> voices)
+    {
+        lock (_voicesLock)
+        {
+            for (int i = voices.Count - 1; i >= 0; i--)
             {
-                foreach (var f in finished)
-                {
-                    voices.Remove(f);
-                    f.Dispose();
-                }
+                var v = voices[i];
+                if (!v.IsFinished) continue;
+                voices.RemoveAt(i);
+                v.Dispose();
             }
         }
     }
@@ -748,9 +763,15 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    private bool _lastMetersSilent;
+
     private void EmitTelemetry()
     {
-        if (_disposed || !_windowVisible) return;
+        if (_disposed) return;
+
+        PruneOrphanedVoices();
+
+        if (!_windowVisible) return;
 
         var snapshot = new MeterSnapshot
         {
@@ -766,7 +787,15 @@ public sealed class AudioEngine : IDisposable
             DuckingActive = _duckingActive
         };
 
-        MetersUpdated?.Invoke(snapshot);
+        // When everything is silent, send one zero frame and then stop: no point re-rendering the UI 16x/s.
+        bool silent = snapshot.SoundboardPeak < 1e-4f && snapshot.MicPeak < 1e-4f &&
+                      snapshot.VirtualOutPeak < 1e-4f && snapshot.MonitorPeak < 1e-4f &&
+                      !snapshot.MicGateOpen && !snapshot.DuckingActive;
+        if (!(silent && _lastMetersSilent))
+        {
+            MetersUpdated?.Invoke(snapshot);
+        }
+        _lastMetersSilent = silent;
 
         var voices = GetActiveVoices();
         if (voices.Count > 0 || _hadActiveVoicesLastTick)
@@ -774,6 +803,44 @@ public sealed class AudioEngine : IDisposable
             _hadActiveVoicesLastTick = voices.Count > 0;
             PlaybackStateUpdated?.Invoke(voices);
         }
+    }
+
+    /// <summary>
+    /// Voices are only consumed (and removed) by a running device callback. If the device a voice
+    /// targets is not open (no virtual cable, monitor disabled), it would sit in the list forever,
+    /// holding a decoder/file handle. Drop those here.
+    /// </summary>
+    private int _orphanTicks;
+
+    private void PruneOrphanedVoices()
+    {
+        bool virtualRunning = Volatile.Read(ref _virtualOut) is not null;
+        bool monitorRunning = Volatile.Read(ref _monitorOut) is not null;
+        // Device switches briefly null an output; only prune once it has been gone for ~1 s.
+        if ((virtualRunning && monitorRunning) || _reconfigGate.CurrentCount == 0)
+        {
+            _orphanTicks = 0;
+            return;
+        }
+        if (++_orphanTicks < 16) return;
+
+        bool changed = false;
+        lock (_voicesLock)
+        {
+            if (!monitorRunning && _localPreviewVoices.Count > 0)
+            {
+                foreach (var v in _localPreviewVoices) v.Dispose();
+                _localPreviewVoices.Clear();
+                changed = true;
+            }
+            if (!virtualRunning && !monitorRunning && _soundboardVoices.Count > 0)
+            {
+                foreach (var v in _soundboardVoices) v.Dispose();
+                _soundboardVoices.Clear();
+                changed = true;
+            }
+        }
+        if (changed) _hadActiveVoicesLastTick = true;
     }
 
     private void EmitPlaybackState()

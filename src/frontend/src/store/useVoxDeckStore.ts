@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, bridge } from '../api/bridge'
+import { tFor } from '../i18n/translations'
 import type {
   ActiveVoiceState,
   AppSettings,
@@ -154,7 +155,48 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<DriverInstallProgress>('driverInstallProgress', (driverProgress) => set({ driverProgress }))
 
     if (!bridge.isNativeHost) {
-      set({ initialized: true, showOnboardingWizard: true })
+      if (import.meta.env.MODE !== 'production') {
+        const { mockCategories, mockClips } = await import('../dev/mockState')
+        const q = new URLSearchParams(window.location.search)
+        const onboarding = q.has('onboarding')
+        const theme = q.get('theme') === 'light' ? 'light' : 'dark'
+        applyThemeToDom(theme)
+        set({
+          initialized: true,
+          settings: {
+            ...defaultSettings,
+            theme,
+            language: q.get('lang') === 'en' ? 'en-US' : 'zh-CN',
+            viewMode: q.get('view') === 'list' ? 'list' : 'grid',
+            onboardingCompleted: !onboarding,
+          },
+          showSettingsModal: q.has('settings'),
+          showRoutingModal: q.has('routing'),
+          editingClipId: q.has('editor') ? mockClips[3].id : null,
+          categories: mockCategories,
+          clips: mockClips,
+          showOnboardingWizard: onboarding,
+          activeVoices: [
+            {
+              voiceId: 'mock_voice',
+              clipId: mockClips[3].id,
+              name: mockClips[3].name,
+              color: mockClips[3].color,
+              positionSec: 31.5,
+              trimStartSec: 0,
+              trimEndSec: mockClips[3].durationSec,
+              durationSec: mockClips[3].durationSec,
+              isPaused: false,
+              isLooping: false,
+              isLocalPreviewOnly: false,
+              isFadingOut: false,
+            },
+          ],
+          meters: { ...defaultMeters, soundboardPeak: 0.62, soundboardRms: 0.3, micPeak: 0.18, micRms: 0.08 },
+        })
+      } else {
+        set({ initialized: true, showOnboardingWizard: true })
+      }
       return
     }
 
@@ -228,7 +270,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     const added = await api.importClipsDialog(catId)
     if (added.length > 0) {
       set((s) => ({ clips: [...s.clips, ...added] }))
-      get().showToast(`已导入 ${added.length} 个音频片段`)
+      get().showToast(tFor(get().settings.language).imported(added.length))
     }
   },
 
@@ -236,9 +278,9 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     const added = await api.generateDemoClips()
     if (added.length > 0) {
       set((s) => ({ clips: [...s.clips, ...added] }))
-      get().showToast(`已生成 ${added.length} 个内置示例音效`)
+      get().showToast(tFor(get().settings.language).demosAdded(added.length))
     } else {
-      get().showToast('示例音效已存在')
+      get().showToast(tFor(get().settings.language).demosExist)
     }
   },
 
@@ -272,7 +314,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     set((s) => ({
       clips: s.clips.map((c) => (c.id === updated.id ? updated : c)),
     }))
-    get().showToast(`已响度标准化 (${updated.gainDb >= 0 ? '+' : ''}${updated.gainDb.toFixed(1)} dB)`)
+    get().showToast(tFor(get().settings.language).normalized(`${updated.gainDb >= 0 ? '+' : ''}${updated.gainDb.toFixed(1)}`))
   },
 
   createCategory: async (name, color) => {

@@ -1,23 +1,48 @@
 import { useEffect, useRef } from 'react'
+import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import type { MeterSnapshot } from '../types/voxdeck'
 
-interface VuMeterCanvasProps {
-  peak: number
-  rms: number
-  width?: number
-  height?: number
-  orientation?: 'horizontal' | 'vertical'
+export const METER_FLOOR_DB = -54
+
+export type MeterChannel = 'soundboard' | 'mic' | 'virtualOut' | 'monitor'
+
+const pick: Record<MeterChannel, (m: MeterSnapshot) => [number, number]> = {
+  soundboard: (m) => [m.soundboardPeak, m.soundboardRms],
+  mic: (m) => [m.micPeak, m.micRms],
+  virtualOut: (m) => [m.virtualOutPeak, m.virtualOutRms],
+  monitor: (m) => [m.monitorPeak, m.monitorRms],
 }
 
-export function VuMeterCanvas({
-  peak,
-  rms,
-  width = 112,
-  height = 10,
-  orientation = 'horizontal',
-}: VuMeterCanvasProps) {
+/** Position (0..1) of a dBFS value on the meter scale. */
+export function dbToMeterX(db: number): number {
+  return Math.max(0, Math.min(1, (db - METER_FLOOR_DB) / -METER_FLOOR_DB))
+}
+
+function linToDb(v: number): number {
+  return v <= 1e-6 ? -120 : 20 * Math.log10(v)
+}
+
+function formatDb(db: number): string {
+  if (db <= -60) return '-∞'
+  return `${db >= 0 ? '+' : ''}${db.toFixed(1)}`
+}
+
+interface VuMeterCanvasProps {
+  channel: MeterChannel
+  width?: number
+  height?: number
+  /** Optional element that receives the live peak readout (written directly, no React render). */
+  readoutRef?: React.RefObject<HTMLElement | null>
+}
+
+/**
+ * Self-driving level meter: subscribes to the store outside React and animates with rAF using
+ * proper ballistics (instant attack, ~24 dB/s release, 1 s peak hold). The parent never re-renders
+ * for meter traffic, and the loop parks itself when the signal has decayed to silence.
+ */
+export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: VuMeterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const peakHoldRef = useRef(0)
-  const peakTimeRef = useRef(0)
+  const theme = useVoxDeckStore((s) => s.settings.theme)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -26,79 +51,129 @@ export function VuMeterCanvas({
     if (!ctx) return
 
     const dpr = window.devicePixelRatio || 1
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr)
-      canvas.height = Math.round(height * dpr)
-    }
+    canvas.width = Math.round(width * dpr)
+    canvas.height = Math.round(height * dpr)
 
-    ctx.save()
-    ctx.scale(dpr, dpr)
-    ctx.clearRect(0, 0, width, height)
+    const css = getComputedStyle(document.documentElement)
+    const track = css.getPropertyValue('--meter-track').trim() || 'rgba(255,255,255,0.05)'
+    const low = css.getPropertyValue('--meter-low').trim() || '#3fb68b'
+    const mid = css.getPropertyValue('--meter-mid').trim() || '#e2b53e'
+    const high = css.getPropertyValue('--meter-high').trim() || '#e5484d'
 
-    const toNorm = (v: number) => {
-      if (v <= 1e-4) return 0
-      const db = 20 * Math.log10(v)
-      return Math.max(0, Math.min(1, (db + 54) / 54))
-    }
+    const grad = ctx.createLinearGradient(0, 0, width, 0)
+    grad.addColorStop(0, low)
+    grad.addColorStop(dbToMeterX(-18), low)
+    grad.addColorStop(dbToMeterX(-12), mid)
+    grad.addColorStop(dbToMeterX(-6), mid)
+    grad.addColorStop(dbToMeterX(-3), high)
+    grad.addColorStop(1, high)
 
-    const level = toNorm(Math.max(rms * 1.4, peak * 0.85))
-    const peakNorm = toNorm(peak)
-    const now = performance.now()
-    if (peakNorm >= peakHoldRef.current || now - peakTimeRef.current > 900) {
-      peakHoldRef.current = peakNorm
-      peakTimeRef.current = now
-    }
+    let targetDb = -120
+    let shownDb = -120
+    let holdDb = -120
+    let holdUntil = 0
+    let last = performance.now()
+    let raf = 0
+    let lastReadout = ''
 
-    const segments = 18
-    const gap = 2
+    const draw = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, width, height)
+      const r = height / 2
 
-    if (orientation === 'horizontal') {
-      const segW = (width - gap * (segments - 1)) / segments
-      for (let i = 0; i < segments; i++) {
-        const thresh = (i + 1) / segments
-        const active = level >= thresh - 0.02
-        const isHold = Math.abs(peakHoldRef.current - thresh) < 1 / segments && peakHoldRef.current > 0.04
-        const x = i * (segW + gap)
+      ctx.fillStyle = track
+      ctx.beginPath()
+      ctx.roundRect(0, 0, width, height, r)
+      ctx.fill()
 
-        if (active || isHold) {
-          if (thresh > 0.86) ctx.fillStyle = '#ef4444'
-          else if (thresh > 0.68) ctx.fillStyle = '#f59e0b'
-          else ctx.fillStyle = '#38bdf8'
-        } else {
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'
-        }
-
+      const w = dbToMeterX(shownDb) * width
+      if (w > 0.5) {
+        ctx.save()
         ctx.beginPath()
-        ctx.roundRect(x, 1, Math.max(1.5, segW), height - 2, 1.5)
-        ctx.fill()
+        ctx.roundRect(0, 0, width, height, r)
+        ctx.clip()
+        ctx.fillStyle = grad
+        ctx.fillRect(0, 0, w, height)
+        ctx.restore()
       }
-    } else {
-      const segH = (height - gap * (segments - 1)) / segments
-      for (let i = 0; i < segments; i++) {
-        const thresh = (i + 1) / segments
-        const active = level >= thresh - 0.02
-        const y = height - (i + 1) * segH - i * gap
-        if (active) {
-          if (thresh > 0.86) ctx.fillStyle = '#ef4444'
-          else if (thresh > 0.68) ctx.fillStyle = '#f59e0b'
-          else ctx.fillStyle = '#38bdf8'
-        } else {
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'
+
+      if (holdDb > METER_FLOOR_DB + 1) {
+        const hx = Math.min(width - 2, dbToMeterX(holdDb) * width)
+        ctx.fillStyle = holdDb > -3 ? high : holdDb > -12 ? mid : 'rgba(236,236,238,0.75)'
+        ctx.fillRect(hx, 0, 2, height)
+      }
+
+      if (readoutRef?.current) {
+        const text = formatDb(holdDb)
+        if (text !== lastReadout) {
+          lastReadout = text
+          readoutRef.current.textContent = text
+          readoutRef.current.dataset.level = holdDb > -3 ? 'hot' : holdDb > -60 ? 'live' : 'idle'
         }
-        ctx.beginPath()
-        ctx.roundRect(1, y, width - 2, Math.max(1.5, segH), 1.5)
-        ctx.fill()
       }
     }
 
-    ctx.restore()
-  }, [peak, rms, width, height, orientation])
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
 
+      shownDb = targetDb >= shownDb ? targetDb : Math.max(targetDb, shownDb - 24 * dt)
+      if (shownDb >= holdDb || now > holdUntil) {
+        if (shownDb >= holdDb) {
+          holdDb = shownDb
+          holdUntil = now + 1000
+        } else {
+          holdDb = Math.max(shownDb, holdDb - 18 * dt)
+        }
+      }
+
+      draw()
+
+      const settled = targetDb <= -90 && shownDb <= METER_FLOOR_DB && holdDb <= METER_FLOOR_DB
+      raf = settled ? 0 : requestAnimationFrame(tick)
+    }
+
+    const onMeters = (m: MeterSnapshot) => {
+      const [peak, rms] = pick[channel](m)
+      targetDb = linToDb(Math.max(rms * 1.4, peak * 0.85))
+      if (!raf) {
+        last = performance.now()
+        raf = requestAnimationFrame(tick)
+      }
+    }
+
+    onMeters(useVoxDeckStore.getState().meters)
+    draw()
+    const unsub = useVoxDeckStore.subscribe((s, prev) => {
+      if (s.meters !== prev.meters) onMeters(s.meters)
+    })
+
+    return () => {
+      unsub()
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [channel, width, height, readoutRef, theme])
+
+  return <canvas ref={canvasRef} style={{ width, height }} className="block shrink-0" />
+}
+
+/** Tick labels aligned to the real meter scale. */
+export function MeterScale({ width = 184 }: { width?: number }) {
+  const marks = [-48, -36, -24, -12, -6, 0]
   return (
-    <canvas
-      ref={canvasRef}
-      style={{ width: `${width}px`, height: `${height}px` }}
-      className="block shrink-0"
-    />
+    <div className="relative h-3 text-[9.5px] text-muted tnum leading-none" style={{ width }}>
+      {marks.map((db) => {
+        const x = dbToMeterX(db) * width
+        return (
+          <span
+            key={db}
+            className="absolute top-0 -translate-x-1/2"
+            style={{ left: Math.min(width - 6, Math.max(6, x)) }}
+          >
+            {db}
+          </span>
+        )
+      })}
+    </div>
   )
 }

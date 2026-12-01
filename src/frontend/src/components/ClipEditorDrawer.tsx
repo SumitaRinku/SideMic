@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Headphones, Play, Repeat, Sparkles, Square, Trash2, X } from 'lucide-react'
+import { Headphones, Play, Repeat, Square, Trash2, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
@@ -7,7 +7,19 @@ import type { PlayMode, SoundClip } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { WaveformCanvas } from './WaveformCanvas'
 
-const SWATCHES = ['#F97316', '#38BDF8', '#F59E0B', '#E11D48', '#3B82F6', '#94A3B8']
+const SWATCHES = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
+
+function Field({ label, value, children }: { label: string; value?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[12px]">
+        <span className="text-secondary">{label}</span>
+        {value && <span className="tnum text-primary">{value}</span>}
+      </div>
+      {children}
+    </div>
+  )
+}
 
 export function ClipEditorDrawer() {
   const editingClipId = useVoxDeckStore((s) => s.editingClipId)
@@ -43,21 +55,25 @@ export function ClipEditorDrawer() {
     }
   }, [clip?.gainDb, clip?.peakDb, clip?.rmsDb])
 
-  const activeVoice = useMemo(
-    () => activeVoices.find((v) => v.clipId === draft?.id),
-    [activeVoices, draft?.id]
-  )
+  useEffect(() => {
+    if (!editingClipId) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setEditingClipId(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editingClipId, setEditingClipId])
+
+  const activeVoice = useMemo(() => activeVoices.find((v) => v.clipId === draft?.id), [activeVoices, draft?.id])
 
   const hotkeyConflict = useMemo(() => {
     if (!draft?.hotkey) return null
     const lower = draft.hotkey.toLowerCase()
     const other = clips.find((c) => c.id !== draft.id && c.hotkey.toLowerCase() === lower)
     if (other) return other.name
-    if (settings.stopAllHotkey.toLowerCase() === lower) return '全局停止'
-    if (settings.toggleMicMuteHotkey.toLowerCase() === lower) return '全局麦克风静音'
-    if (settings.toggleSoundboardMuteHotkey.toLowerCase() === lower) return '全局音效静音'
+    if (settings.stopAllHotkey.toLowerCase() === lower) return t.hkStopAll
+    if (settings.toggleMicMuteHotkey.toLowerCase() === lower) return t.hkMicMute
+    if (settings.toggleSoundboardMuteHotkey.toLowerCase() === lower) return t.hkSoundboardMute
     return null
-  }, [draft?.hotkey, draft?.id, clips, settings])
+  }, [draft?.hotkey, draft?.id, clips, settings, t])
 
   if (!draft) return null
 
@@ -67,301 +83,249 @@ export function ClipEditorDrawer() {
     void updateClip(next)
   }
 
+  const endSec = draft.trimEndSec > 0 ? draft.trimEndSec : draft.durationSec
+  const signed = (v: number, digits = 1) => `${v > 0 ? '+' : ''}${v.toFixed(digits)}`
+
   return (
-    <div className="fixed inset-y-12 right-0 w-[440px] max-w-full z-40 bg-surface border-l border-strong shadow-2xl flex flex-col">
-      <div className="px-5 py-3.5 border-b border-subtle flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-primary">音效编辑与波形裁剪</h2>
-          <p className="text-[11px] text-muted truncate max-w-[320px]">{draft.filePath}</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setEditingClipId(null)}
-          className="p-1.5 rounded-lg text-secondary hover-surface hover:text-primary cursor-pointer"
-        >
+    <div
+      style={{ boxShadow: 'var(--shadow-pop)' }}
+      className="fixed top-11 bottom-0 right-0 w-[400px] max-w-full z-40 bg-surface flex flex-col"
+    >
+      <div className="h-12 pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
+        <h2 className="text-[14px] font-semibold text-primary">{t.editClip}</h2>
+        <button type="button" onClick={() => setEditingClipId(null)} className="icon-btn">
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        <div className="space-y-3">
-          <div>
-            <label className="text-[11px] font-medium text-secondary block mb-1">显示名称</label>
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-5 space-y-4 border-b border-subtle">
+          <Field label={t.name}>
             <input
               type="text"
               value={draft.name}
               onChange={(e) => patchDraft({ name: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-elevated border border-subtle focus:border-orange-500 text-xs text-primary outline-none"
+              className="field w-full"
+              title={draft.filePath}
             />
-          </div>
+          </Field>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] font-medium text-secondary block mb-1">所属分类</label>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label={t.category}>
               <select
                 value={draft.categoryId}
                 onChange={(e) => patchDraft({ categoryId: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-elevated border border-subtle text-xs text-primary outline-none"
+                className="field w-full cursor-pointer"
               >
                 {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id} className="bg-slate-900">
+                  <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-medium text-secondary block mb-1">卡片色标</label>
-              <div className="flex items-center gap-1.5 h-[34px]">
+            </Field>
+            <Field label={t.color}>
+              <div className="flex items-center gap-1.5 h-[30px]">
                 {SWATCHES.map((hex) => (
                   <button
                     key={hex}
                     type="button"
                     onClick={() => patchDraft({ color: hex })}
                     style={{ backgroundColor: hex }}
-                    className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
-                      draft.color === hex ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                    className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                      draft.color.toLowerCase() === hex.toLowerCase()
+                        ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)] ring-[var(--text-secondary)]'
+                        : 'hover:scale-110'
                     }`}
                   />
                 ))}
               </div>
-            </div>
+            </Field>
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-medium text-secondary">无损起止裁剪 (拖动左右标尺)</span>
-            <span className="text-muted font-mono">
-              总长 {draft.durationSec.toFixed(2)}s · 峰值 {draft.peakDb.toFixed(1)} dB
-            </span>
-          </div>
+        <div className="p-5 space-y-4 border-b border-subtle">
+          <Field label={t.trim} value={`${draft.durationSec.toFixed(2)}s`}>
+            <WaveformCanvas
+              peaks={draft.waveformPeaks}
+              durationSec={draft.durationSec}
+              trimStartSec={draft.trimStartSec}
+              trimEndSec={endSec}
+              fadeInSec={draft.fadeInSec}
+              fadeOutSec={draft.fadeOutSec}
+              playheadSec={activeVoice ? activeVoice.positionSec : null}
+              accentColor={draft.color}
+              onTrimChange={(start, end) => patchDraft({ trimStartSec: start, trimEndSec: end })}
+              onSeek={(sec) => {
+                if (activeVoice) void api.seekVoice(activeVoice.voiceId, sec)
+              }}
+            />
+          </Field>
 
-          <WaveformCanvas
-            peaks={draft.waveformPeaks}
-            durationSec={draft.durationSec}
-            trimStartSec={draft.trimStartSec}
-            trimEndSec={draft.trimEndSec > 0 ? draft.trimEndSec : draft.durationSec}
-            fadeInSec={draft.fadeInSec}
-            fadeOutSec={draft.fadeOutSec}
-            playheadSec={activeVoice ? activeVoice.positionSec : null}
-            accentColor={draft.color}
-            onTrimChange={(start, end) => patchDraft({ trimStartSec: start, trimEndSec: end })}
-            onSeek={(sec) => {
-              if (activeVoice) void api.seekVoice(activeVoice.voiceId, sec)
-            }}
-          />
-
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div>
-              <label className="text-[11px] text-sky-400 block mb-1">起点 (秒)</label>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label={t.start}>
               <input
                 type="number"
                 step="0.05"
                 min={0}
-                max={Math.max(0, (draft.trimEndSec || draft.durationSec) - 0.05)}
+                max={Math.max(0, endSec - 0.05)}
                 value={Number(draft.trimStartSec.toFixed(2))}
                 onChange={(e) => patchDraft({ trimStartSec: Math.max(0, Number(e.target.value)) })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-subtle text-xs font-mono text-primary outline-none"
+                className="field w-full tnum"
               />
-            </div>
-            <div>
-              <label className="text-[11px] text-orange-400 block mb-1">终点 (秒)</label>
+            </Field>
+            <Field label={t.end}>
               <input
                 type="number"
                 step="0.05"
                 min={draft.trimStartSec + 0.05}
                 max={draft.durationSec}
-                value={Number((draft.trimEndSec > 0 ? draft.trimEndSec : draft.durationSec).toFixed(2))}
+                value={Number(endSec.toFixed(2))}
                 onChange={(e) =>
                   patchDraft({
                     trimEndSec: Math.min(draft.durationSec, Math.max(draft.trimStartSec + 0.05, Number(e.target.value))),
                   })
                 }
-                className="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-subtle text-xs font-mono text-primary outline-none"
+                className="field w-full tnum"
               />
-            </div>
+            </Field>
+            <Field label={t.fadeIn} value={`${draft.fadeInSec.toFixed(2)}s`}>
+              <input
+                type="range"
+                min={0}
+                max={3}
+                step={0.05}
+                value={draft.fadeInSec}
+                onChange={(e) => patchDraft({ fadeInSec: Number(e.target.value) })}
+                className="w-full studio-slider"
+              />
+            </Field>
+            <Field label={t.fadeOut} value={`${draft.fadeOutSec.toFixed(2)}s`}>
+              <input
+                type="range"
+                min={0}
+                max={3}
+                step={0.05}
+                value={draft.fadeOutSec}
+                onChange={(e) => patchDraft({ fadeOutSec: Number(e.target.value) })}
+                className="w-full studio-slider"
+              />
+            </Field>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 p-3 rounded-xl bg-elevated border border-subtle">
-          <div>
-            <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-sky-400">淡入 (Fade In)</span>
-              <span className="font-mono text-primary">{draft.fadeInSec.toFixed(2)}s</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={3}
-              step={0.05}
-              value={draft.fadeInSec}
-              onChange={(e) => patchDraft({ fadeInSec: Number(e.target.value) })}
-              className="w-full studio-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-amber-400">淡出 (Fade Out)</span>
-              <span className="font-mono text-primary">{draft.fadeOutSec.toFixed(2)}s</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={3}
-              step={0.05}
-              value={draft.fadeOutSec}
-              onChange={(e) => patchDraft({ fadeOutSec: Number(e.target.value) })}
-              className="w-full studio-slider"
-            />
-          </div>
-        </div>
-
-        <div className="p-3 rounded-xl bg-elevated border border-subtle space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div className="text-xs font-medium text-primary">
-              增益调整: <span className="font-mono text-orange-400">{draft.gainDb >= 0 ? '+' : ''}{draft.gainDb.toFixed(1)} dB</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void normalizeClip(draft.id)}
-              className="px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 hover:bg-orange-500/25 text-orange-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>一键响度标准化</span>
-            </button>
-          </div>
-          <input
-            type="range"
-            min={-24}
-            max={18}
-            step={0.5}
-            value={draft.gainDb}
-            onChange={(e) => patchDraft({ gainDb: Number(e.target.value) })}
-            className="w-full studio-slider"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4 p-3 rounded-xl bg-elevated border border-subtle">
-          <div>
-            <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-secondary">播放倍速</span>
-              <span className="font-mono text-primary">{draft.speed.toFixed(2)}x</span>
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={2.0}
-              step={0.05}
-              value={draft.speed}
-              onChange={(e) => patchDraft({ speed: Number(e.target.value) })}
-              className="w-full studio-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-secondary">变调 (半音)</span>
-              <span className="font-mono text-primary">
-                {draft.pitchSemitones > 0 ? `+${draft.pitchSemitones}` : draft.pitchSemitones} st
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-12}
-              max={12}
-              step={1}
-              value={draft.pitchSemitones}
-              onChange={(e) => patchDraft({ pitchSemitones: Number(e.target.value) })}
-              className="w-full studio-slider"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-secondary">触发模式</span>
-            <button
-              type="button"
-              onClick={() => patchDraft({ loop: !draft.loop })}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 cursor-pointer ${
-                draft.loop
-                  ? 'bg-sky-500/15 border-sky-500/40 text-sky-400'
-                  : 'bg-elevated border-subtle text-secondary'
-              }`}
-            >
-              <Repeat className="w-3 h-3" />
-              <span>循环播放</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-elevated border border-subtle">
-            {(['Overlap', 'Restart', 'Exclusive', 'Hold'] as PlayMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => patchDraft({ playMode: mode })}
-                className={`py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  draft.playMode === mode
-                    ? 'bg-orange-500 text-white'
-                    : 'text-secondary hover:text-primary'
-                }`}
-              >
-                {t.playModes[mode]}
+        <div className="p-5 space-y-4 border-b border-subtle">
+          <Field label={t.gain} value={`${signed(draft.gainDb)} dB`}>
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={-24}
+                max={18}
+                step={0.5}
+                value={draft.gainDb}
+                onChange={(e) => patchDraft({ gainDb: Number(e.target.value) })}
+                onDoubleClick={() => patchDraft({ gainDb: 0 })}
+                className="flex-1 studio-slider"
+              />
+              <button type="button" onClick={() => void normalizeClip(draft.id)} className="btn btn-outline h-7 shrink-0">
+                {t.normalize}
               </button>
-            ))}
+            </div>
+          </Field>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label={t.speed} value={`${draft.speed.toFixed(2)}×`}>
+              <input
+                type="range"
+                min={0.5}
+                max={2.0}
+                step={0.05}
+                value={draft.speed}
+                onChange={(e) => patchDraft({ speed: Number(e.target.value) })}
+                onDoubleClick={() => patchDraft({ speed: 1 })}
+                className="w-full studio-slider"
+              />
+            </Field>
+            <Field label={t.pitch} value={`${signed(draft.pitchSemitones, 0)} st`}>
+              <input
+                type="range"
+                min={-12}
+                max={12}
+                step={1}
+                value={draft.pitchSemitones}
+                onChange={(e) => patchDraft({ pitchSemitones: Number(e.target.value) })}
+                onDoubleClick={() => patchDraft({ pitchSemitones: 0 })}
+                className="w-full studio-slider"
+              />
+            </Field>
           </div>
         </div>
 
-        <div>
-          <label className="text-xs font-medium text-secondary block mb-1.5">全局快捷键</label>
-          <HotkeyInput
-            value={draft.hotkey}
-            onChange={(hotkey) => patchDraft({ hotkey })}
-            conflictLabel={hotkeyConflict}
-          />
+        <div className="p-5 space-y-4">
+          <Field label={t.playMode}>
+            <div className="flex items-center gap-2">
+              <div className="seg flex-1">
+                {(['Overlap', 'Restart', 'Exclusive', 'Hold'] as PlayMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-active={draft.playMode === mode}
+                    onClick={() => patchDraft({ playMode: mode })}
+                    className="seg-item flex-1"
+                  >
+                    {t.playModes[mode]}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                data-active={draft.loop}
+                onClick={() => patchDraft({ loop: !draft.loop })}
+                title={t.loop}
+                className="icon-btn w-[30px] h-[30px] border border-subtle"
+              >
+                <Repeat className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </Field>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12px] text-secondary">{t.hotkey}</span>
+            <HotkeyInput
+              value={draft.hotkey}
+              onChange={(hotkey) => patchDraft({ hotkey })}
+              conflictLabel={hotkeyConflict}
+              width={200}
+            />
+          </div>
         </div>
       </div>
 
-      <div className="p-4 border-t border-subtle bg-elevated flex items-center justify-between gap-2">
+      <div className="h-14 px-4 border-t border-subtle flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={() => void deleteClip(draft.id)}
-          title="删除此音效"
-          className="p-2 rounded-xl border border-subtle text-secondary hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+          title={t.delete}
+          className="icon-btn hover:!text-rose-400"
         >
           <Trash2 className="w-4 h-4" />
         </button>
 
         <div className="flex items-center gap-2">
           {activeVoice ? (
-            <button
-              type="button"
-              onClick={() => void stopClip(draft.id)}
-              className="px-4 py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Square className="w-3.5 h-3.5 fill-current" />
-              <span>停止试听</span>
+            <button type="button" onClick={() => void stopClip(draft.id)} className="btn btn-outline">
+              <Square className="w-3 h-3 fill-current" />
+              <span>{t.stop}</span>
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => void playClip(draft.id, true)}
-                className="px-3.5 py-2 rounded-xl bg-surface border border-strong hover-surface text-xs font-medium text-primary flex items-center gap-1.5 cursor-pointer"
-              >
-                <Headphones className="w-3.5 h-3.5 text-sky-400" />
-                <span>{t.localPreview}</span>
+              <button type="button" onClick={() => void playClip(draft.id, true)} className="btn btn-outline">
+                <Headphones className="w-3.5 h-3.5" />
+                <span>{t.preview}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => void playClip(draft.id, false)}
-                className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
+              <button type="button" onClick={() => void playClip(draft.id, false)} className="btn btn-primary">
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>播到麦克风</span>
+                <span>{t.play}</span>
               </button>
             </>
           )}

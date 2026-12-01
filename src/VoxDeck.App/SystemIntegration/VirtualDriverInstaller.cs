@@ -56,7 +56,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             {
                 Stage = "resolving",
                 Percent = 5,
-                Message = "正在获取 VB-Audio Virtual Cable 官方最新版链接..."
+                Message = "正在获取下载地址…"
             });
 
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
@@ -77,7 +77,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             {
                 Stage = "downloading",
                 Percent = 12,
-                Message = $"正在下载官方驱动安装包 ({Path.GetFileName(downloadUrl)})..."
+                Message = "正在下载…"
             });
 
             using (var resp = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
@@ -101,7 +101,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                         {
                             Stage = "downloading",
                             Percent = Math.Clamp(pct, 12, 65),
-                            Message = $"正在下载驱动 ({totalRead / 1024} KB / {totalBytes.Value / 1024} KB)..."
+                            Message = $"正在下载（{totalRead / 1024} / {totalBytes.Value / 1024} KB）"
                         });
                     }
                 }
@@ -140,7 +140,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                 Percent = 100,
                 Completed = true,
                 Success = false,
-                Message = "找不到指定的本地驱动 ZIP 文件。"
+                Message = "找不到 ZIP 文件。"
             });
             return false;
         }
@@ -179,7 +179,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         {
             Stage = "extracting",
             Percent = 68,
-            Message = "正在解压驱动包..."
+            Message = "正在解压…"
         });
 
         var extractDir = Path.Combine(tempRoot, "extracted");
@@ -198,19 +198,19 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         {
             Stage = "verifying",
             Percent = 74,
-            Message = "正在校验官方数字签名..."
+            Message = "正在校验数字签名…"
         });
 
         if (!VerifyAuthenticodePublisher(setupExe, "VB-AUDIO", out string sigReason))
         {
-            throw new InvalidOperationException($"驱动数字签名校验未通过 ({sigReason})，已中止安装以保障系统安全。");
+            throw new InvalidOperationException($"数字签名校验失败（{sigReason}），已取消安装。");
         }
 
         progress.Report(new DriverInstallProgress
         {
             Stage = "installing",
             Percent = 80,
-            Message = "请在弹出的 UAC 窗口中点击“是”以静默安装虚拟麦克风驱动..."
+            Message = "请在系统弹窗中允许安装…"
         });
 
         var psi = new ProcessStartInfo
@@ -229,7 +229,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         {
             Stage = "detecting",
             Percent = 90,
-            Message = "安装完成，正在检测虚拟音频设备上线..."
+            Message = "正在检测设备…"
         });
 
         for (int i = 0; i < 20; i++)
@@ -254,7 +254,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                     Percent = 100,
                     Completed = true,
                     Success = true,
-                    Message = $"安装成功！已自动绑定虚拟麦克风：{vbPair.CaptureDevice.FriendlyName}"
+                    Message = $"安装完成：{vbPair.CaptureDevice.FriendlyName}"
                 });
                 return true;
             }
@@ -267,7 +267,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             Percent = 100,
             Completed = true,
             Success = false,
-            Message = "安装程序已退出，但暂未枚举到虚拟设备。可能需要重启电脑一次后即可使用。"
+            Message = "安装完成，但尚未检测到设备。可能需要重启电脑。"
         });
         return false;
     }

@@ -1,20 +1,44 @@
-import { AudioWaveform, Languages, Minus, Moon, Square, Sun, Volume2, AlertTriangle, X } from 'lucide-react'
+import { ChevronRight, Languages, Minus, Moon, Square, Sun, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
+function LogoMark() {
+  return (
+    <div className="w-6 h-6 rounded-[7px] bg-[var(--accent)] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
+      <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 text-white" fill="currentColor" aria-hidden>
+        <rect x="2" y="6" width="2" height="4" rx="1" />
+        <rect x="5.5" y="3.5" width="2" height="9" rx="1" />
+        <rect x="9" y="5" width="2" height="6" rx="1" />
+        <rect x="12.5" y="7" width="1.6" height="2" rx="0.8" />
+      </svg>
+    </div>
+  )
+}
+
 export function TitleBar() {
-  const settings = useVoxDeckStore((s) => s.settings)
+  const language = useVoxDeckStore((s) => s.settings.language)
+  const theme = useVoxDeckStore((s) => s.settings.theme)
+  const targetVirtualMicId = useVoxDeckStore((s) => s.settings.targetVirtualMicId)
+  const manualRenderMode = useVoxDeckStore((s) => s.settings.manualRenderMode)
+  const targetVirtualRenderId = useVoxDeckStore((s) => s.settings.targetVirtualRenderId)
   const devices = useVoxDeckStore((s) => s.devices)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
-  const t = useT(settings.language)
+  const t = useT(language)
 
-  const selectedPair = devices.virtualPairs.find(
-    (p) => p.captureDevice.id === settings.targetVirtualMicId
-  )
-  const hasVirtualMic = Boolean(selectedPair?.renderDevice || (settings.manualRenderMode && settings.targetVirtualRenderId))
+  const selectedPair = devices.virtualPairs.find((p) => p.captureDevice.id === targetVirtualMicId)
+  const hasVirtualMic = Boolean(selectedPair?.renderDevice || (manualRenderMode && targetVirtualRenderId))
   const isHealthy = selectedPair ? selectedPair.isHealthy : false
+
+  const status = hasVirtualMic && isHealthy ? 'ok' : hasVirtualMic ? 'warn' : 'error'
+  const statusDot = { ok: 'bg-emerald-400', warn: 'bg-amber-400', error: 'bg-rose-500' }[status]
+  const statusText =
+    status === 'ok'
+      ? (selectedPair?.captureDevice.friendlyName ?? t.virtualMicReady)
+      : status === 'warn'
+        ? t.virtualMicIssue
+        : t.virtualMicMissing
 
   return (
     <header
@@ -26,91 +50,82 @@ export function TitleBar() {
         if ((e.target as HTMLElement).closest('button')) return
         void api.toggleMaximizeWindow()
       }}
-      className="h-12 px-4 flex items-center justify-between border-b border-subtle bg-surface shrink-0 select-none"
+      className="relative h-11 pl-4 flex items-center justify-between border-b border-subtle bg-surface shrink-0 select-none"
     >
-      <div className="flex items-center gap-3">
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center shadow-sm shadow-orange-500/25">
-          <AudioWaveform className="w-4 h-4 text-white" />
-        </div>
-        <div className="flex items-baseline gap-2">
-          <span className="font-bold tracking-tight text-sm text-primary">VoxDeck</span>
-          <span className="text-[11px] text-muted hidden sm:inline">{t.appTagline}</span>
-        </div>
+      {/* Top-edge resize grip: the native frame keeps left/right/bottom, the caption strip is ours */}
+      <div
+        className="absolute inset-x-0 top-0 h-[5px] z-10 cursor-ns-resize"
+        onMouseDown={(e) => {
+          if (e.button !== 0) return
+          e.stopPropagation()
+          void api.startWindowResizeTop()
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
+
+      <div className="flex items-center gap-3 min-w-0">
+        <LogoMark />
+        <span className="font-semibold tracking-tight text-[13.5px] text-primary">VoxDeck</span>
+
+        <div className="w-px h-4 bg-[var(--border-strong)] mx-1" />
 
         <button
           type="button"
           onClick={() => setShowRoutingModal(true)}
-          className={`ml-2 flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-            hasVirtualMic && isHealthy
-              ? 'bg-sky-500/10 border-sky-500/30 text-sky-400 hover:bg-sky-500/20'
-              : hasVirtualMic
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
-          }`}
+          title={t.audioDevices}
+          className="group h-7 pl-2.5 pr-1.5 rounded-full flex items-center gap-2 text-[12px] text-secondary hover:text-primary hover-surface border border-transparent hover:border-[var(--border-subtle)] transition-colors cursor-pointer min-w-0"
         >
-          {hasVirtualMic && isHealthy ? (
-            <>
-              <span className="w-2 h-2 rounded-full bg-sky-400" />
-              <Volume2 className="w-3.5 h-3.5" />
-              <span className="max-w-[240px] truncate">
-                {selectedPair?.captureDevice.friendlyName ?? t.virtualMicReady}
-              </span>
-            </>
-          ) : (
-            <>
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{hasVirtualMic ? t.virtualMicIssue : t.virtualMicMissing}</span>
-            </>
-          )}
+          <span className="relative flex w-2 h-2 shrink-0">
+            {status !== 'ok' && (
+              <span className={`absolute inset-0 rounded-full ${statusDot} animate-vox-pulse`} />
+            )}
+            <span className={`relative w-2 h-2 rounded-full ${statusDot}`} />
+          </span>
+          <span className="truncate max-w-[280px]">{statusText}</span>
+          <ChevronRight className="w-3.5 h-3.5 text-muted group-hover:text-secondary shrink-0" />
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center h-full">
         <button
           type="button"
-          onClick={() =>
-            void updateSettings({ language: settings.language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)
-          }
+          onClick={() => void updateSettings({ language: language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)}
           title="切换语言 / Switch Language"
-          className="h-7 px-2.5 rounded-md text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-1 cursor-pointer"
+          className="h-7 px-2 mr-0.5 rounded-md text-[12px] font-medium text-secondary hover-surface hover:text-primary flex items-center gap-1.5 cursor-pointer"
         >
           <Languages className="w-3.5 h-3.5" />
-          <span>{settings.language === 'zh-CN' ? '中' : 'EN'}</span>
+          <span>{language === 'zh-CN' ? '中文' : 'EN'}</span>
         </button>
 
         <button
           type="button"
-          onClick={() =>
-            void updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' }, true)
-          }
-          title="切换深浅主题"
-          className="w-7 h-7 rounded-md flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
+          onClick={() => void updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' }, true)}
+          title={language === 'en-US' ? 'Toggle theme' : '切换深浅主题'}
+          className="icon-btn mr-2"
         >
-          {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
         </button>
-
-        <div className="w-px h-4 bg-white/10 mx-1" />
 
         <button
           type="button"
           onClick={() => void api.minimizeWindow()}
-          className="w-8 h-7 rounded-md flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
+          className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
         >
-          <Minus className="w-3.5 h-3.5" />
+          <Minus className="w-4 h-4" strokeWidth={1.5} />
         </button>
         <button
           type="button"
           onClick={() => void api.toggleMaximizeWindow()}
-          className="w-8 h-7 rounded-md flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
+          className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
         >
-          <Square className="w-3 h-3" />
+          <Square className="w-3 h-3" strokeWidth={1.5} />
         </button>
         <button
           type="button"
           onClick={() => void api.closeWindow()}
-          className="w-8 h-7 rounded-md flex items-center justify-center text-secondary hover:bg-rose-500/85 hover:text-white cursor-pointer"
+          className="w-11 h-full flex items-center justify-center text-secondary hover:bg-[#c42b1c] hover:text-white cursor-pointer"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" strokeWidth={1.5} />
         </button>
       </div>
     </header>

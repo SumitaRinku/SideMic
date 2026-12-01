@@ -22,7 +22,7 @@ public sealed class LoopbackVerifier(AudioDeviceService deviceService)
                 Passed = false,
                 PeakDb = AudioMath.MinDb,
                 RmsDb = AudioMath.MinDb,
-                Message = "找不到指定的虚拟渲染或虚拟麦克风设备。"
+                Message = "找不到虚拟麦克风设备。"
             };
         }
 
@@ -80,8 +80,8 @@ public sealed class LoopbackVerifier(AudioDeviceService deviceService)
         bool passed = peakDb > -38f;
 
         string msg = passed
-            ? $"验证通过！虚拟麦克风已收到清晰信号 (峰值 {peakDb:F1} dBFS)"
-            : $"未检测到足够信号 (峰值 {peakDb:F1} dBFS)。请检查 Windows 声音设置中虚拟麦克风是否被静音或未启用隐私麦克风权限。";
+            ? $"通路正常（峰值 {peakDb:F1} dBFS）"
+            : $"未收到信号（峰值 {peakDb:F1} dBFS）。请检查虚拟麦克风是否被静音，或麦克风隐私权限是否开启。";
 
         return new LoopbackTestResult
         {

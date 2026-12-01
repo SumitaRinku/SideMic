@@ -60,7 +60,7 @@ export function NowPlayingWaveform({
     const canvas = canvasRef.current
     if (!canvas) return
     const width = Math.max(120, containerWidth)
-    const height = 36
+    const height = 32
     const dpr = window.devicePixelRatio || 1
 
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
@@ -77,8 +77,8 @@ export function NowPlayingWaveform({
 
     if (!isActive) {
       // Minimal calm studio baseline when idle
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)'
-      ctx.lineWidth = 1.5
+      ctx.strokeStyle = 'rgba(140, 140, 150, 0.22)'
+      ctx.lineWidth = 1
       ctx.beginPath()
       ctx.moveTo(4, height / 2)
       ctx.lineTo(width - 4, height / 2)
@@ -100,19 +100,19 @@ export function NowPlayingWaveform({
       const x = i * slot + (slot - barW) / 2
       const played = x + barW / 2 <= playheadX
 
-      ctx.fillStyle = played ? accentColor : 'rgba(148, 163, 184, 0.26)'
+      ctx.fillStyle = played ? accentColor : 'rgba(140, 140, 150, 0.3)'
       ctx.beginPath()
       ctx.roundRect(x, midY - amp, barW, amp * 2, 1.2)
       ctx.fill()
     }
 
     // Playhead line
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(Math.max(0, Math.min(width - 2, playheadX - 1)), 2, 2, height - 4)
+    ctx.fillStyle = document.documentElement.classList.contains('light') ? '#18181b' : '#f4f4f5'
+    ctx.fillRect(Math.max(0, Math.min(width - 1.5, playheadX - 0.75)), 0, 1.5, height)
 
     // Hover seek preview cursor
     if (hoverX !== null) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)'
+      ctx.fillStyle = 'rgba(140, 140, 150, 0.55)'
       ctx.fillRect(hoverX, 0, 1, height)
     }
 
@@ -152,7 +152,7 @@ export function NowPlayingWaveform({
         setHoverX(null)
         setDragging(false)
       }}
-      className={`relative w-full h-9 rounded-lg border border-subtle bg-app overflow-hidden ${
+      className={`relative w-full h-8 rounded-md bg-inset overflow-hidden ${
         isActive ? 'cursor-pointer' : 'cursor-default'
       }`}
     >
@@ -160,7 +160,7 @@ export function NowPlayingWaveform({
       {hoverTime && hoverX !== null && (
         <div
           style={{ left: Math.max(16, Math.min(containerWidth - 40, hoverX - 14)) }}
-          className="pointer-events-none absolute top-0.5 px-1 rounded bg-black/75 text-[9px] font-mono text-white"
+          className="pointer-events-none absolute top-0.5 px-1 rounded bg-black/80 text-[10px] tnum text-white"
         >
           {hoverTime}
         </div>

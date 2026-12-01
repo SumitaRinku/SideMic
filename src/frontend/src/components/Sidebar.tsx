@@ -1,22 +1,17 @@
-import { useState } from 'react'
-import {
-  Cable,
-  Compass,
-  FolderPlus,
-  Layers,
-  Plus,
-  Settings,
-  Sparkles,
-  Star,
-  Trash2,
-} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Cable, FolderPlus, Layers, Plus, Settings, Sparkles, Star, Trash2 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
-const CAT_COLORS = ['#F97316', '#38BDF8', '#F59E0B', '#E11D48', '#3B82F6', '#94A3B8']
+const CAT_COLORS = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
+
+const navItem = (active: boolean) =>
+  `w-full h-8 px-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer ${
+    active ? 'bg-[var(--bg-hover)] text-primary font-medium' : 'text-secondary hover-surface hover:text-primary'
+  }`
 
 export function Sidebar() {
-  const settings = useVoxDeckStore((s) => s.settings)
+  const language = useVoxDeckStore((s) => s.settings.language)
   const categories = useVoxDeckStore((s) => s.categories)
   const clips = useVoxDeckStore((s) => s.clips)
   const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
@@ -28,14 +23,21 @@ export function Sidebar() {
   const updateClip = useVoxDeckStore((s) => s.updateClip)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
-  const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
 
   const [addingCat, setAddingCat] = useState(false)
   const [newCatName, setNewCatName] = useState('')
   const [dragOverCatId, setDragOverCatId] = useState<string | null>(null)
-  const t = useT(settings.language)
+  const t = useT(language)
 
-  const favoriteCount = clips.filter((c) => c.favorite).length
+  const { favoriteCount, categoryCounts } = useMemo(() => {
+    const counts = new Map<string, number>()
+    let favs = 0
+    for (const c of clips) {
+      if (c.favorite) favs++
+      counts.set(c.categoryId, (counts.get(c.categoryId) ?? 0) + 1)
+    }
+    return { favoriteCount: favs, categoryCounts: counts }
+  }, [clips])
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -59,81 +61,53 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-56 shrink-0 border-r border-subtle bg-surface flex flex-col justify-between p-3 select-none">
-      <div className="space-y-4 overflow-y-auto pr-0.5">
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => void importClipsDialog()}
-            className="w-full py-2 px-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm shadow-orange-500/20 transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{t.importAudio}</span>
+    <aside className="w-[188px] lg:w-[220px] shrink-0 border-r border-subtle bg-surface flex flex-col select-none">
+      <div className="p-3 space-y-2">
+        <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary w-full h-8">
+          <Plus className="w-4 h-4" />
+          <span>{t.importAudio}</span>
+        </button>
+        {clips.length === 0 && (
+          <button type="button" onClick={() => void generateDemoClips()} className="btn btn-outline w-full h-8">
+            <Sparkles className="w-3.5 h-3.5 text-accent" />
+            <span>{t.generateDemos}</span>
           </button>
+        )}
+      </div>
 
-          {clips.length === 0 && (
-            <button
-              type="button"
-              onClick={() => void generateDemoClips()}
-              className="w-full py-2 px-3 rounded-xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t.generateDemos}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => setSelectedFilter('all')}
-            className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
-              selectedFilter === 'all'
-                ? 'bg-orange-500/12 text-orange-400 border border-orange-500/25'
-                : 'text-secondary hover-surface hover:text-primary border border-transparent'
-            }`}
-          >
+      <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-5">
+        <div className="space-y-0.5">
+          <button type="button" onClick={() => setSelectedFilter('all')} className={navItem(selectedFilter === 'all')}>
             <span className="flex items-center gap-2.5">
-              <Layers className="w-4 h-4" />
+              <Layers className={`w-4 h-4 ${selectedFilter === 'all' ? 'text-accent' : 'text-muted'}`} />
               <span>{t.allSounds}</span>
             </span>
-            <span className="text-[11px] opacity-75">{clips.length}</span>
+            <span className="text-[11px] text-muted tnum">{clips.length}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setSelectedFilter('favorites')}
-            className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
-              selectedFilter === 'favorites'
-                ? 'bg-amber-500/12 text-amber-400 border border-amber-500/25'
-                : 'text-secondary hover-surface hover:text-primary border border-transparent'
-            }`}
+            className={navItem(selectedFilter === 'favorites')}
           >
             <span className="flex items-center gap-2.5">
-              <Star className="w-4 h-4" />
+              <Star className={`w-4 h-4 ${selectedFilter === 'favorites' ? 'text-amber-400' : 'text-muted'}`} />
               <span>{t.favorites}</span>
             </span>
-            <span className="text-[11px] opacity-75">{favoriteCount}</span>
+            <span className="text-[11px] text-muted tnum">{favoriteCount}</span>
           </button>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="px-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              {t.categories}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAddingCat((v) => !v)}
-              title={t.newCategory}
-              className="p-1 rounded hover-surface text-muted hover:text-primary cursor-pointer"
-            >
+        <div className="space-y-1">
+          <div className="pl-2.5 pr-0.5 h-6 flex items-center justify-between">
+            <span className="section-label">{t.categories}</span>
+            <button type="button" onClick={() => setAddingCat((v) => !v)} title={t.newCategory} className="icon-btn w-6 h-6">
               <FolderPlus className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {addingCat && (
-            <form onSubmit={(e) => void handleCreateCategory(e)} className="px-1">
+            <form onSubmit={(e) => void handleCreateCategory(e)} className="pb-1">
               <input
                 autoFocus
                 value={newCatName}
@@ -141,15 +115,21 @@ export function Sidebar() {
                 onBlur={() => {
                   if (!newCatName.trim()) setAddingCat(false)
                 }}
-                placeholder="输入分类名称后回车..."
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-elevated border border-orange-500/50 text-primary outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setNewCatName('')
+                    setAddingCat(false)
+                  }
+                }}
+                placeholder={t.categoryPlaceholder}
+                className="field w-full h-8"
               />
             </form>
           )}
 
           <div className="space-y-0.5">
             {categories.map((cat) => {
-              const count = clips.filter((c) => c.categoryId === cat.id).length
+              const count = categoryCounts.get(cat.id) ?? 0
               const active = selectedFilter === cat.id
               const isDropTarget = dragOverCatId === cat.id
 
@@ -164,25 +144,19 @@ export function Sidebar() {
                   }}
                   onDragLeave={() => setDragOverCatId(null)}
                   onDrop={(e) => void handleDropClipToCategory(e, cat.id)}
-                  className={`group flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    isDropTarget
-                      ? 'bg-orange-500/20 border border-orange-400'
-                      : active
-                        ? 'bg-elevated text-primary border border-strong'
-                        : 'text-secondary hover-surface hover:text-primary border border-transparent'
-                  }`}
                   onClick={() => setSelectedFilter(cat.id)}
+                  className={`group ${navItem(active)} ${
+                    isDropTarget ? '!bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : ''
+                  }`}
                 >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: cat.color }}
-                    />
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-4 flex justify-center shrink-0">
+                      <span className="w-2 h-2 rounded-[3px]" style={{ backgroundColor: cat.color }} />
+                    </span>
                     <span className="truncate">{cat.name}</span>
                   </span>
 
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] text-muted">{count}</span>
+                  <span className="flex items-center shrink-0">
                     {cat.id !== 'default' && (
                       <button
                         type="button"
@@ -190,11 +164,14 @@ export function Sidebar() {
                           e.stopPropagation()
                           void deleteCategory(cat.id)
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-rose-400 transition-opacity cursor-pointer"
+                        className="hidden group-hover:flex w-5 h-5 items-center justify-center rounded text-muted hover:text-rose-400 cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
                     )}
+                    <span className={`text-[11px] text-muted tnum ${cat.id !== 'default' ? 'group-hover:hidden' : ''}`}>
+                      {count}
+                    </span>
                   </span>
                 </div>
               )
@@ -203,32 +180,18 @@ export function Sidebar() {
         </div>
       </div>
 
-      <div className="pt-3 border-t border-subtle space-y-1">
-        <button
-          type="button"
-          onClick={() => setShowOnboardingWizard(true)}
-          className="w-full px-3 py-2 rounded-lg text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-2.5 cursor-pointer"
-        >
-          <Compass className="w-4 h-4 text-orange-400" />
-          <span>{settings.language === 'en-US' ? 'Setup Wizard' : '初次配置向导'}</span>
+      <div className="p-3 border-t border-subtle space-y-0.5">
+        <button type="button" onClick={() => setShowRoutingModal(true)} className={navItem(false)}>
+          <span className="flex items-center gap-2.5">
+            <Cable className="w-4 h-4 text-muted" />
+            <span>{t.audioDevices}</span>
+          </span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setShowRoutingModal(true)}
-          className="w-full px-3 py-2 rounded-lg text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-2.5 cursor-pointer"
-        >
-          <Cable className="w-4 h-4 text-sky-400" />
-          <span>{t.routingDoctor}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowSettingsModal(true)}
-          className="w-full px-3 py-2 rounded-lg text-xs font-medium text-secondary hover-surface hover:text-primary flex items-center gap-2.5 cursor-pointer"
-        >
-          <Settings className="w-4 h-4 text-slate-400" />
-          <span>{t.settingsAndBackup}</span>
+        <button type="button" onClick={() => setShowSettingsModal(true)} className={navItem(false)}>
+          <span className="flex items-center gap-2.5">
+            <Settings className="w-4 h-4 text-muted" />
+            <span>{t.settings}</span>
+          </span>
         </button>
       </div>
     </aside>

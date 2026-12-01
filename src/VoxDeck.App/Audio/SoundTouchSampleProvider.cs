@@ -9,7 +9,11 @@ public sealed class SoundTouchSampleProvider : ISampleProvider
     private readonly SoundTouchProcessor _processor;
     private readonly float[] _sourceBuffer;
     private readonly float[] _receiveBuffer;
-    private readonly Queue<float> _outputQueue = new();
+    // Linear FIFO (compacted on demand) instead of Queue<float>: bulk Array.Copy rather than
+    // one Enqueue/Dequeue call per sample on the audio thread.
+    private float[] _out = new float[16384];
+    private int _outStart;
+    private int _outCount;
     private bool _sourceEnded;
     private bool _flushed;
 
@@ -49,20 +53,21 @@ public sealed class SoundTouchSampleProvider : ISampleProvider
     public void Reset()
     {
         _processor.Clear();
-        _outputQueue.Clear();
+        _outStart = 0;
+        _outCount = 0;
         _sourceEnded = false;
         _flushed = false;
     }
 
     public int Read(float[] buffer, int offset, int count)
     {
-        if (IsBypassed && _outputQueue.Count == 0 && !_sourceEnded)
+        if (IsBypassed && _outCount == 0 && !_sourceEnded)
         {
             return _source.Read(buffer, offset, count);
         }
 
         int channels = WaveFormat.Channels;
-        while (_outputQueue.Count < count)
+        while (_outCount < count)
         {
             if (!_sourceEnded)
             {
@@ -90,10 +95,7 @@ public sealed class SoundTouchSampleProvider : ISampleProvider
 
                 int sampleCount = frames * channels;
                 drainedAny += sampleCount;
-                for (int i = 0; i < sampleCount; i++)
-                {
-                    _outputQueue.Enqueue(_receiveBuffer[i]);
-                }
+                Append(_receiveBuffer, sampleCount);
             }
 
             if (_sourceEnded && drainedAny == 0)
@@ -102,13 +104,35 @@ public sealed class SoundTouchSampleProvider : ISampleProvider
             }
         }
 
-        int copied = 0;
-        while (copied < count && _outputQueue.Count > 0)
+        int copied = Math.Min(count, _outCount);
+        if (copied > 0)
         {
-            buffer[offset + copied] = _outputQueue.Dequeue();
-            copied++;
+            Array.Copy(_out, _outStart, buffer, offset, copied);
+            _outStart += copied;
+            _outCount -= copied;
+            if (_outCount == 0) _outStart = 0;
         }
 
         return copied;
+    }
+
+    private void Append(float[] src, int n)
+    {
+        if (_outStart + _outCount + n > _out.Length)
+        {
+            if (_outCount + n > _out.Length)
+            {
+                var bigger = new float[Math.Max(_out.Length * 2, _outCount + n)];
+                Array.Copy(_out, _outStart, bigger, 0, _outCount);
+                _out = bigger;
+            }
+            else
+            {
+                Array.Copy(_out, _outStart, _out, 0, _outCount);
+            }
+            _outStart = 0;
+        }
+        Array.Copy(src, 0, _out, _outStart + _outCount, n);
+        _outCount += n;
     }
 }
