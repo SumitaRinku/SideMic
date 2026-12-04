@@ -15,6 +15,8 @@ public sealed class RpcResponse
     public bool Ok { get; set; }
     public object? Result { get; set; }
     public string? Error { get; set; }
+    /// <summary>Phone remote only: why a device may not control (pending, blocked, paused, unknown).</summary>
+    public string? Code { get; set; }
 }
 
 public sealed class BridgeEvent

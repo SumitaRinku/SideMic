@@ -100,6 +100,8 @@ export interface AppSettings {
   remoteEnabled: boolean
   remotePort: number
   remoteToken: string
+  remoteDevices: RemoteDevice[]
+  remoteBlockNewDevices: boolean
   ttsVoiceId: string
   ttsRate: number
   ttsPitch: number
@@ -124,6 +126,36 @@ export interface PlaylistState {
   currentClipId?: string | null
   currentName?: string | null
   nextName?: string | null
+}
+
+export interface RemoteDevice {
+  id: string
+  name: string
+  blocked: boolean
+  lastSeenUtc?: string | null
+  lastIp: string
+}
+
+export interface RemoteDeviceView {
+  id: string
+  name: string
+  blocked: boolean
+  online: boolean
+  lastIp: string
+  lastSeenUtc?: string | null
+}
+
+export interface RemotePending {
+  id: string
+  name: string
+  ip: string
+}
+
+export interface RemoteDevicesState {
+  devices: RemoteDeviceView[]
+  pending: RemotePending[]
+  blockNew: boolean
+  online: number
 }
 
 export interface RemoteInfo {

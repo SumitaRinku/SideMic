@@ -21,7 +21,19 @@ import {
   X,
 } from 'lucide-react'
 import '../index.css'
-import { formatTime, rpc, RemoteError, voiceProgress, type RemoteCategory, type RemoteClip, type RemoteState, type RemoteVoice } from './api'
+import {
+  device,
+  deviceGates,
+  formatTime,
+  rpc,
+  RemoteError,
+  voiceProgress,
+  type DeviceGate,
+  type RemoteCategory,
+  type RemoteClip,
+  type RemoteState,
+  type RemoteVoice,
+} from './api'
 import { remoteText, type RemoteText } from './text'
 
 const ALL = '__all'
@@ -48,12 +60,45 @@ function useLocalPref<T>(name: string, initial: T) {
   return [value, set] as const
 }
 
+function problemOf(e: unknown): 'offline' | 'badKey' | DeviceGate {
+  if (e instanceof RemoteError) {
+    if (e.status === 403) return 'badKey'
+    if (e.code && deviceGates.includes(e.code)) return e.code as DeviceGate
+  }
+  return 'offline'
+}
+
+/** Waiting to be allowed, blocked, or new devices paused at the PC. The page keeps polling meanwhile. */
+function GateScreen({ gate, t, pcName }: { gate: DeviceGate; t: RemoteText; pcName?: string }) {
+  const { title, body } = {
+    pending: { title: t.gatePendingTitle, body: t.gatePendingBody },
+    blocked: { title: t.gateBlockedTitle, body: t.gateBlockedBody },
+    paused: { title: t.gatePausedTitle, body: t.gatePausedBody },
+    unknown: { title: t.gateUnknownTitle, body: t.gateUnknownBody },
+  }[gate]
+  return (
+    <div className="min-h-dvh flex flex-col items-center justify-center gap-3 px-8 text-center">
+      <span className="font-semibold text-[16px] text-primary">VoxDeck{pcName ? ` · ${pcName}` : ''}</span>
+      <span className={`w-10 h-10 rounded-full grid place-items-center ${gate === 'pending' ? 'bg-elevated' : 'bg-[var(--danger-soft)]'}`}>
+        {gate === 'pending' ? (
+          <span className="w-4 h-4 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin" />
+        ) : (
+          <X className="w-5 h-5 text-danger" />
+        )}
+      </span>
+      <h1 className="text-[17px] font-semibold text-primary">{title}</h1>
+      <p className="text-[14px] text-secondary leading-relaxed max-w-[320px]">{body}</p>
+      <p className="text-[12.5px] text-muted">{t.thisDevice(device.name)}</p>
+    </div>
+  )
+}
+
 function RemoteApp() {
   const [state, setState] = useState<RemoteState | null>(null)
   const [receivedAt, setReceivedAt] = useState(0)
   const [categories, setCategories] = useState<RemoteCategory[]>([])
   const [clips, setClips] = useState<RemoteClip[]>([])
-  const [problem, setProblem] = useState<'offline' | 'badKey' | null>(null)
+  const [problem, setProblem] = useState<'offline' | 'badKey' | DeviceGate | null>(null)
   const [viewCategory, setViewCategory] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
@@ -78,7 +123,7 @@ function RemoteApp() {
       setReceivedAt(performance.now())
       setProblem(null)
     } catch (e) {
-      setProblem(e instanceof RemoteError && e.status === 403 ? 'badKey' : 'offline')
+      setProblem(problemOf(e))
     } finally {
       inFlight.current = false
     }
@@ -103,7 +148,7 @@ function RemoteApp() {
     return () => window.clearInterval(tick)
   }, [anyPlaying])
 
-  const lang = state?.language?.startsWith('en') ? 'en' : 'zh'
+  const lang = (state?.language ?? navigator.language).startsWith('en') ? 'en' : 'zh'
   const t = remoteText[lang]
   const theme = state?.theme === 'light' ? 'light' : 'dark'
   useEffect(() => {
@@ -138,7 +183,7 @@ function RemoteApp() {
   // Act, then poll at once so the screen catches up without waiting for the next tick.
   const act = (method: string, params?: unknown) => {
     buzz()
-    void rpc(method, params).then(refresh, () => setProblem('offline'))
+    void rpc(method, params).then(refresh, (e) => setProblem(problemOf(e)))
   }
 
   const selectTab = (id: string) => {
@@ -154,14 +199,24 @@ function RemoteApp() {
     const real = currentTab !== ALL && currentTab !== FAVORITES && !(searching && query.trim())
     act(
       'playlist.start',
-      real ? { categoryId: currentTab, startClipId } : { categoryId: null, clipIds: shownClips.map((c) => c.id), startClipId }
+      real ? { categoryId: currentTab, startClipId } : { categoryId: null, clipIds: shownClips.map((c) => c.id), startClipId },
     )
+  }
+
+  // Window title: which PC this is, so two open remotes can be told apart.
+  useEffect(() => {
+    document.title = state?.pcName ? `VoxDeck · ${state.pcName}` : 'VoxDeck'
+  }, [state?.pcName])
+
+  // The PC hasn't let this phone in, or stopped letting it: say why, and keep asking.
+  if (problem && deviceGates.includes(problem)) {
+    return <GateScreen gate={problem as DeviceGate} t={t} pcName={state?.pcName} />
   }
 
   if (!state) {
     return (
       <div className="min-h-dvh grid place-items-center px-8 text-center text-[15px] text-secondary">
-        {problem === 'badKey' ? remoteText.zh.badKey : problem === 'offline' ? remoteText.zh.offline : remoteText.zh.connecting}
+        {problem === 'badKey' ? t.badKey : problem === 'offline' ? t.offline : t.connecting}
       </div>
     )
   }
@@ -184,7 +239,10 @@ function RemoteApp() {
 
   return (
     <div className="min-h-dvh flex flex-col text-[15px] select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
-      <header className="sticky top-0 z-10 bg-app/95 backdrop-blur border-b border-subtle" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <header
+        className="sticky top-0 z-10 bg-app/95 backdrop-blur border-b border-subtle"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
         <div className="flex items-center gap-1.5 pl-4 pr-2 h-12">
           {searching ? (
             <input
@@ -197,12 +255,16 @@ function RemoteApp() {
             />
           ) : (
             <>
-              <span className="font-semibold text-[16px] text-primary">VoxDeck</span>
-              <span
-                className={`w-2 h-2 rounded-full ml-1 ${problem ? 'bg-danger' : 'bg-success'}`}
-                aria-label={problem ? t.reconnecting : 'online'}
-              />
-              <div className="flex-1" />
+              <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight">
+                <span className="font-semibold text-[15px] text-primary">VoxDeck</span>
+                <span className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-muted">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${problem ? 'bg-danger' : 'bg-success'}`}
+                    aria-label={problem ? t.reconnecting : t.connected}
+                  />
+                  <span className="truncate">{problem ? t.reconnecting : state.pcName || t.connected}</span>
+                </span>
+              </div>
               <ToggleChip on={!state.micMuted} label={t.mic} onClick={() => act('mic.toggleMute')}>
                 {state.micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </ToggleChip>
@@ -360,7 +422,10 @@ function RemoteApp() {
         )}
       </main>
 
-      <footer className="sticky bottom-0 bg-surface border-t border-subtle px-3 pt-2.5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}>
+      <footer
+        className="sticky bottom-0 bg-surface border-t border-subtle px-3 pt-2.5"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}
+      >
         {main && (
           <NowPlaying
             voice={main}
@@ -422,10 +487,7 @@ function RemoteApp() {
                       <Progress fraction={p.fraction} color={v.color} />
                       <div className="text-[12px] text-muted tnum mt-1">-{formatTime(p.remainingSec)}</div>
                     </div>
-                    <IconButton
-                      label={v.isPaused ? t.resume : t.pause}
-                      onClick={() => act('playback.pauseToggle', { voiceId: v.voiceId })}
-                    >
+                    <IconButton label={v.isPaused ? t.resume : t.pause} onClick={() => act('playback.pauseToggle', { voiceId: v.voiceId })}>
                       {v.isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
                     </IconButton>
                     <IconButton label={t.stop} onClick={() => act('playback.stopClip', { id: v.voiceId })}>
@@ -640,7 +702,13 @@ function MixerPanel({ state, t, act }: { state: RemoteState; t: RemoteText; act:
           format={pct}
           disabled={!state.browserMixEnabled}
           onChange={(value) => act('remote.setLevel', { target: 'browser', value })}
-          toggle={<Switch checked={state.browserMixEnabled} onChange={() => act('remote.toggle', { target: 'browserMix' })} label={t.browserMix} />}
+          toggle={
+            <Switch
+              checked={state.browserMixEnabled}
+              onChange={() => act('remote.toggle', { target: 'browserMix' })}
+              label={t.browserMix}
+            />
+          }
         />
       )}
       {state.micPassthrough && (
@@ -767,7 +835,11 @@ function Sheet({ title, onClose, t, children }: { title: string; onClose: () => 
 
 function SheetAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="h-12 rounded-lg border border-subtle px-4 flex items-center gap-3 text-primary active:bg-surface">
+    <button
+      type="button"
+      onClick={onClick}
+      className="h-12 rounded-lg border border-subtle px-4 flex items-center gap-3 text-primary active:bg-surface"
+    >
       {children}
     </button>
   )
@@ -831,17 +903,7 @@ function SquareToggle({ on, label, onClick, children }: { on: boolean; label: st
   )
 }
 
-function IconButton({
-  label,
-  onClick,
-  active,
-  children,
-}: {
-  label: string
-  onClick: () => void
-  active?: boolean
-  children: ReactNode
-}) {
+function IconButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -859,5 +921,5 @@ function IconButton({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RemoteApp />
-  </StrictMode>
+  </StrictMode>,
 )

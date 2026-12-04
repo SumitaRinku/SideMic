@@ -111,7 +111,12 @@ public class RemoteControlServerTests
     public async Task Rpc_RequiresTheKey()
     {
         int port = FreePort();
-        using var server = new RemoteControlServer(body => Task.FromResult("{\"ok\":true,\"echo\":" + body + "}"));
+        RemoteCaller? lastCaller = null;
+        using var server = new RemoteControlServer((body, caller) =>
+        {
+            lastCaller = caller;
+            return Task.FromResult("{\"ok\":true,\"echo\":" + body + "}");
+        });
         server.Start(port, "secret123");
         Assert.True(server.Running);
 
@@ -126,9 +131,14 @@ public class RemoteControlServerTests
 
         var right = new HttpRequestMessage(HttpMethod.Post, "/api/rpc") { Content = new StringContent("{\"method\":\"x\"}") };
         right.Headers.Add("X-VoxDeck-Key", "secret123");
+        right.Headers.Add("X-VoxDeck-Device", "0123456789abcdef0123456789abcdef");
+        right.Headers.Add("X-VoxDeck-Device-Name", Uri.EscapeDataString("我的 iPhone"));
         var ok = await http.SendAsync(right);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         Assert.Contains("\"method\":\"x\"", await ok.Content.ReadAsStringAsync());
+        Assert.Equal("0123456789abcdef0123456789abcdef", lastCaller?.DeviceId);
+        Assert.Equal("我的 iPhone", lastCaller?.Name);
+        Assert.Equal("127.0.0.1", lastCaller?.Ip);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/?k=wrong")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/assets/../secret")).StatusCode);

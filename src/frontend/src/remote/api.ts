@@ -53,26 +53,93 @@ export type RemoteState = {
   ttsRecent: string[]
   ttsRoles: { id: string; name: string }[]
   ttsActiveRoleId: string
+  /** The computer's name, and what it calls this phone. */
+  pcName: string
+  deviceName: string
 }
 
+/** Why the PC isn't letting this phone in (yet). */
+export type DeviceGate = 'pending' | 'blocked' | 'paused' | 'unknown'
+export const deviceGates: readonly string[] = ['pending', 'blocked', 'paused', 'unknown']
+
 export class RemoteError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super(message)
   }
 }
 
 const key = new URLSearchParams(location.search).get('k') ?? ''
+
+/**
+ * Who this phone is, kept in the browser: the PC allows or blocks a device by this id. The page is
+ * served over plain http on the LAN, where crypto.randomUUID isn't available, so the id is made by hand.
+ */
+function loadDevice(): { id: string; name: string } {
+  const storageKey = 'voxdeck.remote.device'
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as { id?: string; name?: string } | null
+    if (saved?.id && /^[0-9a-f]{32}$/.test(saved.id)) return { id: saved.id, name: saved.name || guessDeviceName() }
+  } catch {
+    // Unreadable: make a new one.
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const device = { id: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), name: guessDeviceName() }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(device))
+  } catch {
+    // Private mode: this visit only, and the PC will ask again next time.
+  }
+  return device
+}
+
+/** "iPhone · Safari", "SM-S9180 · Chrome": enough for someone at the PC to tell phones apart. */
+export function guessDeviceName(ua = navigator.userAgent, touch = navigator.maxTouchPoints) {
+  let os = 'Device'
+  if (/iPhone/.test(ua)) os = 'iPhone'
+  else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch > 1)) os = 'iPad'
+  else if (/Android/.test(ua)) {
+    const model = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|\))/.exec(ua)?.[1]?.trim()
+    os = model && model.length > 1 && model !== 'K' ? model : 'Android'
+  } else if (/Windows/.test(ua)) os = 'Windows'
+  else if (/Mac OS X/.test(ua)) os = 'Mac'
+
+  const browser = /MicroMessenger/.test(ua)
+    ? '微信'
+    : /\bQQ\//.test(ua)
+      ? 'QQ'
+      : /EdgA|EdgiOS|Edg\//.test(ua)
+        ? 'Edge'
+        : /Firefox|FxiOS/.test(ua)
+          ? 'Firefox'
+          : /CriOS|Chrome/.test(ua)
+            ? 'Chrome'
+            : /Safari/.test(ua)
+              ? 'Safari'
+              : ''
+  return browser ? `${os} · ${browser}` : os
+}
+
+export const device = loadDevice()
 let rpcId = 0
 
 export async function rpc<T = unknown>(method: string, params?: unknown): Promise<T> {
   const res = await fetch('/api/rpc', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-VoxDeck-Key': key },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-VoxDeck-Key': key,
+      'X-VoxDeck-Device': device.id,
+      'X-VoxDeck-Device-Name': encodeURIComponent(device.name),
+    },
     body: JSON.stringify({ id: String(++rpcId), method, params: params ?? {} }),
   })
   if (!res.ok) throw new RemoteError(res.statusText, res.status)
-  const body = (await res.json()) as { ok: boolean; result?: T; error?: string }
-  if (!body.ok) throw new RemoteError(body.error ?? 'error', 200)
+  const body = (await res.json()) as { ok: boolean; result?: T; error?: string; code?: string | null }
+  if (!body.ok) throw new RemoteError(body.error ?? 'error', 200, body.code ?? undefined)
   return body.result as T
 }
 

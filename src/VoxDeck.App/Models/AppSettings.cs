@@ -96,6 +96,10 @@ public sealed class AppSettings
     public int RemotePort { get; set; } = 8790;
     /// <summary>Secret in the remote's address; anyone without it gets nothing.</summary>
     public string RemoteToken { get; set; } = string.Empty;
+    /// <summary>Phones that asked to control VoxDeck and were allowed or blocked. Replaced as a whole.</summary>
+    public RemoteDevice[] RemoteDevices { get; set; } = [];
+    /// <summary>Turn new phones away without asking (the ones already allowed still work).</summary>
+    public bool RemoteBlockNewDevices { get; set; } = false;
 
     /// <summary>SAPI token id of the chosen voice; empty picks a Chinese voice if there is one.</summary>
     public string TtsVoiceId { get; set; } = string.Empty;
@@ -136,6 +140,16 @@ public sealed class AppSettings
 
     /// <summary>Shallow copy; every member is a value type or string, so this is a full independent copy.</summary>
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
+}
+
+public sealed class RemoteDevice
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool Blocked { get; set; }
+    public DateTime AddedUtc { get; set; }
+    public DateTime? LastSeenUtc { get; set; }
+    public string LastIp { get; set; } = string.Empty;
 }
 
 public sealed class TtsRole

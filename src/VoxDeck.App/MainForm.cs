@@ -117,6 +117,7 @@ public sealed class MainForm : Form, IWindowHost
             ContextMenuStrip = trayMenu
         };
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        _trayIcon.BalloonTipClicked += (_, _) => RestoreFromTray();
 
         if (startMinimized)
         {
@@ -397,6 +398,12 @@ public sealed class MainForm : Form, IWindowHost
         var target = _focusBeforeTyping;
         _focusBeforeTyping = IntPtr.Zero;
         if (target != IntPtr.Zero && IsWindow(target)) SetForegroundWindow(target);
+    }
+
+    public void NotifyIfHidden(string title, string text)
+    {
+        if (Visible && WindowState != FormWindowState.Minimized) return;
+        _trayIcon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info);
     }
 
     public void MinimizeToTray()

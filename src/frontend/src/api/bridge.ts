@@ -14,6 +14,7 @@ import type {
   UpdateState,
   PlaylistState,
   RemoteInfo,
+  RemoteDevicesState,
   PackImportResult,
   TtsVoice,
   NeuralPackState,
@@ -196,6 +197,13 @@ export const api = {
 
   getRemoteInfo: () => bridge.call<RemoteInfo>('remote.getInfo'),
   regenerateRemoteToken: () => bridge.call<RemoteInfo>('remote.regenerateToken'),
+  remoteDevices: () => bridge.call<RemoteDevicesState>('remote.devices'),
+  remoteDeviceAllow: (id: string) => bridge.call<RemoteDevicesState>('remote.deviceAllow', { id }),
+  remoteDeviceDeny: (id: string) => bridge.call<RemoteDevicesState>('remote.deviceDeny', { id }),
+  remoteDeviceSetBlocked: (id: string, blocked: boolean) => bridge.call<RemoteDevicesState>('remote.deviceSetBlocked', { id, blocked }),
+  remoteDeviceRename: (id: string, name: string) => bridge.call<RemoteDevicesState>('remote.deviceRename', { id, name }),
+  remoteDeviceForget: (id: string) => bridge.call<RemoteDevicesState>('remote.deviceForget', { id }),
+  remoteSetBlockNew: (blockNew: boolean) => bridge.call<RemoteDevicesState>('remote.setBlockNew', { blockNew }),
 
   getTtsVoices: (refresh = false) => bridge.call<{ voices: TtsVoice[]; effectiveVoiceId: string }>('tts.getVoices', { refresh }),
   /** preview: only you hear it. voiceId/rate/pitch override the saved choice for that one call. */

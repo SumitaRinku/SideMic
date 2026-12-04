@@ -18,13 +18,13 @@ public sealed class RemoteControlServer : IDisposable
     private const int MaxBodyBytes = 64 * 1024;
     private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly Func<string, Task<string>> _rpc;
+    private readonly Func<string, RemoteCaller, Task<string>> _rpc;
     private readonly object _sync = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private byte[] _token = [];
 
-    public RemoteControlServer(Func<string, Task<string>> rpc) => _rpc = rpc;
+    public RemoteControlServer(Func<string, RemoteCaller, Task<string>> rpc) => _rpc = rpc;
 
     public bool Running { get; private set; }
     public int Port { get; private set; }
@@ -139,7 +139,8 @@ public sealed class RemoteControlServer : IDisposable
             var stream = client.GetStream();
             var request = await ReadRequestAsync(stream, ct);
             if (request is null) return;
-            var response = await RouteAsync(request);
+            string ip = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.MapToIPv4().ToString() ?? string.Empty;
+            var response = await RouteAsync(request, ip);
             await WriteResponseAsync(stream, response, ct);
         }
         catch
@@ -199,13 +200,18 @@ public sealed class RemoteControlServer : IDisposable
         return new Request(parts[0].ToUpperInvariant(), path, query, headers, body);
     }
 
-    private async Task<Response> RouteAsync(Request req)
+    private async Task<Response> RouteAsync(Request req, string ip)
     {
         if (req.Path == "/api/rpc")
         {
             if (req.Method != "POST") return Text(405, "Method Not Allowed");
             if (!req.Headers.TryGetValue("X-VoxDeck-Key", out var key) || !KeyMatches(key)) return Text(403, "Forbidden");
-            string json = await _rpc(Encoding.UTF8.GetString(req.Body));
+            // The phone names itself; the name is percent-encoded so it fits in a header.
+            string device = req.Headers.GetValueOrDefault("X-VoxDeck-Device") ?? string.Empty;
+            string name;
+            try { name = Uri.UnescapeDataString(req.Headers.GetValueOrDefault("X-VoxDeck-Device-Name") ?? string.Empty); }
+            catch (UriFormatException) { name = string.Empty; }
+            string json = await _rpc(Encoding.UTF8.GetString(req.Body), new RemoteCaller(device, RemoteDeviceGate.CleanName(name), ip));
             return new Response(200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
         }
 

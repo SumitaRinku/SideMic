@@ -16,6 +16,8 @@ public interface IWindowHost
     /// <summary>Shows the window on top and remembers which window had focus, for <see cref="ReturnFocus"/>.</summary>
     void ShowForTyping();
     void ReturnFocus();
+    /// <summary>Tells the user about something that needs them while the window is hidden or minimized.</summary>
+    void NotifyIfHidden(string title, string text);
     void ExitApplication();
     void StartWindowDrag();
     void StartWindowResizeTop();
@@ -61,6 +63,10 @@ public sealed class WebBridgeHandler
 
     private readonly PlaylistPlayer _playlist;
     private readonly System.Threading.Timer _playlistTicker;
+    private readonly System.Threading.Timer _remoteDeviceTicker;
+    private readonly RemoteDeviceGate _remoteGate = new();
+    /// <summary>The phone a remote call came from, for answers that depend on it.</summary>
+    private static readonly AsyncLocal<RemoteCaller?> RemoteCallerScope = new();
     private readonly RemoteControlServer _remote;
     private readonly TtsService _tts;
     private string _remoteAppliedKey = string.Empty;
@@ -139,6 +145,21 @@ public sealed class WebBridgeHandler
         _tts = new TtsService(Path.Combine(_configStore.DataDirectory, "tts-cache"), neural);
 
         _remote = new RemoteControlServer(HandleRemoteMessageAsync);
+        _remoteDeviceTicker = new System.Threading.Timer(_ =>
+        {
+            try
+            {
+                if (_remote.Running && _remoteGate.Sweep(CurrentSettings))
+                {
+                    RememberRemoteLastSeen();
+                    EmitRemoteDevices();
+                }
+            }
+            catch
+            {
+                // never let the ticker die
+            }
+        }, null, 2000, 2000);
         EnsureRemoteToken();
         ApplyRemoteSettings();
 
@@ -309,6 +330,8 @@ public sealed class WebBridgeHandler
     public void Shutdown()
     {
         _playlistTicker.Dispose();
+        _remoteDeviceTicker.Dispose();
+        RememberRemoteLastSeen();
         _playlist.Stop(stopAudio: false);
         _remote.Dispose();
         _tts.Neural.Dispose();
@@ -425,9 +448,50 @@ public sealed class WebBridgeHandler
         else
         {
             _remote.Stop();
+            _remoteGate.ClearPending();
             _remoteAppliedKey = string.Empty;
         }
         _windowHost.EmitBridgeEvent("remoteInfo", GetRemoteInfo());
+        EmitRemoteDevices();
+    }
+
+    private RemoteDevicesState GetRemoteDevices() => _remoteGate.GetState(CurrentSettings, _remote.Running);
+
+    private void EmitRemoteDevices() => _windowHost.EmitBridgeEvent("remoteDevices", GetRemoteDevices());
+
+    /// <summary>Keeps when and where each phone was last seen, so the list still says so after a restart.</summary>
+    private void RememberRemoteLastSeen()
+    {
+        var s = CurrentSettings;
+        bool stale = s.RemoteDevices.Any(d => _remoteGate.LastSeen(d.Id) is { } seen && seen.At - (d.LastSeenUtc ?? DateTime.MinValue) > TimeSpan.FromMinutes(1));
+        if (!stale) return;
+        MutateSettings(st => st.RemoteDevices = [.. st.RemoteDevices.Select(d =>
+        {
+            if (_remoteGate.LastSeen(d.Id) is not { } seen) return d;
+            return new RemoteDevice { Id = d.Id, Name = d.Name, Blocked = d.Blocked, AddedUtc = d.AddedUtc, LastSeenUtc = seen.At, LastIp = seen.Ip };
+        })]);
+    }
+
+    /// <summary>Adds or updates one device in the list (the array is replaced, never edited in place).</summary>
+    private void SetRemoteDevice(string id, Func<RemoteDevice?, RemoteDevice?> change)
+    {
+        MutateSettings(st =>
+        {
+            var list = st.RemoteDevices.ToList();
+            int i = list.FindIndex(d => d.Id == id);
+            var next = change(i >= 0 ? list[i] : null);
+            if (i >= 0)
+            {
+                if (next is null) list.RemoveAt(i);
+                else list[i] = next;
+            }
+            else if (next is not null)
+            {
+                list.Add(next);
+            }
+            st.RemoteDevices = [.. list];
+        });
+        EmitRemoteDevices();
     }
 
     private RemoteInfo GetRemoteInfo()
@@ -445,7 +509,7 @@ public sealed class WebBridgeHandler
         };
     }
 
-    private async Task<string> HandleRemoteMessageAsync(string rawJson)
+    private async Task<string> HandleRemoteMessageAsync(string rawJson, RemoteCaller caller)
     {
         string? method = null;
         try
@@ -461,6 +525,32 @@ public sealed class WebBridgeHandler
         {
             return JsonSerializer.Serialize(new RpcResponse { Ok = false, Error = "Not allowed" }, JsonOptions);
         }
+
+        var access = _remoteGate.Check(caller, CurrentSettings, out bool devicesChanged);
+        if (devicesChanged)
+        {
+            EmitRemoteDevices();
+            if (access == RemoteAccess.Pending)
+            {
+                bool en = CurrentSettings.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+                _windowHost.RunOnUiThread(() => _windowHost.NotifyIfHidden(
+                    en ? "A new device wants control" : "新设备请求遥控",
+                    en ? $"{caller.Name} ({caller.Ip}). Open VoxDeck to allow or deny it." : $"{caller.Name}（{caller.Ip}）。打开 VoxDeck 允许或拒绝。"));
+            }
+        }
+        if (access != RemoteAccess.Allowed)
+        {
+            string code = access switch
+            {
+                RemoteAccess.Pending => "pending",
+                RemoteAccess.Blocked => "blocked",
+                RemoteAccess.Paused => "paused",
+                _ => "unknown"
+            };
+            return JsonSerializer.Serialize(new RpcResponse { Ok = false, Error = code, Code = code }, JsonOptions);
+        }
+
+        RemoteCallerScope.Value = caller;
         return await HandleMessageAsync(rawJson);
     }
 
@@ -509,7 +599,11 @@ public sealed class WebBridgeHandler
             playlistRepeat = s.PlaylistRepeat,
             ttsRecent = s.TtsRecent,
             ttsRoles = s.TtsRoles.Select(r => new { r.Id, r.Name }),
-            ttsActiveRoleId = s.TtsActiveRoleId
+            ttsActiveRoleId = s.TtsActiveRoleId,
+            pcName = Environment.MachineName,
+            deviceName = RemoteCallerScope.Value is { } caller
+                ? s.RemoteDevices.FirstOrDefault(d => d.Id == caller.DeviceId)?.Name ?? caller.Name
+                : string.Empty
         };
     }
 
@@ -988,6 +1082,62 @@ public sealed class WebBridgeHandler
 
             case "remote.getInfo":
                 return GetRemoteInfo();
+
+            case "remote.devices":
+                return GetRemoteDevices();
+
+            case "remote.deviceAllow":
+            case "remote.deviceDeny":
+            {
+                string id = GetRequiredString(p, "id");
+                var pending = _remoteGate.TakePending(id) ?? throw new KeyNotFoundException("这个请求已经过期了。");
+                bool allow = method == "remote.deviceAllow";
+                SetRemoteDevice(id, _ => new RemoteDevice
+                {
+                    Id = id,
+                    Name = pending.Name,
+                    Blocked = !allow,
+                    AddedUtc = DateTime.UtcNow,
+                    LastSeenUtc = DateTime.UtcNow,
+                    LastIp = pending.Ip
+                });
+                return GetRemoteDevices();
+            }
+
+            case "remote.deviceSetBlocked":
+            {
+                string id = GetRequiredString(p, "id");
+                bool blocked = p?.TryGetProperty("blocked", out var b) == true && b.GetBoolean();
+                SetRemoteDevice(id, d => d is null ? throw new KeyNotFoundException("找不到这台设备。") : new RemoteDevice
+                {
+                    Id = d.Id, Name = d.Name, Blocked = blocked, AddedUtc = d.AddedUtc, LastSeenUtc = d.LastSeenUtc, LastIp = d.LastIp
+                });
+                return GetRemoteDevices();
+            }
+
+            case "remote.deviceRename":
+            {
+                string id = GetRequiredString(p, "id");
+                string name = RemoteDeviceGate.CleanName(GetRequiredString(p, "name"));
+                SetRemoteDevice(id, d => d is null ? throw new KeyNotFoundException("找不到这台设备。") : new RemoteDevice
+                {
+                    Id = d.Id, Name = name, Blocked = d.Blocked, AddedUtc = d.AddedUtc, LastSeenUtc = d.LastSeenUtc, LastIp = d.LastIp
+                });
+                return GetRemoteDevices();
+            }
+
+            case "remote.deviceForget":
+                SetRemoteDevice(GetRequiredString(p, "id"), _ => null);
+                return GetRemoteDevices();
+
+            case "remote.setBlockNew":
+            {
+                bool blockNew = p?.TryGetProperty("blockNew", out var bn) == true && bn.GetBoolean();
+                MutateSettings(st => st.RemoteBlockNewDevices = blockNew);
+                if (blockNew) _remoteGate.ClearPending();
+                EmitRemoteDevices();
+                return GetRemoteDevices();
+            }
 
             case "remote.regenerateToken":
                 MutateSettings(s => s.RemoteToken = RemoteControlServer.NewToken());
@@ -1528,6 +1678,8 @@ public sealed class WebBridgeHandler
                     incoming.BrowserLastUrl = _settings.BrowserLastUrl;
                     incoming.HotkeyCategoryId = _settings.HotkeyCategoryId;
                     incoming.RemoteToken = _settings.RemoteToken;
+                    incoming.RemoteDevices = _settings.RemoteDevices;
+                    incoming.RemoteBlockNewDevices = _settings.RemoteBlockNewDevices;
                         incoming.TtsRecent = _settings.TtsRecent;
                     remoteChanged = _settings.RemoteEnabled != incoming.RemoteEnabled || _settings.RemotePort != incoming.RemotePort;
                     _settings = incoming;

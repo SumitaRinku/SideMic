@@ -9,6 +9,7 @@ import { TtsBar } from './components/TtsBar'
 import { MusicProcessorModal } from './components/MusicProcessorModal'
 import { OnboardingWizard } from './components/OnboardingWizard'
 import { RoutingSetupModal } from './components/RoutingSetupModal'
+import { RemoteApprovalPrompt } from './components/RemoteApprovalPrompt'
 import { SettingsModal } from './components/SettingsModal'
 import { Sidebar } from './components/Sidebar'
 import { SoundboardView } from './components/SoundboardView'
@@ -94,6 +95,7 @@ export default function App() {
       <MusicProcessorModal />
       <RoutingSetupModal />
       <SettingsModal />
+      <RemoteApprovalPrompt />
       <OnboardingWizard />
 
       {dragActive && (

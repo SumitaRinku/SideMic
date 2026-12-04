@@ -6,6 +6,7 @@ export function Modal({
   title,
   onClose,
   width = 520,
+  height,
   headerRight,
   footer,
   children,
@@ -13,6 +14,8 @@ export function Modal({
   title: string
   onClose?: () => void
   width?: number
+  /** A fixed height (capped by the window), for modals whose content changes size, like tabbed ones. */
+  height?: number
   headerRight?: React.ReactNode
   footer?: React.ReactNode
   children: React.ReactNode
@@ -32,7 +35,7 @@ export function Modal({
       }}
     >
       <div
-        style={{ width, boxShadow: 'var(--shadow-pop)' }}
+        style={{ width, height, boxShadow: 'var(--shadow-pop)' }}
         className="max-w-full max-h-[86vh] rounded-xl bg-surface flex flex-col overflow-hidden"
       >
         <div className="h-12 pl-5 pr-3 flex items-center justify-between border-b border-subtle shrink-0">
@@ -46,7 +49,7 @@ export function Modal({
             )}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto">{children}</div>
+        <div className={height ? 'flex-1 min-h-0 flex' : 'flex-1 overflow-y-auto'}>{children}</div>
         {footer && (
           <div className="h-14 px-5 flex items-center justify-between border-t border-subtle shrink-0">{footer}</div>
         )}

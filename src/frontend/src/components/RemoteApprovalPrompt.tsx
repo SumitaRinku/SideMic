@@ -1,0 +1,54 @@
+import { useEffect } from 'react'
+import { Smartphone } from 'lucide-react'
+import { api } from '../api/bridge'
+import { useT } from '../i18n/translations'
+import { useVoxDeckStore } from '../store/useVoxDeckStore'
+
+/**
+ * A phone scanned the code and asks to control VoxDeck: ask here, over whatever page is open,
+ * until someone answers or the phone gives up.
+ */
+export function RemoteApprovalPrompt() {
+  const enabled = useVoxDeckStore((s) => s.settings.remoteEnabled)
+  const pending = useVoxDeckStore((s) => s.remoteDevices.pending)
+  const load = useVoxDeckStore((s) => s.loadRemoteDevices)
+  const run = useVoxDeckStore((s) => s.remoteDeviceAction)
+  const t = useT(useVoxDeckStore((s) => s.settings.language))
+
+  useEffect(() => {
+    if (enabled) void load()
+  }, [enabled, load])
+
+  if (!enabled || pending.length === 0) return null
+
+  return (
+    <div className="fixed top-14 right-4 z-40 w-[320px] flex flex-col gap-2" role="alert">
+      {pending.map((p) => (
+        <div
+          key={p.id}
+          style={{ boxShadow: 'var(--shadow-pop)' }}
+          className="rounded-xl bg-elevated border border-subtle p-3.5 flex flex-col gap-2.5"
+        >
+          <div className="flex items-start gap-3">
+            <span className="w-8 h-8 rounded-lg bg-[var(--bg-hover)] grid place-items-center shrink-0">
+              <Smartphone className="w-4 h-4 text-accent" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-medium text-primary">{t.remoteRequestTitle}</div>
+              <div className="text-[12.5px] text-secondary truncate">{p.name}</div>
+              <div className="text-[11.5px] text-muted tnum">{t.remoteAsks(p.ip)}</div>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline h-7">
+              {t.remoteDeny}
+            </button>
+            <button type="button" onClick={() => void run(() => api.remoteDeviceAllow(p.id))} className="btn btn-primary h-7">
+              {t.remoteAllow}
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}

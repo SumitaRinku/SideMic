@@ -16,6 +16,7 @@ import type {
   UpdateState,
   PlaylistState,
   RemoteInfo,
+  RemoteDevicesState,
   PackImportResult,
   NeuralPackState,
   CustomTtsState,
@@ -97,6 +98,10 @@ interface VoxDeckStore {
   exportPack: (categoryId: string) => Promise<void>
   importPack: () => Promise<void>
   regenerateRemoteToken: () => Promise<void>
+  remoteDevices: RemoteDevicesState
+  loadRemoteDevices: () => Promise<void>
+  /** Runs one device call and keeps its answer. */
+  remoteDeviceAction: (call: () => Promise<RemoteDevicesState>) => Promise<void>
   /** Bumped when the TTS hotkey brings the window up; the text box focuses on change. */
   ttsFocusTick: number
   neuralPacks: NeuralPackState[]
@@ -165,6 +170,8 @@ const defaultSettings: AppSettings = {
   remoteEnabled: false,
   remotePort: 8790,
   remoteToken: '',
+  remoteDevices: [],
+  remoteBlockNewDevices: false,
   ttsVoiceId: '',
   ttsRate: 0,
   ttsPitch: 0,
@@ -282,6 +289,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<AppView>('showView', (view) => set({ view }))
     bridge.on<PlaylistState>('playlistState', (playlist) => set({ playlist }))
     bridge.on<RemoteInfo>('remoteInfo', (remoteInfo) => set({ remoteInfo }))
+    bridge.on<RemoteDevicesState>('remoteDevices', (remoteDevices) => set({ remoteDevices }))
     bridge.on<NeuralPackState[]>('neuralTtsState', (neuralPacks) => set({ neuralPacks }))
     bridge.on<CustomTtsState>('customTtsState', (state) => get().setCustomTts(state))
     bridge.on('ttsFocus', () => {
@@ -675,6 +683,30 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     }
     const packs = await guard(get, () => api.neuralTtsState(), null)
     if (packs) set({ neuralPacks: packs })
+  },
+  remoteDevices: { devices: [], pending: [], blockNew: false, online: 0 },
+  loadRemoteDevices: async () => {
+    if (!bridge.isNativeHost) {
+      set({
+        remoteDevices: {
+          devices: [
+            { id: 'd1', name: 'iPhone · Safari', blocked: false, online: true, lastIp: '192.168.1.23', lastSeenUtc: new Date().toISOString() },
+            { id: 'd2', name: 'Android · Chrome', blocked: false, online: false, lastIp: '192.168.1.31', lastSeenUtc: new Date(Date.now() - 3 * 3600e3).toISOString() },
+            { id: 'd3', name: 'iPad · Safari', blocked: true, online: false, lastIp: '192.168.1.40', lastSeenUtc: null },
+          ],
+          pending: [{ id: 'p1', name: 'Android · Edge', ip: '192.168.1.52' }],
+          blockNew: false,
+          online: 1,
+        },
+      })
+      return
+    }
+    const state = await guard(get, () => api.remoteDevices(), null)
+    if (state) set({ remoteDevices: state })
+  },
+  remoteDeviceAction: async (call) => {
+    const state = await guard(get, call, null)
+    if (state) set({ remoteDevices: state })
   },
   regenerateRemoteToken: async () => {
     const info = await guard(get, () => api.regenerateRemoteToken(), null)

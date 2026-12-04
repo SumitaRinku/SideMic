@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { Copy, KeyRound } from 'lucide-react'
+import { Check, Copy, KeyRound, Pencil, Smartphone, Trash2, X } from 'lucide-react'
+import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import type { RemoteDeviceView } from '../types/voxdeck'
 import { Row, Section, Toggle } from './ui'
+
+type T = ReturnType<typeof useT>
 
 /** Settings › Phone remote: switch, QR code of the first LAN address, the other addresses, key rotation. */
 export function RemoteSettings() {
@@ -15,6 +19,12 @@ export function RemoteSettings() {
   const t = useT(settings.language)
   const [qrSvg, setQrSvg] = useState<string>('')
   const [portText, setPortText] = useState(String(settings.remotePort))
+  const devices = useVoxDeckStore((s) => s.remoteDevices)
+  const loadDevices = useVoxDeckStore((s) => s.loadRemoteDevices)
+
+  useEffect(() => {
+    void loadDevices()
+  }, [loadDevices])
 
   const primaryUrl = remote.urls[0]
 
@@ -53,73 +63,225 @@ export function RemoteSettings() {
     }
   }
 
+  // The title says at a glance whether it is on and who is connected.
+  const status = !settings.remoteEnabled
+    ? { tone: 'off', text: t.remoteOff }
+    : remote.error
+      ? { tone: 'error', text: t.remoteError }
+      : !remote.running
+        ? { tone: 'off', text: t.remoteStarting }
+        : {
+            tone: devices.online > 0 ? 'on' : 'idle',
+            text: [t.remoteOn, t.remoteOnline(devices.online), devices.pending.length ? t.remoteWaiting(devices.pending.length) : '']
+              .filter(Boolean)
+              .join(' · '),
+          }
+  const dot = { on: 'bg-[var(--success)]', idle: 'bg-[var(--accent)]', error: 'bg-[var(--danger)]', off: 'bg-[var(--border-strong)]' }[
+    status.tone
+  ]
+
   return (
-    <Section title={t.remote}>
-      <Row label={t.remoteEnable} hint={settings.remoteEnabled ? undefined : t.remoteHint}>
-        <Toggle checked={settings.remoteEnabled} onChange={(remoteEnabled) => void updateSettings({ remoteEnabled }, true)} />
+    <>
+      <Section
+        title={t.remote}
+        action={
+          <span className="flex items-center gap-1.5 text-[12px] text-muted tnum">
+            <span className={`w-2 h-2 rounded-full ${dot}`} />
+            {status.text}
+          </span>
+        }
+      >
+        <Row label={t.remoteEnable} hint={settings.remoteEnabled ? undefined : t.remoteHint}>
+          <Toggle checked={settings.remoteEnabled} onChange={(remoteEnabled) => void updateSettings({ remoteEnabled }, true)} />
+        </Row>
+
+        {settings.remoteEnabled && (
+          <>
+            {remote.error ? (
+              <p className="text-[12px] text-danger py-1">{remote.error}</p>
+            ) : !remote.running ? (
+              <p className="text-[12px] text-muted py-1">{t.remoteStarting}</p>
+            ) : remote.urls.length === 0 ? (
+              <p className="text-[12px] text-warning py-1">{t.remoteNoNetwork}</p>
+            ) : (
+              <div className="flex gap-4 py-2">
+                <div
+                  className="w-[132px] h-[132px] shrink-0 rounded-lg overflow-hidden bg-white [&>svg]:w-full [&>svg]:h-full"
+                  // Generated locally from our own address; contains no outside markup.
+                  dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  aria-label={t.remoteScan}
+                />
+                <div className="min-w-0 flex-1 flex flex-col gap-2">
+                  <p className="text-[12.5px] text-primary">{t.remoteScan}</p>
+                  <p className="text-[11.5px] text-muted leading-relaxed">{t.remoteHint}</p>
+                  <button type="button" onClick={() => void copy(primaryUrl)} className="btn btn-outline h-7 self-start">
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{t.remoteCopy}</span>
+                  </button>
+                  {remote.urls.length > 1 && (
+                    <div className="text-[11.5px] text-muted">
+                      <div>{t.remoteOtherAddresses}</div>
+                      {remote.urls.slice(1).map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => void copy(u)}
+                          title={t.remoteCopy}
+                          className="block max-w-full truncate text-left tnum hover:text-primary cursor-pointer"
+                        >
+                          {u.replace(/\?k=.*/, '')}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <Row label={t.remotePort}>
+              <input
+                value={portText}
+                onChange={(e) => setPortText(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                onBlur={commitPort}
+                onKeyDown={(e) => e.key === 'Enter' && commitPort()}
+                inputMode="numeric"
+                className="field w-[88px] h-8 tnum"
+              />
+            </Row>
+            <Row label={t.remoteRegenerate} hint={t.remoteRegenerateHint}>
+              <button type="button" onClick={() => void regenerate()} className="btn btn-outline">
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{t.remoteRegenerate}</span>
+              </button>
+            </Row>
+          </>
+        )}
+      </Section>
+      {settings.remoteEnabled && <DevicesSection t={t} />}
+    </>
+  )
+}
+
+/** Phones that asked to control VoxDeck: allow, block, rename, forget; and a switch to turn new ones away. */
+function DevicesSection({ t }: { t: T }) {
+  const state = useVoxDeckStore((s) => s.remoteDevices)
+  const run = useVoxDeckStore((s) => s.remoteDeviceAction)
+  const language = useVoxDeckStore((s) => s.settings.language)
+
+  return (
+    <Section title={t.remoteDevices}>
+      <Row label={t.remoteBlockNew} hint={t.remoteBlockNewHint}>
+        <Toggle checked={state.blockNew} onChange={(v) => void run(() => api.remoteSetBlockNew(v))} />
       </Row>
 
-      {settings.remoteEnabled && (
-        <>
-          {remote.error ? (
-            <p className="text-[12px] text-danger py-1">{remote.error}</p>
-          ) : !remote.running ? (
-            <p className="text-[12px] text-muted py-1">{t.remoteStarting}</p>
-          ) : remote.urls.length === 0 ? (
-            <p className="text-[12px] text-warning py-1">{t.remoteNoNetwork}</p>
-          ) : (
-            <div className="flex gap-4 py-2">
-              <div
-                className="w-[132px] h-[132px] shrink-0 rounded-lg overflow-hidden bg-white [&>svg]:w-full [&>svg]:h-full"
-                // Generated locally from our own address; contains no outside markup.
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-                aria-label={t.remoteScan}
-              />
-              <div className="min-w-0 flex-1 flex flex-col gap-2">
-                <p className="text-[12.5px] text-primary">{t.remoteScan}</p>
-                <p className="text-[11.5px] text-muted leading-relaxed">{t.remoteHint}</p>
-                <button type="button" onClick={() => void copy(primaryUrl)} className="btn btn-outline h-7 self-start">
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>{t.remoteCopy}</span>
-                </button>
-                {remote.urls.length > 1 && (
-                  <div className="text-[11.5px] text-muted">
-                    <div>{t.remoteOtherAddresses}</div>
-                    {remote.urls.slice(1).map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        onClick={() => void copy(u)}
-                        title={t.remoteCopy}
-                        className="block max-w-full truncate text-left tnum hover:text-primary cursor-pointer"
-                      >
-                        {u.replace(/\?k=.*/, '')}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+      {state.pending.map((p) => (
+        <div key={p.id} className="my-1 px-3 py-2 rounded-lg border border-[var(--accent)] bg-[var(--bg-hover)] flex items-center gap-3">
+          <Smartphone className="w-4 h-4 text-accent shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] text-primary truncate">{p.name}</div>
+            <div className="text-[12px] text-muted tnum">{t.remoteAsks(p.ip)}</div>
+          </div>
+          <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline h-7">
+            {t.remoteDeny}
+          </button>
+          <button type="button" onClick={() => void run(() => api.remoteDeviceAllow(p.id))} className="btn btn-primary h-7">
+            {t.remoteAllow}
+          </button>
+        </div>
+      ))}
 
-          <Row label={t.remotePort}>
-            <input
-              value={portText}
-              onChange={(e) => setPortText(e.target.value.replace(/\D/g, '').slice(0, 5))}
-              onBlur={commitPort}
-              onKeyDown={(e) => e.key === 'Enter' && commitPort()}
-              inputMode="numeric"
-              className="field w-[88px] h-8 tnum"
-            />
-          </Row>
-          <Row label={t.remoteRegenerate} hint={t.remoteRegenerateHint}>
-            <button type="button" onClick={() => void regenerate()} className="btn btn-outline">
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>{t.remoteRegenerate}</span>
-            </button>
-          </Row>
-        </>
+      {state.devices.length === 0 && state.pending.length === 0 ? (
+        <p className="text-[12px] text-muted py-1">{t.remoteNoDevices}</p>
+      ) : (
+        state.devices.map((d) => <DeviceRow key={d.id} device={d} t={t} language={language} />)
       )}
     </Section>
   )
+}
+
+function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; language: string }) {
+  const run = useVoxDeckStore((s) => s.remoteDeviceAction)
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(device.name)
+  const [confirming, setConfirming] = useState(false)
+
+  useEffect(() => setName(device.name), [device.name])
+
+  const rename = () => {
+    setEditing(false)
+    const trimmed = name.trim()
+    if (trimmed && trimmed !== device.name) void run(() => api.remoteDeviceRename(device.id, trimmed))
+    else setName(device.name)
+  }
+
+  const dot = device.blocked ? 'bg-[var(--danger)]' : device.online ? 'bg-[var(--success)]' : 'bg-[var(--border-strong)]'
+  const status = device.blocked
+    ? t.remoteBlocked
+    : device.online
+      ? `${t.remoteOnlineNow} · ${device.lastIp}`
+      : [t.remoteOffline, device.lastSeenUtc ? timeAgo(device.lastSeenUtc, language) : ''].filter(Boolean).join(' · ')
+
+  return (
+    <div className="flex items-center gap-3 min-h-11">
+      <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+      <div className="min-w-0 flex-1">
+        {editing ? (
+          <input
+            autoFocus
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={rename}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) rename()
+              if (e.key === 'Escape') {
+                setName(device.name)
+                setEditing(false)
+              }
+            }}
+            className="field h-7 w-full max-w-[240px] select-text"
+          />
+        ) : (
+          <div className={`text-[13px] truncate ${device.blocked ? 'text-muted line-through' : 'text-primary'}`}>{device.name}</div>
+        )}
+        <div className="text-[12px] text-muted truncate tnum">{status}</div>
+      </div>
+      <button type="button" onClick={() => setEditing(true)} title={t.ttsRename} className="icon-btn">
+        <Pencil className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => void run(() => api.remoteDeviceSetBlocked(device.id, !device.blocked))}
+        className="btn btn-outline h-7 w-[88px] justify-center"
+      >
+        {device.blocked ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
+        <span>{device.blocked ? t.remoteUnblock : t.remoteBlock}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          if (!confirming) {
+            setConfirming(true)
+            window.setTimeout(() => setConfirming(false), 3000)
+            return
+          }
+          setConfirming(false)
+          void run(() => api.remoteDeviceForget(device.id))
+        }}
+        title={confirming ? t.remoteForgetConfirm : t.remoteForget}
+        className={confirming ? 'btn btn-danger h-7' : 'icon-btn'}
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+        {confirming && <span>{t.remoteForgetConfirm}</span>}
+      </button>
+    </div>
+  )
+}
+
+function timeAgo(iso: string, language: string) {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  const rtf = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+  if (minutes < 60) return rtf.format(-Math.max(1, minutes), 'minute')
+  if (minutes < 60 * 24) return rtf.format(-Math.round(minutes / 60), 'hour')
+  return rtf.format(-Math.round(minutes / 1440), 'day')
 }

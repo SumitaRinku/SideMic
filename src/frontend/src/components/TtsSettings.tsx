@@ -10,6 +10,10 @@ import { Row, Section, Select, SliderRow } from './ui'
 import { engineLabel, formatMb, roleSummary, useTtsVoices, voiceDisplayName, voiceLanguage } from './tts'
 
 type T = ReturnType<typeof useT>
+type Tab = 'voice' | 'roles' | 'sources'
+
+// The tab last looked at, kept while the app runs.
+let lastTab: Tab = 'voice'
 
 /** Settings › Text to speech: voice packs, picking a voice by ear, tuning it, and saved characters. */
 export function TtsSettings() {
@@ -22,6 +26,11 @@ export function TtsSettings() {
   const [previewing, setPreviewing] = useState<string | null>(null)
   const [engine, setEngine] = useState('all')
   const [gender, setGender] = useState('all')
+  const [tab, setTabState] = useState<Tab>(lastTab)
+  const setTab = (next: Tab) => {
+    lastTab = next
+    setTabState(next)
+  }
 
   const loadCustom = useVoxDeckStore((s) => s.loadCustomTts)
   const customCount = useVoxDeckStore((s) => s.customTts.models.length)
@@ -32,19 +41,23 @@ export function TtsSettings() {
   }, [loadPacks, loadCustom])
 
   // Tuning by hand means the settings no longer match a saved character.
-  const tune = (partial: Partial<AppSettings>, immediate = false) =>
-    void updateSettings({ ...partial, ttsActiveRoleId: '' }, immediate)
+  const tune = (partial: Partial<AppSettings>, immediate = false) => void updateSettings({ ...partial, ttsActiveRoleId: '' }, immediate)
 
   const preview = async (voiceId: string) => {
     setPreviewing(voiceId)
-    await callSafe(api.ttsSpeak(t.ttsPreviewText, { preview: true, voiceId, rate: settings.ttsRate, pitch: settings.ttsPitch }))
+    await callSafe(
+      api.ttsSpeak(t.ttsPreviewText, {
+        preview: true,
+        voiceId,
+        rate: settings.ttsRate,
+        pitch: settings.ttsPitch,
+      }),
+    )
     setPreviewing(null)
   }
 
   const engines = useMemo(() => [...new Set(voices.map((v) => v.engine))], [voices])
-  const shown = voices.filter(
-    (v) => (engine === 'all' || v.engine === engine) && (gender === 'all' || v.gender === gender)
-  )
+  const shown = voices.filter((v) => (engine === 'all' || v.engine === engine) && (gender === 'all' || v.gender === gender))
   const genderLabel = (g: string) => (g === 'Female' ? t.ttsFemale : g === 'Male' ? t.ttsMale : '')
   const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
   const anyNeural = packs.some((p) => p.installed) || customCount > 0
@@ -52,153 +65,203 @@ export function TtsSettings() {
   const source = (v: TtsVoice) =>
     v.engine === 'custom' ? (v.name === v.model ? t.ttsImportedEngine : (v.model ?? '')) : engineLabel(v.engine)
 
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'voice', label: t.ttsTabVoice },
+    {
+      id: 'roles',
+      label: settings.ttsRoles.length ? `${t.ttsRoles} ${settings.ttsRoles.length}` : t.ttsRoles,
+    },
+    { id: 'sources', label: t.ttsTabSources },
+  ]
+
   return (
     <>
-      <Section title={t.ttsPacks}>
-        <p className="text-[12px] text-muted leading-snug pb-2">{t.ttsPacksHint}</p>
-        {(['kokoro', 'aishell3'] as const).map((id) => {
-          const pack = packs.find((p) => p.id === id)
-          return pack ? <PackRow key={id} pack={pack} t={t} /> : null
-        })}
-      </Section>
-
-      <CustomModelsSection t={t} />
-
-      <Section
-        title={t.tts}
-        action={
-          <div className="flex gap-1">
-            <button type="button" onClick={reload} title={t.ttsRefresh} className="icon-btn">
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-            <button type="button" onClick={() => void callSafe(api.ttsOpenSystemVoices())} title={t.ttsAddVoicesHint} className="btn btn-outline h-7">
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.ttsAddVoices}</span>
-            </button>
-          </div>
-        }
-      >
-        {loaded && voices.length === 0 ? (
-          <p className="text-[12px] text-warning py-1">
-            {t.ttsNoVoices} {t.ttsAddVoicesHint}
-          </p>
-        ) : (
-          <>
-            <div className="flex items-center gap-2 py-1.5">
-              {engines.length > 1 && (
-                <div className="seg">
-                  {['all', ...engines].map((e) => (
-                    <button key={e} type="button" className="seg-item" data-active={engine === e} onClick={() => setEngine(e)}>
-                      {e === 'all' ? t.ttsAllEngines : engineLabel(e, t.ttsImportedEngine)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="seg">
-                {['all', 'Female', 'Male'].map((g) => (
-                  <button key={g} type="button" className="seg-item" data-active={gender === g} onClick={() => setGender(g)}>
-                    {g === 'all' ? t.ttsAllGenders : genderLabel(g)}
-                  </button>
-                ))}
-              </div>
-              <span className="ml-auto text-[12px] text-muted tnum">{t.ttsVoiceCount(shown.length)}</span>
-            </div>
-            <div className="max-h-[248px] overflow-y-auto -mx-2 px-2 flex flex-col" role="radiogroup" aria-label={t.ttsVoice}>
-              {shown.map((v) => {
-                const selected = v.id === effectiveId
-                return (
-                  <div
-                    key={v.id}
-                    role="radio"
-                    aria-checked={selected}
-                    tabIndex={0}
-                    onClick={() => tune({ ttsVoiceId: v.id }, true)}
-                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tune({ ttsVoiceId: v.id }, true)}
-                    className={`flex items-center gap-3 min-h-9 px-2 -mx-2 rounded-md cursor-pointer ${
-                      selected ? 'bg-[var(--bg-hover)]' : 'hover-surface'
-                    }`}
-                  >
-                    <span className="w-4 shrink-0 text-accent">{selected && <Check className="w-3.5 h-3.5" />}</span>
-                    <span className="text-[13px] text-primary">{voiceDisplayName(v, t)}</span>
-                    <span className="text-[12px] text-muted truncate">
-                      {[source(v), genderLabel(v.gender), voiceLanguage(v, settings.language)].filter(Boolean).join(' · ')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void preview(v.id)
-                      }}
-                      disabled={previewing !== null}
-                      title={`${t.ttsPreview} · ${t.ttsPreviewHint}`}
-                      className="ml-auto icon-btn"
-                    >
-                      {previewing === v.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          </>
-        )}
-
-        <SliderRow
-          label={t.ttsRate}
-          value={settings.ttsRate}
-          min={-10}
-          max={10}
-          step={1}
-          format={signed}
-          onChange={(ttsRate) => tune({ ttsRate })}
-          onDoubleClick={() => tune({ ttsRate: 0 }, true)}
-        />
-        <SliderRow
-          label={t.ttsPitch}
-          value={settings.ttsPitch}
-          min={-10}
-          max={10}
-          step={1}
-          format={signed}
-          onChange={(ttsPitch) => tune({ ttsPitch })}
-          onDoubleClick={() => tune({ ttsPitch: 0 }, true)}
-        />
-        <SliderRow
-          label={t.ttsVolume}
-          value={settings.ttsVolume}
-          min={0}
-          max={100}
-          step={1}
-          format={(v) => `${v}%`}
-          onChange={(ttsVolume) => tune({ ttsVolume })}
-          onDoubleClick={() => tune({ ttsVolume: 100 }, true)}
-        />
-        <Row label={t.ttsPreview} hint={t.ttsPreviewHint}>
-          <button type="button" onClick={() => void preview(effectiveId)} disabled={!effectiveId || previewing !== null} className="btn btn-outline">
-            {previewing === effectiveId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{t.ttsPreview}</span>
-          </button>
-        </Row>
-        {anyNeural && (
-          <Row label={t.ttsKeepAlive} hint={t.ttsKeepAliveHint}>
-            <Select
-              value={String(settings.ttsNeuralKeepAliveMin)}
-              onChange={(v) => void updateSettings({ ttsNeuralKeepAliveMin: Number(v) }, true)}
-              className="w-[110px]"
+      <div className="px-5 pt-4 pb-1">
+        <div className="seg" role="tablist" aria-label={t.tts}>
+          {tabs.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === x.id}
+              className="seg-item"
+              data-active={tab === x.id}
+              onClick={() => setTab(x.id)}
             >
-              {[1, 5, 15, 60].map((n) => (
-                <option key={n} value={n}>
-                  {t.ttsMinutes(n)}
-                </option>
-              ))}
-            </Select>
-          </Row>
-        )}
-        <Row label={t.ttsHotkey} hint={t.ttsHotkeyHint}>
-          <HotkeyInput value={settings.ttsHotkey} onChange={(ttsHotkey) => void updateSettings({ ttsHotkey }, true)} />
-        </Row>
-      </Section>
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <RolesSection />
+      {tab === 'voice' && (
+        <>
+          <Section
+            title={t.ttsVoice}
+            action={
+              <div className="flex gap-1">
+                <button type="button" onClick={reload} title={t.ttsRefresh} className="icon-btn">
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void callSafe(api.ttsOpenSystemVoices())}
+                  title={t.ttsAddVoicesHint}
+                  className="btn btn-outline h-7"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t.ttsAddVoices}</span>
+                </button>
+              </div>
+            }
+          >
+            {loaded && voices.length === 0 ? (
+              <p className="text-[12px] text-warning py-1">
+                {t.ttsNoVoices} {t.ttsAddVoicesHint}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2 py-1.5">
+                  {engines.length > 1 && (
+                    <div className="seg">
+                      {['all', ...engines].map((e) => (
+                        <button key={e} type="button" className="seg-item" data-active={engine === e} onClick={() => setEngine(e)}>
+                          {e === 'all' ? t.ttsAllEngines : engineLabel(e, t.ttsImportedEngine)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="seg">
+                    {['all', 'Female', 'Male'].map((g) => (
+                      <button key={g} type="button" className="seg-item" data-active={gender === g} onClick={() => setGender(g)}>
+                        {g === 'all' ? t.ttsAllGenders : genderLabel(g)}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="ml-auto text-[12px] text-muted tnum">{t.ttsVoiceCount(shown.length)}</span>
+                </div>
+                <div className="max-h-[280px] overflow-y-auto -mx-2 px-2 flex flex-col" role="radiogroup" aria-label={t.ttsVoice}>
+                  {shown.map((v) => {
+                    const selected = v.id === effectiveId
+                    return (
+                      <div
+                        key={v.id}
+                        role="radio"
+                        aria-checked={selected}
+                        tabIndex={0}
+                        onClick={() => tune({ ttsVoiceId: v.id }, true)}
+                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tune({ ttsVoiceId: v.id }, true)}
+                        className={`flex items-center gap-3 min-h-9 px-2 -mx-2 rounded-md cursor-pointer ${
+                          selected ? 'bg-[var(--bg-hover)]' : 'hover-surface'
+                        }`}
+                      >
+                        <span className="w-4 shrink-0 text-accent">{selected && <Check className="w-3.5 h-3.5" />}</span>
+                        <span className="text-[13px] text-primary">{voiceDisplayName(v, t)}</span>
+                        <span className="text-[12px] text-muted truncate">
+                          {[source(v), genderLabel(v.gender), voiceLanguage(v, settings.language)].filter(Boolean).join(' · ')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void preview(v.id)
+                          }}
+                          disabled={previewing !== null}
+                          title={`${t.ttsPreview} · ${t.ttsPreviewHint}`}
+                          className="ml-auto icon-btn"
+                        >
+                          {previewing === v.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </Section>
+
+          <Section title={t.ttsTuning}>
+            <SliderRow
+              label={t.ttsRate}
+              value={settings.ttsRate}
+              min={-10}
+              max={10}
+              step={1}
+              format={signed}
+              onChange={(ttsRate) => tune({ ttsRate })}
+              onDoubleClick={() => tune({ ttsRate: 0 }, true)}
+            />
+            <SliderRow
+              label={t.ttsPitch}
+              value={settings.ttsPitch}
+              min={-10}
+              max={10}
+              step={1}
+              format={signed}
+              onChange={(ttsPitch) => tune({ ttsPitch })}
+              onDoubleClick={() => tune({ ttsPitch: 0 }, true)}
+            />
+            <SliderRow
+              label={t.ttsVolume}
+              value={settings.ttsVolume}
+              min={0}
+              max={100}
+              step={1}
+              format={(v) => `${v}%`}
+              onChange={(ttsVolume) => tune({ ttsVolume })}
+              onDoubleClick={() => tune({ ttsVolume: 100 }, true)}
+            />
+            <Row label={t.ttsPreview} hint={t.ttsPreviewHint}>
+              <button
+                type="button"
+                onClick={() => void preview(effectiveId)}
+                disabled={!effectiveId || previewing !== null}
+                className="btn btn-outline"
+              >
+                {previewing === effectiveId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{t.ttsPreview}</span>
+              </button>
+            </Row>
+          </Section>
+
+          <Section title={t.ttsOptions}>
+            {anyNeural && (
+              <Row label={t.ttsKeepAlive} hint={t.ttsKeepAliveHint}>
+                <Select
+                  value={String(settings.ttsNeuralKeepAliveMin)}
+                  onChange={(v) => void updateSettings({ ttsNeuralKeepAliveMin: Number(v) }, true)}
+                  className="w-[110px]"
+                >
+                  {[1, 5, 15, 60].map((n) => (
+                    <option key={n} value={n}>
+                      {t.ttsMinutes(n)}
+                    </option>
+                  ))}
+                </Select>
+              </Row>
+            )}
+            <Row label={t.ttsHotkey} hint={t.ttsHotkeyHint}>
+              <HotkeyInput value={settings.ttsHotkey} onChange={(ttsHotkey) => void updateSettings({ ttsHotkey }, true)} />
+            </Row>
+          </Section>
+        </>
+      )}
+
+      {tab === 'roles' && <RolesSection />}
+
+      {tab === 'sources' && (
+        <>
+          <Section title={t.ttsPacks}>
+            <p className="text-[12px] text-muted leading-snug pb-2">{t.ttsPacksHint}</p>
+            {(['kokoro', 'aishell3'] as const).map((id) => {
+              const pack = packs.find((p) => p.id === id)
+              return pack ? <PackRow key={id} pack={pack} t={t} /> : null
+            })}
+          </Section>
+
+          <CustomModelsSection t={t} />
+        </>
+      )}
     </>
   )
 }
@@ -211,7 +274,7 @@ function CustomModelsSection({ t }: { t: T }) {
     state.stage === 'runtime'
       ? t.ttsImportRuntime
       : state.stage === 'starting'
-        ? t.gsvStarting
+        ? t.gsvStartingHint
         : state.stage === 'checking'
           ? t.ttsImportChecking
           : t.ttsImportCopying
@@ -223,36 +286,47 @@ function CustomModelsSection({ t }: { t: T }) {
   }
 
   return (
-    <Section
-      title={t.ttsCustom}
-      action={
-        <div className="flex gap-1">
-          <button type="button" onClick={() => void startImport()} disabled={state.busy} title={t.ttsImportOnnxHint} className="btn btn-outline h-7">
+    <>
+      <Section title={t.ttsCustom}>
+        <p className="text-[12px] text-muted leading-snug">{t.ttsCustomHint}</p>
+        <div className="flex flex-wrap gap-2 py-2">
+          <button
+            type="button"
+            onClick={() => void startImport()}
+            disabled={state.busy}
+            title={t.ttsImportOnnxHint}
+            className="btn btn-outline h-7"
+          >
             {state.busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderOpen className="w-3.5 h-3.5" />}
             <span>{t.ttsImport}</span>
           </button>
-          <button type="button" onClick={() => setGsvOpen((o) => !o)} disabled={state.busy} className="btn btn-outline h-7" data-active={gsvOpen}>
+          <button
+            type="button"
+            onClick={() => setGsvOpen((o) => !o)}
+            disabled={state.busy}
+            className="btn btn-outline h-7"
+            aria-expanded={gsvOpen}
+          >
             <Plus className="w-3.5 h-3.5" />
             <span>{t.gsvImport}</span>
           </button>
         </div>
-      }
-    >
-      <p className="text-[12px] text-muted leading-snug pb-2">{t.ttsCustomHint}</p>
-      {state.busy && (
-        <p className="text-[12px] text-muted py-1 flex items-center gap-2">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          {stage}
-        </p>
-      )}
-      {!state.busy && state.error && <p className="text-[12px] text-danger leading-snug py-1">{state.error}</p>}
-      {!state.busy && !state.error && state.warning && <p className="text-[12px] text-warning leading-snug py-1">{state.warning}</p>}
-      {gsvOpen && <GsvImportForm t={t} onDone={() => setGsvOpen(false)} />}
-      {models.map((m) => (
-        <CustomModelRow key={m.id} model={m} t={t} />
-      ))}
+        {state.busy && (
+          <p className="text-[12px] text-muted py-1 flex items-center gap-2">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            {stage}
+          </p>
+        )}
+        {!state.busy && state.error && <p className="text-[12px] text-danger leading-snug py-1">{state.error}</p>}
+        {!state.busy && !state.error && state.warning && <p className="text-[12px] text-warning leading-snug py-1">{state.warning}</p>}
+        {gsvOpen && <GsvImportForm t={t} onDone={() => setGsvOpen(false)} />}
+        {models.map((m) => (
+          <CustomModelRow key={m.id} model={m} t={t} />
+        ))}
+        {models.length === 0 && !gsvOpen && <p className="text-[12px] text-muted py-1">{t.ttsNoCustom}</p>}
+      </Section>
       {(gsvOpen || anyGsv) && <GsvServerPanel t={t} />}
-    </Section>
+    </>
   )
 }
 
@@ -261,7 +335,14 @@ const gsvLanguages = ['zh', 'en', 'ja', 'yue', 'ko'] as const
 /** GPT-SoVITS: two weight files and a 3-10 s reference clip with what it says. */
 function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
   const setCustom = useVoxDeckStore((s) => s.setCustomTts)
-  const [form, setForm] = useState<GsvImportRequest>({ name: '', gptPath: '', sovitsPath: '', refAudioPath: '', refText: '', refLang: 'zh' })
+  const [form, setForm] = useState<GsvImportRequest>({
+    name: '',
+    gptPath: '',
+    sovitsPath: '',
+    refAudioPath: '',
+    refText: '',
+    refLang: 'zh',
+  })
   const set = (partial: Partial<GsvImportRequest>) => setForm((f) => ({ ...f, ...partial }))
 
   const pick = async (kind: 'gpt' | 'sovits' | 'audio') => {
@@ -336,7 +417,12 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
       </div>
       <div className="flex items-center gap-3 min-h-9">
         <span className="w-[116px] shrink-0 text-[12.5px] text-secondary">{t.gsvName}</span>
-        <input value={form.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} className="field h-8 flex-1 min-w-0 select-text" />
+        <input
+          value={form.name}
+          maxLength={40}
+          onChange={(e) => set({ name: e.target.value })}
+          className="field h-8 flex-1 min-w-0 select-text"
+        />
       </div>
       <div className="flex items-center gap-2 pt-1">
         <span className="text-[11.5px] text-muted leading-snug flex-1">{t.gsvConsent}</span>
@@ -362,7 +448,12 @@ function GsvServerPanel({ t }: { t: T }) {
 
   useEffect(() => {
     if (!bridge.isNativeHost) {
-      setStatus({ reachable: false, starting: false, launched: false, canLaunch: false })
+      setStatus({
+        reachable: false,
+        starting: false,
+        launched: false,
+        canLaunch: false,
+      })
       return
     }
     void callSafe(api.gsvStatus()).then((s) => s && setStatus(s))
@@ -393,12 +484,14 @@ function GsvServerPanel({ t }: { t: T }) {
   const label = status?.reachable ? t.gsvConnected : starting ? t.gsvStarting : t.gsvNotRunning
 
   return (
-    <div className="mt-2 pt-2 border-t border-subtle flex flex-col gap-1">
-      <div className="flex items-center gap-2 min-h-9">
-        <span className="text-[13px] text-primary">GPT-SoVITS</span>
-        <span className={`w-2 h-2 rounded-full ${dot}`} />
-        <span className="text-[12px] text-muted">{label}</span>
-        <div className="ml-auto flex gap-1">
+    <Section
+      title="GPT-SoVITS"
+      action={
+        <div className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5 pr-1 text-[12px] text-muted">
+            <span className={`w-2 h-2 rounded-full ${dot}`} />
+            {label}
+          </span>
           {status?.launched ? (
             <button type="button" onClick={() => void run(api.gsvStop)} disabled={busy} className="btn btn-outline h-7">
               <X className="w-3.5 h-3.5" />
@@ -406,7 +499,13 @@ function GsvServerPanel({ t }: { t: T }) {
             </button>
           ) : (
             !status?.reachable && (
-              <button type="button" onClick={() => void run(api.gsvStart)} disabled={starting || !status?.canLaunch} title={status?.canLaunch ? undefined : t.gsvNeedFolder} className="btn btn-outline h-7">
+              <button
+                type="button"
+                onClick={() => void run(api.gsvStart)}
+                disabled={starting || !status?.canLaunch}
+                title={status?.canLaunch ? undefined : t.gsvNeedFolder}
+                className="btn btn-outline h-7"
+              >
                 {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                 <span>{t.gsvStart}</span>
               </button>
@@ -416,11 +515,13 @@ function GsvServerPanel({ t }: { t: T }) {
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
-      </div>
-      {!status?.reachable && status?.error && (
-        <p className="text-[12px] text-danger leading-snug">
+      }
+    >
+      {starting && <p className="text-[12px] text-muted leading-snug">{t.gsvStartingHint}</p>}
+      {!status?.reachable && !starting && status?.error && (
+        <p className="text-[12px] text-danger leading-snug break-words">
           {status.error}{' '}
-          <button type="button" className="underline" onClick={() => void callSafe(api.gsvOpenLog())}>
+          <button type="button" className="underline cursor-pointer" onClick={() => void callSafe(api.gsvOpenLog())}>
             {t.gsvLog}
           </button>
         </p>
@@ -431,24 +532,32 @@ function GsvServerPanel({ t }: { t: T }) {
           onChange={(e) => setUrl(e.target.value)}
           onBlur={commitUrl}
           onKeyDown={(e) => e.key === 'Enter' && commitUrl()}
-          className="field h-8 w-[200px] select-text tnum"
+          className="field h-8 w-[190px] select-text tnum"
         />
       </Row>
-      <Row label={t.gsvFolder} hint={settings.ttsGsvFolder || t.gsvFolderHint}>
-        <div className="flex gap-1">
+      <div className="py-1.5">
+        <div className="text-[12.5px] text-primary">{t.gsvFolder}</div>
+        <div className="text-[11.5px] text-muted leading-snug">{t.gsvFolderHint}</div>
+        <div className="mt-1.5 flex items-center gap-2">
+          <span
+            className={`field h-8 flex-1 min-w-0 flex items-center truncate text-[12px] ${settings.ttsGsvFolder ? 'text-primary' : 'text-muted'}`}
+            title={settings.ttsGsvFolder}
+          >
+            <span className="truncate">{settings.ttsGsvFolder || t.gsvNoFolder}</span>
+          </span>
           {settings.ttsGsvFolder && (
             <button type="button" onClick={() => void updateSettings({ ttsGsvFolder: '' }, true)} title={t.ttsRemove} className="icon-btn">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
-          <button type="button" onClick={() => void pickFolder()} className="btn btn-outline h-7">
+          <button type="button" onClick={() => void pickFolder()} className="btn btn-outline h-8 shrink-0">
             <FolderOpen className="w-3.5 h-3.5" />
             <span>{t.gsvChoose}</span>
           </button>
         </div>
-      </Row>
-      {folderError && <p className="text-[12px] text-danger leading-snug">{folderError}</p>}
-    </div>
+        {folderError && <p className="pt-1 text-[12px] text-danger leading-snug">{folderError}</p>}
+      </div>
+    </Section>
   )
 }
 
@@ -627,8 +736,14 @@ function RolesSection() {
 
   const apply = (role: TtsRole) =>
     void updateSettings(
-      { ttsVoiceId: role.voiceId, ttsRate: role.rate, ttsPitch: role.pitch, ttsVolume: role.volume, ttsActiveRoleId: role.id },
-      true
+      {
+        ttsVoiceId: role.voiceId,
+        ttsRate: role.rate,
+        ttsPitch: role.pitch,
+        ttsVolume: role.volume,
+        ttsActiveRoleId: role.id,
+      },
+      true,
     )
 
   const remove = (role: TtsRole) =>
@@ -637,7 +752,7 @@ function RolesSection() {
         ttsRoles: roles.filter((r) => r.id !== role.id),
         ttsActiveRoleId: settings.ttsActiveRoleId === role.id ? '' : settings.ttsActiveRoleId,
       },
-      true
+      true,
     )
 
   return (
@@ -650,7 +765,10 @@ function RolesSection() {
           {roles.map((role) => {
             const active = role.id === settings.ttsActiveRoleId
             return (
-              <div key={role.id} className={`flex items-center gap-3 min-h-10 px-2 -mx-2 rounded-md ${active ? 'bg-[var(--bg-hover)]' : ''}`}>
+              <div
+                key={role.id}
+                className={`flex items-center gap-3 min-h-10 px-2 -mx-2 rounded-md ${active ? 'bg-[var(--bg-hover)]' : ''}`}
+              >
                 <span className="w-4 shrink-0 text-accent">{active && <Check className="w-3.5 h-3.5" />}</span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] text-primary truncate">{role.name}</div>
