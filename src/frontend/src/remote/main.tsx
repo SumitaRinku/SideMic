@@ -1,276 +1,301 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ListMusic, Mic, MicOff, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  ListMusic,
+  Mic,
+  MicOff,
+  Pause,
+  Play,
+  Repeat,
+  Search,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Square,
+  Star,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
 import '../index.css'
+import { formatTime, rpc, RemoteError, voiceProgress, type RemoteCategory, type RemoteClip, type RemoteState, type RemoteVoice } from './api'
+import { remoteText, type RemoteText } from './text'
 
-type RemoteCategory = { id: string; name: string; color: string }
-type RemoteClip = { id: string; name: string; categoryId: string; color: string; favorite: boolean; durationSec: number }
-type RemoteVoice = {
-  voiceId: string
-  clipId: string
-  name: string
-  positionSec: number
-  trimStartSec: number
-  trimEndSec: number
-  durationSec: number
-  isPaused: boolean
-}
-type RemotePlaylist = { active: boolean; categoryId: string | null; index: number; count: number; currentClipId: string | null; nextName: string | null }
-type RemoteState = {
-  version: string
-  categories: RemoteCategory[] | null
-  clips: RemoteClip[] | null
-  activeVoices: RemoteVoice[]
-  playlist: RemotePlaylist
-  activeCategoryId: string
-  micMuted: boolean
-  soundboardMuted: boolean
-  language: 'zh' | 'en'
-}
+const ALL = '__all'
+const FAVORITES = '__favorites'
 
-const text = {
-  zh: {
-    connecting: '正在连接…',
-    offline: '连不上电脑，确认 VoxDeck 开着且手机和电脑在同一网络。',
-    badKey: '链接已失效，请在电脑上重新扫码。',
-    noSounds: '这个分类里还没有音效。',
-    stopAll: '全部停止',
-    playAll: '连续播放',
-    mic: '麦克风',
-    sounds: '音效',
-    nextUp: '接下来',
-    uncategorized: '未分类',
-  },
-  en: {
-    connecting: 'Connecting…',
-    offline: "Can't reach the PC. Check that VoxDeck is open and both are on the same network.",
-    badKey: 'This link has expired. Scan the code on the PC again.',
-    noSounds: 'No sounds in this category yet.',
-    stopAll: 'Stop all',
-    playAll: 'Play all',
-    mic: 'Mic',
-    sounds: 'Sounds',
-    nextUp: 'Next',
-    uncategorized: 'Uncategorized',
-  },
-}
-
-const key = new URLSearchParams(location.search).get('k') ?? ''
-let rpcId = 0
-
-class RemoteError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message)
-  }
-}
-
-async function rpc<T = unknown>(method: string, params?: unknown): Promise<T> {
-  const res = await fetch('/api/rpc', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-VoxDeck-Key': key },
-    body: JSON.stringify({ id: String(++rpcId), method, params: params ?? {} }),
+/** Phone-only preferences; the PC doesn't need to know them. */
+function useLocalPref<T>(name: string, initial: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(`voxdeck.remote.${name}`)
+      return raw === null ? initial : (JSON.parse(raw) as T)
+    } catch {
+      return initial
+    }
   })
-  if (!res.ok) throw new RemoteError(res.statusText, res.status)
-  const body = (await res.json()) as { ok: boolean; result?: T; error?: string }
-  if (!body.ok) throw new RemoteError(body.error ?? 'error', 200)
-  return body.result as T
-}
-
-function remaining(v: RemoteVoice) {
-  const end = v.trimEndSec > 0 ? v.trimEndSec : v.durationSec
-  const s = Math.max(0, Math.round(end - v.positionSec))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const set = (next: T) => {
+    setValue(next)
+    try {
+      localStorage.setItem(`voxdeck.remote.${name}`, JSON.stringify(next))
+    } catch {
+      // Private mode: keep it for this visit only.
+    }
+  }
+  return [value, set] as const
 }
 
 function RemoteApp() {
   const [state, setState] = useState<RemoteState | null>(null)
+  const [receivedAt, setReceivedAt] = useState(0)
   const [categories, setCategories] = useState<RemoteCategory[]>([])
   const [clips, setClips] = useState<RemoteClip[]>([])
   const [problem, setProblem] = useState<'offline' | 'badKey' | null>(null)
   const [viewCategory, setViewCategory] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [sheet, setSheet] = useState<'mixer' | 'voices' | { clip: RemoteClip } | null>(null)
+  const [, setNow] = useState(0)
+  const [columns, setColumns] = useLocalPref<2 | 3 | 4>('columns', 2)
+  const [haptics, setHaptics] = useLocalPref('haptics', true)
   const version = useRef<string | undefined>(undefined)
+  const inFlight = useRef(false)
 
   const refresh = useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
     try {
       const s = await rpc<RemoteState>('remote.getState', { knownVersion: version.current })
       version.current = s.version
       if (s.categories) setCategories(s.categories)
       if (s.clips) setClips(s.clips)
       setState(s)
+      setReceivedAt(performance.now())
       setProblem(null)
     } catch (e) {
       setProblem(e instanceof RemoteError && e.status === 403 ? 'badKey' : 'offline')
+    } finally {
+      inFlight.current = false
     }
   }, [])
 
   useEffect(() => {
     void refresh()
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh()
-    }, 1000)
+    const poll = window.setInterval(() => document.visibilityState === 'visible' && void refresh(), 1000)
     const onVisible = () => document.visibilityState === 'visible' && void refresh()
     document.addEventListener('visibilitychange', onVisible)
     return () => {
-      window.clearInterval(timer)
+      window.clearInterval(poll)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [refresh])
 
+  // Progress bars move between polls.
+  const anyPlaying = (state?.activeVoices.length ?? 0) > 0
+  useEffect(() => {
+    if (!anyPlaying) return
+    const tick = window.setInterval(() => setNow(performance.now()), 200)
+    return () => window.clearInterval(tick)
+  }, [anyPlaying])
+
   const lang = state?.language === 'en' ? 'en' : 'zh'
-  const t = text[lang]
+  const t = remoteText[lang]
+  const theme = state?.theme === 'light' ? 'light' : 'dark'
   useEffect(() => {
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN'
-  }, [lang])
-
-  // Follows the PC's page unless the phone picked one itself.
-  const currentCategory = viewCategory ?? state?.activeCategoryId ?? categories[0]?.id ?? ''
-  const shownClips = useMemo(() => {
-    const known = new Set(categories.map((c) => c.id))
-    return clips.filter((c) => (known.has(c.categoryId) ? c.categoryId === currentCategory : currentCategory === 'default'))
-  }, [clips, categories, currentCategory])
-
-  // Act, then poll at once so the screen catches up without waiting for the next tick.
-  const act = (method: string, params?: unknown) => {
-    if (navigator.vibrate) navigator.vibrate(12)
-    void rpc(method, params).then(refresh, () => setProblem('offline'))
-  }
-
-  const selectCategory = (id: string) => {
-    setViewCategory(id)
-    act('categories.setActive', { categoryId: id, source: 'remote' })
-  }
+    document.documentElement.className = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f4f3' : '#0c0d0f')
+  }, [lang, theme])
 
   // The PC moved to another page (hotkey, click): follow it.
   const lastPcCategory = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (state && state.activeCategoryId !== lastPcCategory.current) {
       lastPcCategory.current = state.activeCategoryId
-      setViewCategory(null)
+      setViewCategory((v) => (v === ALL || v === FAVORITES ? v : null))
     }
   }, [state])
+
+  const knownCategory = useMemo(() => new Set(categories.map((c) => c.id)), [categories])
+  const currentTab = viewCategory ?? state?.activeCategoryId ?? categories[0]?.id ?? ALL
+  const hasFavorites = clips.some((c) => c.favorite)
+
+  const shownClips = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (searching && q) return clips.filter((c) => c.name.toLowerCase().includes(q) || c.hotkey.toLowerCase().includes(q))
+    if (currentTab === ALL) return clips
+    if (currentTab === FAVORITES) return clips.filter((c) => c.favorite)
+    return clips.filter((c) => (knownCategory.has(c.categoryId) ? c.categoryId === currentTab : currentTab === 'default'))
+  }, [clips, currentTab, knownCategory, query, searching])
+
+  const buzz = () => haptics && navigator.vibrate?.(12)
+
+  // Act, then poll at once so the screen catches up without waiting for the next tick.
+  const act = (method: string, params?: unknown) => {
+    buzz()
+    void rpc(method, params).then(refresh, () => setProblem('offline'))
+  }
+
+  const selectTab = (id: string) => {
+    setViewCategory(id)
+    setSearching(false)
+    setQuery('')
+    window.scrollTo({ top: 0 })
+    if (id !== ALL && id !== FAVORITES) act('categories.setActive', { categoryId: id, source: 'remote' })
+  }
+
+  // A list needs a category on the PC; "All" and "Favorites" send the sounds shown, in order.
+  const startList = (startClipId?: string) => {
+    const real = currentTab !== ALL && currentTab !== FAVORITES && !(searching && query.trim())
+    act(
+      'playlist.start',
+      real ? { categoryId: currentTab, startClipId } : { categoryId: null, clipIds: shownClips.map((c) => c.id), startClipId }
+    )
+  }
 
   if (!state) {
     return (
       <div className="min-h-dvh grid place-items-center px-8 text-center text-[15px] text-secondary">
-        {problem === 'badKey' ? text.zh.badKey : problem === 'offline' ? text.zh.offline : text.zh.connecting}
+        {problem === 'badKey' ? remoteText.zh.badKey : problem === 'offline' ? remoteText.zh.offline : remoteText.zh.connecting}
       </div>
     )
   }
 
+  const since = performance.now() - receivedAt
   const voices = state.activeVoices
   const playlist = state.playlist
-  const playingIds = new Set(voices.map((v) => v.clipId))
+  const voiceByClip = new Map<string, RemoteVoice>()
+  for (const v of voices) voiceByClip.set(v.clipId, v)
   const main = voices.find((v) => v.clipId === playlist.currentClipId) ?? voices[voices.length - 1]
+  const shuffleOn = playlist.active ? playlist.shuffle : state.playlistShuffle
+  const repeatOn = playlist.active ? playlist.repeat : state.playlistRepeat
+  const setListOptions = (shuffle: boolean, repeat: boolean) => act('playlist.setOptions', { shuffle, repeat })
+
+  const tabs: { id: string; name: string; color?: string }[] = [
+    { id: ALL, name: t.all },
+    ...(hasFavorites ? [{ id: FAVORITES, name: t.favorites }] : []),
+    ...categories.map((c) => ({ id: c.id, name: c.name, color: c.color })),
+  ]
 
   return (
-    <div className="min-h-dvh flex flex-col text-[15px]">
-      <header
-        className="sticky top-0 z-10 bg-app/95 backdrop-blur border-b border-subtle"
-        style={{ paddingTop: 'env(safe-area-inset-top)' }}
-      >
-        <div className="flex items-center gap-2 px-4 h-12">
-          <span className="font-semibold text-[16px] text-primary">VoxDeck</span>
-          {problem && <span className="text-[12px] text-danger truncate">{problem === 'badKey' ? t.badKey : t.offline}</span>}
-          <div className="ml-auto flex gap-2">
-            <ToggleChip on={!state.micMuted} label={t.mic} onClick={() => act('mic.toggleMute')}>
-              {state.micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </ToggleChip>
-            <ToggleChip on={!state.soundboardMuted} label={t.sounds} onClick={() => act('sounds.toggleMute')}>
-              {state.soundboardMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </ToggleChip>
-          </div>
+    <div className="min-h-dvh flex flex-col text-[15px] select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+      <header className="sticky top-0 z-10 bg-app/95 backdrop-blur border-b border-subtle" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="flex items-center gap-1.5 pl-4 pr-2 h-12">
+          {searching ? (
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.search}
+              enterKeyHint="search"
+              className="flex-1 min-w-0 h-9 rounded-md bg-inset border border-subtle px-3 text-[15px] text-primary outline-none focus:border-strong select-text"
+            />
+          ) : (
+            <>
+              <span className="font-semibold text-[16px] text-primary">VoxDeck</span>
+              <span
+                className={`w-2 h-2 rounded-full ml-1 ${problem ? 'bg-danger' : 'bg-success'}`}
+                aria-label={problem ? t.reconnecting : 'online'}
+              />
+              <div className="flex-1" />
+              <ToggleChip on={!state.micMuted} label={t.mic} onClick={() => act('mic.toggleMute')}>
+                {state.micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </ToggleChip>
+              <ToggleChip on={!state.soundboardMuted} label={t.sounds} onClick={() => act('sounds.toggleMute')}>
+                {state.soundboardMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </ToggleChip>
+            </>
+          )}
+          <IconButton
+            label={searching ? t.close : t.search}
+            onClick={() => {
+              setSearching(!searching)
+              setQuery('')
+            }}
+          >
+            {searching ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
+          </IconButton>
+          <IconButton label={t.mixer} onClick={() => setSheet('mixer')}>
+            <SlidersHorizontal className="w-5 h-5" />
+          </IconButton>
         </div>
-        <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none]">
-          {categories.map((c) => {
-            const active = c.id === currentCategory
-            return (
+        {problem && <div className="px-4 pb-2 text-[12.5px] text-danger">{problem === 'badKey' ? t.badKey : t.reconnecting}</div>}
+        {!searching && (
+          <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none]">
+            {tabs.map((tab) => (
               <button
-                key={c.id}
+                key={tab.id}
                 type="button"
-                onClick={() => selectCategory(c.id)}
-                className={`shrink-0 h-9 px-3.5 rounded-md text-[14px] border ${
-                  active ? 'bg-elevated border-strong text-primary' : 'border-transparent text-secondary'
+                onClick={() => selectTab(tab.id)}
+                className={`shrink-0 h-9 px-3.5 rounded-md text-[14px] border flex items-center gap-2 ${
+                  tab.id === currentTab ? 'bg-elevated border-strong text-primary' : 'border-transparent text-secondary'
                 }`}
               >
-                <span className="inline-block w-2 h-2 rounded-full mr-2 align-middle" style={{ background: c.color }} />
-                {c.name}
+                {tab.id === FAVORITES ? (
+                  <Star className="w-3.5 h-3.5" />
+                ) : tab.color ? (
+                  <span className="w-2 h-2 rounded-full" style={{ background: tab.color }} />
+                ) : null}
+                {tab.name}
               </button>
-            )
-          })}
-        </nav>
+            ))}
+          </nav>
+        )}
       </header>
 
       <main className="flex-1 px-3 pt-3 pb-4">
         {shownClips.length === 0 ? (
-          <p className="text-center text-muted py-16">{t.noSounds}</p>
+          <p className="text-center text-muted py-16">{searching && query.trim() ? t.noResults : t.noSounds}</p>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {shownClips.map((clip) => {
-              const playing = playingIds.has(clip.id)
-              return (
-                <button
-                  key={clip.id}
-                  type="button"
-                  onClick={() => act('playback.play', { clipId: clip.id })}
-                  className="min-h-[68px] rounded-lg bg-surface border text-left px-3 py-2.5 active:bg-elevated"
-                  style={{ borderColor: playing ? clip.color : 'var(--border-subtle)' }}
-                >
-                  <span className="block text-[15px] leading-snug text-primary line-clamp-2 break-words">{clip.name}</span>
-                </button>
-              )
-            })}
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+            {shownClips.map((clip) => (
+              <SoundButton
+                key={clip.id}
+                clip={clip}
+                voice={voiceByClip.get(clip.id)}
+                since={since}
+                compact={columns === 4}
+                onPlay={() => act('playback.play', { clipId: clip.id })}
+                onLongPress={() => {
+                  buzz()
+                  setSheet({ clip })
+                }}
+              />
+            ))}
           </div>
         )}
         {shownClips.length > 1 && (
-          <button
-            type="button"
-            onClick={() => act('playlist.start', { categoryId: currentCategory })}
-            className="mt-3 w-full h-11 rounded-lg border border-subtle text-secondary flex items-center justify-center gap-2"
-          >
-            <ListMusic className="w-4 h-4" />
-            {t.playAll}
-          </button>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => startList()}
+              className="flex-1 h-11 rounded-lg border border-subtle text-secondary flex items-center justify-center gap-2 active:bg-elevated"
+            >
+              <ListMusic className="w-4 h-4" />
+              {t.playAll}
+            </button>
+            <SquareToggle on={shuffleOn} label={t.shuffle} onClick={() => setListOptions(!shuffleOn, repeatOn)}>
+              <Shuffle className="w-4 h-4" />
+            </SquareToggle>
+            <SquareToggle on={repeatOn} label={t.repeat} onClick={() => setListOptions(shuffleOn, !repeatOn)}>
+              <Repeat className="w-4 h-4" />
+            </SquareToggle>
+          </div>
         )}
       </main>
 
-      <footer
-        className="sticky bottom-0 bg-surface border-t border-subtle px-3 pt-2.5"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}
-      >
+      <footer className="sticky bottom-0 bg-surface border-t border-subtle px-3 pt-2.5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}>
         {main && (
-          <div className="flex items-center gap-2 mb-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-primary">{main.name}</div>
-              <div className="text-[12px] text-muted tnum truncate">
-                {remaining(main)}
-                {voices.length > 1 && ` · +${voices.length - 1}`}
-                {playlist.active && ` · ${playlist.index + 1}/${playlist.count}`}
-                {playlist.active && playlist.nextName && ` · ${t.nextUp}: ${playlist.nextName}`}
-              </div>
-            </div>
-            {playlist.active && (
-              <IconButton label="prev" onClick={() => act('playlist.previous')}>
-                <SkipBack className="w-5 h-5" />
-              </IconButton>
-            )}
-            <IconButton label="pause" onClick={() => act('playback.pauseToggle', { voiceId: main.voiceId })}>
-              {main.isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
-            </IconButton>
-            {playlist.active ? (
-              <>
-                <IconButton label="next" onClick={() => act('playlist.next')}>
-                  <SkipForward className="w-5 h-5" />
-                </IconButton>
-                <IconButton label="stop list" onClick={() => act('playlist.stop')}>
-                  <X className="w-5 h-5" />
-                </IconButton>
-              </>
-            ) : (
-              <IconButton label="stop" onClick={() => act('playback.stopClip', { id: main.voiceId })}>
-                <X className="w-5 h-5" />
-              </IconButton>
-            )}
-          </div>
+          <NowPlaying
+            voice={main}
+            since={since}
+            extra={voices.length - 1}
+            playlist={playlist}
+            t={t}
+            onOpenList={() => setSheet('voices')}
+            act={act}
+          />
         )}
         <button
           type="button"
@@ -282,11 +307,422 @@ function RemoteApp() {
           {t.stopAll}
         </button>
       </footer>
+
+      {sheet === 'mixer' && (
+        <Sheet title={t.mixer} onClose={() => setSheet(null)} t={t}>
+          <MixerPanel state={state} t={t} act={act} />
+          <h3 className="text-[12.5px] text-muted mt-5 mb-2">{t.display}</h3>
+          <Line label={t.columns}>
+            <div className="flex rounded-md border border-subtle overflow-hidden">
+              {([2, 3, 4] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setColumns(n)}
+                  className={`w-11 h-9 tnum ${columns === n ? 'bg-elevated text-primary' : 'text-secondary'}`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </Line>
+          <Line label={t.haptics}>
+            <Switch checked={haptics} onChange={setHaptics} label={t.haptics} />
+          </Line>
+        </Sheet>
+      )}
+
+      {sheet === 'voices' && (
+        <Sheet title={t.nowPlaying} onClose={() => setSheet(null)} t={t}>
+          {voices.length === 0 ? (
+            <p className="text-muted py-6 text-center">—</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {voices.map((v) => {
+                const p = voiceProgress(v, since)
+                return (
+                  <li key={v.voiceId} className="flex items-center gap-2 py-1.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-primary">{v.name}</div>
+                      <Progress fraction={p.fraction} color={v.color} />
+                      <div className="text-[12px] text-muted tnum mt-1">-{formatTime(p.remainingSec)}</div>
+                    </div>
+                    <IconButton
+                      label={v.isPaused ? t.resume : t.pause}
+                      onClick={() => act('playback.pauseToggle', { voiceId: v.voiceId })}
+                    >
+                      {v.isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+                    </IconButton>
+                    <IconButton label={t.stop} onClick={() => act('playback.stopClip', { id: v.voiceId })}>
+                      <X className="w-5 h-5" />
+                    </IconButton>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Sheet>
+      )}
+
+      {sheet && typeof sheet === 'object' && (
+        <Sheet title={sheet.clip.name} onClose={() => setSheet(null)} t={t}>
+          <div className="flex flex-col gap-2">
+            <SheetAction
+              onClick={() => {
+                act('playback.play', { clipId: sheet.clip.id })
+                setSheet(null)
+              }}
+            >
+              <Play className="w-4 h-4" />
+              {t.play}
+            </SheetAction>
+            {voiceByClip.has(sheet.clip.id) && (
+              <SheetAction
+                onClick={() => {
+                  act('playback.stopClip', { id: sheet.clip.id })
+                  setSheet(null)
+                }}
+              >
+                <Square className="w-4 h-4" />
+                {t.stop}
+              </SheetAction>
+            )}
+            {shownClips.length > 1 && (
+              <SheetAction
+                onClick={() => {
+                  startList(sheet.clip.id)
+                  setSheet(null)
+                }}
+              >
+                <ListMusic className="w-4 h-4" />
+                {t.playFromHere}
+              </SheetAction>
+            )}
+          </div>
+        </Sheet>
+      )}
     </div>
   )
 }
 
-function ToggleChip({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
+function SoundButton({
+  clip,
+  voice,
+  since,
+  compact,
+  onPlay,
+  onLongPress,
+}: {
+  clip: RemoteClip
+  voice: RemoteVoice | undefined
+  since: number
+  compact: boolean
+  onPlay: () => void
+  onLongPress: () => void
+}) {
+  const timer = useRef<number | undefined>(undefined)
+  const fired = useRef(false)
+  const origin = useRef({ x: 0, y: 0 })
+  const cancel = () => window.clearTimeout(timer.current)
+  const progress = voice ? voiceProgress(voice, since) : null
+
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        fired.current = false
+        origin.current = { x: e.clientX, y: e.clientY }
+        timer.current = window.setTimeout(() => {
+          fired.current = true
+          onLongPress()
+        }, 450)
+      }}
+      onPointerMove={(e) => {
+        if (Math.abs(e.clientX - origin.current.x) + Math.abs(e.clientY - origin.current.y) > 10) cancel()
+      }}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onPointerLeave={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (!fired.current) onPlay()
+      }}
+      className={`relative overflow-hidden rounded-lg bg-surface border text-left active:bg-elevated ${
+        compact ? 'min-h-[56px] px-2 py-2' : 'min-h-[68px] px-3 py-2.5'
+      }`}
+      style={{ borderColor: voice ? clip.color : 'var(--border-subtle)' }}
+    >
+      <span className={`block leading-snug text-primary line-clamp-2 break-words ${compact ? 'text-[13px]' : 'text-[15px]'}`}>
+        {clip.name}
+      </span>
+      <span className="block mt-0.5 text-[11.5px] text-muted tnum truncate">
+        {progress ? `-${formatTime(progress.remainingSec)}` : clip.durationSec > 0 ? formatTime(clip.durationSec) : ''}
+        {clip.favorite && !compact && <Star className="inline w-3 h-3 ml-1.5 -mt-0.5" />}
+      </span>
+      {progress && (
+        <span className="absolute left-0 bottom-0 h-[3px]" style={{ width: `${progress.fraction * 100}%`, background: clip.color }} />
+      )}
+    </button>
+  )
+}
+
+function NowPlaying({
+  voice,
+  since,
+  extra,
+  playlist,
+  t,
+  onOpenList,
+  act,
+}: {
+  voice: RemoteVoice
+  since: number
+  extra: number
+  playlist: RemoteState['playlist']
+  t: RemoteText
+  onOpenList: () => void
+  act: (method: string, params?: unknown) => void
+}) {
+  const p = voiceProgress(voice, since)
+  const details = [
+    `-${formatTime(p.remainingSec)}`,
+    extra > 0 ? t.playingCount(extra + 1) : null,
+    playlist.active ? `${playlist.index + 1}/${playlist.count}` : null,
+    playlist.active && playlist.nextName ? `${t.nextUp}: ${playlist.nextName}` : null,
+  ].filter(Boolean)
+
+  return (
+    <div className="mb-2.5">
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={onOpenList} className="min-w-0 flex-1 text-left">
+          <div className="truncate text-primary">{voice.name}</div>
+          <div className="text-[12px] text-muted tnum truncate">{details.join(' · ')}</div>
+        </button>
+        {playlist.active && (
+          <IconButton label={t.previous} onClick={() => act('playlist.previous')}>
+            <SkipBack className="w-5 h-5" />
+          </IconButton>
+        )}
+        <IconButton label={voice.isPaused ? t.resume : t.pause} onClick={() => act('playback.pauseToggle', { voiceId: voice.voiceId })}>
+          {voice.isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+        </IconButton>
+        {playlist.active ? (
+          <>
+            <IconButton label={t.next} onClick={() => act('playlist.next')}>
+              <SkipForward className="w-5 h-5" />
+            </IconButton>
+            <IconButton label={t.stopList} onClick={() => act('playlist.stop')}>
+              <X className="w-5 h-5" />
+            </IconButton>
+          </>
+        ) : (
+          <IconButton label={t.stop} onClick={() => act('playback.stopClip', { id: voice.voiceId })}>
+            <X className="w-5 h-5" />
+          </IconButton>
+        )}
+      </div>
+      <Progress fraction={p.fraction} color={voice.color} />
+    </div>
+  )
+}
+
+function MixerPanel({ state, t, act }: { state: RemoteState; t: RemoteText; act: (method: string, params?: unknown) => void }) {
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const db = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`
+  return (
+    <div className="flex flex-col gap-4">
+      <Level
+        label={t.send}
+        value={state.sendVolume}
+        min={0}
+        max={1.5}
+        step={0.01}
+        format={pct}
+        disabled={state.soundboardMuted}
+        onChange={(value) => act('remote.setLevel', { target: 'send', value })}
+        toggle={<Switch checked={!state.soundboardMuted} onChange={() => act('sounds.toggleMute')} label={t.sounds} />}
+      />
+      {state.micPassthrough && (
+        <Level
+          label={t.micGain}
+          value={state.micGainDb}
+          min={-18}
+          max={18}
+          step={0.5}
+          format={db}
+          disabled={state.micMuted}
+          onChange={(value) => act('remote.setLevel', { target: 'mic', value })}
+          toggle={<Switch checked={!state.micMuted} onChange={() => act('mic.toggleMute')} label={t.mic} />}
+        />
+      )}
+      {state.browserOpen && (
+        <Level
+          label={t.browser}
+          value={state.browserVolume}
+          min={0}
+          max={1.5}
+          step={0.01}
+          format={pct}
+          disabled={!state.browserMixEnabled}
+          onChange={(value) => act('remote.setLevel', { target: 'browser', value })}
+          toggle={<Switch checked={state.browserMixEnabled} onChange={() => act('remote.toggle', { target: 'browserMix' })} label={t.browserMix} />}
+        />
+      )}
+      {state.micPassthrough && (
+        <Line label={t.ducking}>
+          <Switch checked={state.duckingEnabled} onChange={() => act('remote.toggle', { target: 'ducking' })} label={t.ducking} />
+        </Line>
+      )}
+    </div>
+  )
+}
+
+/** A fader that ignores the PC's value while the finger is on it, and sends at most every 120 ms. */
+function Level({
+  label,
+  value,
+  min,
+  max,
+  step,
+  format,
+  disabled,
+  onChange,
+  toggle,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step: number
+  format: (v: number) => string
+  disabled?: boolean
+  onChange: (v: number) => void
+  toggle: ReactNode
+}) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const lastSent = useRef(0)
+  const lastValue = useRef<number | null>(null)
+  const pending = useRef<number | undefined>(undefined)
+  const shown = draft ?? value
+
+  const send = (v: number, final: boolean) => {
+    window.clearTimeout(pending.current)
+    const wait = 120 - (performance.now() - lastSent.current)
+    if (final || wait <= 0) {
+      if (v === lastValue.current) return
+      lastSent.current = performance.now()
+      lastValue.current = v
+      onChange(v)
+    } else {
+      pending.current = window.setTimeout(() => send(v, true), wait)
+    }
+  }
+
+  const end = () => {
+    if (draft !== null) send(draft, true)
+    lastValue.current = null
+    // Hold the draft a moment so the slider doesn't jump back before the next poll arrives.
+    window.setTimeout(() => setDraft(null), 1200)
+  }
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-1.5">
+        <span className={`text-[14px] ${disabled ? 'text-muted' : 'text-primary'}`}>{label}</span>
+        <span className="text-[13px] text-muted tnum">{format(shown)}</span>
+        <div className="ml-auto">{toggle}</div>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={shown}
+        aria-label={label}
+        onChange={(e) => {
+          const v = Number(e.target.value)
+          setDraft(v)
+          send(v, false)
+        }}
+        onPointerUp={end}
+        onTouchEnd={end}
+        onKeyUp={end}
+        className={`w-full h-8 [accent-color:var(--accent)] ${disabled ? 'opacity-50' : ''}`}
+      />
+    </div>
+  )
+}
+
+function Progress({ fraction, color }: { fraction: number; color: string }) {
+  return (
+    <div className="h-[3px] mt-1.5 rounded-full bg-inset overflow-hidden">
+      <div className="h-full rounded-full" style={{ width: `${Math.min(100, fraction * 100)}%`, background: color }} />
+    </div>
+  )
+}
+
+function Sheet({ title, onClose, t, children }: { title: string; onClose: () => void; t: RemoteText; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 z-20 flex flex-col justify-end">
+      <button type="button" aria-label={t.close} className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-label={title}
+        className="relative max-h-[85dvh] overflow-y-auto rounded-t-xl bg-elevated border-t border-strong px-4 pt-3"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}
+      >
+        <div className="flex items-center mb-3">
+          <h2 className="text-[16px] font-semibold text-primary truncate">{title}</h2>
+          <div className="ml-auto -mr-2">
+            <IconButton label={t.close} onClick={onClose}>
+              <X className="w-5 h-5" />
+            </IconButton>
+          </div>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function SheetAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="h-12 rounded-lg border border-subtle px-4 flex items-center gap-3 text-primary active:bg-surface">
+      {children}
+    </button>
+  )
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 min-h-11">
+      <span className="text-[14px] text-primary flex-1">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative w-11 h-6 rounded-full transition-colors ${checked ? 'bg-[var(--accent-strong)]' : 'bg-inset border border-strong'}`}
+    >
+      <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-[left] ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+    </button>
+  )
+}
+
+function ToggleChip({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -303,11 +739,29 @@ function ToggleChip({ on, label, onClick, children }: { on: boolean; label: stri
   )
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function SquareToggle({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      className={`w-11 h-11 shrink-0 rounded-lg border grid place-items-center ${
+        on ? 'border-strong bg-elevated text-accent' : 'border-subtle text-muted'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={label}
+      title={label}
       onClick={onClick}
       className="w-11 h-11 shrink-0 rounded-lg grid place-items-center text-secondary active:bg-elevated"
     >

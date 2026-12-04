@@ -75,7 +75,10 @@ public sealed class WebBridgeHandler
         "playlist.stop",
         "categories.setActive",
         "mic.toggleMute",
-        "sounds.toggleMute"
+        "sounds.toggleMute",
+        "playlist.setOptions",
+        "remote.setLevel",
+        "remote.toggle"
     };
 
     public WebBridgeHandler(
@@ -475,7 +478,17 @@ public sealed class WebBridgeHandler
             activeCategoryId = s.HotkeyCategoryId,
             micMuted = s.MicMuted,
             soundboardMuted = s.SoundboardMuted,
-            language = s.Language
+            language = s.Language,
+            theme = s.Theme,
+            sendVolume = s.VirtualOutputVolume,
+            micGainDb = s.MicGainDb,
+            micPassthrough = s.MicPassthroughEnabled,
+            browserVolume = s.BrowserVolume,
+            browserMixEnabled = s.BrowserMixEnabled,
+            browserOpen = _windowHost.GetBrowserState().IsOpen,
+            duckingEnabled = s.DuckingEnabled,
+            playlistShuffle = s.PlaylistShuffle,
+            playlistRepeat = s.PlaylistRepeat
         };
     }
 
@@ -631,6 +644,37 @@ public sealed class WebBridgeHandler
             {
                 var categoryId = GetRequiredString(p, "categoryId");
                 SetActiveCategory(categoryId, GetOptionalString(p, "source") ?? "remote");
+                return true;
+            }
+
+            case "remote.setLevel":
+            {
+                // Only the faders the phone shows, each clamped to the range the dock allows.
+                string target = GetRequiredString(p, "target");
+                double value = p?.TryGetProperty("value", out var v) == true && v.TryGetDouble(out var d) && double.IsFinite(d)
+                    ? d
+                    : throw new ArgumentException("value");
+                var next = target switch
+                {
+                    "send" => MutateSettings(st => st.VirtualOutputVolume = (float)Math.Clamp(value, 0, 1.5)),
+                    "browser" => MutateSettings(st => st.BrowserVolume = (float)Math.Clamp(value, 0, 1.5)),
+                    "mic" => MutateSettings(st => st.MicGainDb = (float)Math.Clamp(Math.Round(value * 2) / 2, -18, 18)),
+                    _ => throw new ArgumentException($"Unknown level: {target}")
+                };
+                _audioEngine.ApplySettings(next);
+                return true;
+            }
+
+            case "remote.toggle":
+            {
+                string target = GetRequiredString(p, "target");
+                var next = target switch
+                {
+                    "browserMix" => MutateSettings(st => st.BrowserMixEnabled = !st.BrowserMixEnabled),
+                    "ducking" => MutateSettings(st => st.DuckingEnabled = !st.DuckingEnabled),
+                    _ => throw new ArgumentException($"Unknown switch: {target}")
+                };
+                _audioEngine.ApplySettings(next);
                 return true;
             }
 
