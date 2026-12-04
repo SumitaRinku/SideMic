@@ -679,8 +679,11 @@ public sealed class AudioEngine : IDisposable
         _micProvider.Read(_virtMicBuf, 0, count);
 
         var s = _settings;
-        // Pre-fader tee to Monitor Bus (soundboard clips only — browser already plays locally to speakers)
-        if (Volatile.Read(ref _monitorOut) is not null)
+        // Tee to Monitor Bus (soundboard clips only — browser already plays locally to speakers).
+        // Pre-fader by default; post-fader (written after the gain loop) when the monitor follows the send volume.
+        bool teeToMonitor = Volatile.Read(ref _monitorOut) is not null;
+        bool postFaderTee = s.MonitorFollowsSendVolume;
+        if (teeToMonitor && !postFaderTee)
         {
             if (s.SoundboardMuted)
             {
@@ -735,6 +738,11 @@ public sealed class AudioEngine : IDisposable
             buffer[offset + i + 1] = AudioMath.SoftClip(sbR + brR + _virtMicBuf[i + 1]);
         }
 
+        if (teeToMonitor && postFaderTee)
+        {
+            _monitorTeeRing.Write(_virtSbBuf.AsSpan(0, count));
+        }
+
         var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_virtSbBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
         Volatile.Write(ref _soundboardPeak, sbPeak);
         Volatile.Write(ref _soundboardRms, sbRms);
@@ -770,6 +778,12 @@ public sealed class AudioEngine : IDisposable
             if (s.SoundboardMuted)
             {
                 Array.Clear(_monTeeBuf, 0, count);
+            }
+            else if (s.MonitorFollowsSendVolume)
+            {
+                // No virtual mic open: nothing is sent, but keep the fader audible so the setting behaves the same.
+                float sendVol = Math.Clamp(s.VirtualOutputVolume, 0f, 1.5f);
+                for (int i = 0; i < count; i++) _monTeeBuf[i] *= sendVol;
             }
 
             var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_monTeeBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));

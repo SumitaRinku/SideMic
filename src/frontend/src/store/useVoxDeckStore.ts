@@ -72,6 +72,7 @@ interface VoxDeckStore {
   normalizeAllClips: () => Promise<number>
   createCategory: (name: string, color: string) => Promise<void>
   deleteCategory: (categoryId: string) => Promise<void>
+  renameCategory: (categoryId: string, name: string) => Promise<void>
   playClip: (clipId: string, localPreviewOnly?: boolean) => Promise<void>
   releaseHoldClip: (clipId: string) => Promise<void>
   stopClip: (id: string) => Promise<void>
@@ -95,6 +96,7 @@ const defaultSettings: AppSettings = {
   monitorDeviceId: null,
   monitorEnabled: true,
   monitorVolume: 0.85,
+  monitorFollowsSendVolume: false,
   duckingEnabled: false,
   duckingAmountDb: -12,
   normalizeTargetDb: -14,
@@ -442,6 +444,18 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   createCategory: async (name, color) => {
     const cat = await guard(get, () => api.createCategory(name, color), null)
     if (cat) set((s) => ({ categories: [...s.categories, cat] }))
+  },
+
+  renameCategory: async (categoryId, name) => {
+    const trimmed = name.trim()
+    const current = get().categories.find((c) => c.id === categoryId)
+    if (!current || !trimmed || trimmed === current.name) return
+    set((s) => ({ categories: s.categories.map((c) => (c.id === categoryId ? { ...c, name: trimmed } : c)) }))
+    const saved = await guard(get, () => api.updateCategory({ ...current, name: trimmed }), null)
+    if (!saved && bridge.isNativeHost) {
+      // Roll back the optimistic rename if the host rejected it.
+      set((s) => ({ categories: s.categories.map((c) => (c.id === categoryId ? current : c)) }))
+    }
   },
 
   deleteCategory: async (categoryId) => {

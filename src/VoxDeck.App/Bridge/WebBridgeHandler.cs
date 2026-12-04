@@ -753,6 +753,8 @@ public sealed class WebBridgeHandler
             case "categories.update":
             {
                 var cat = DeserializeRequired<Category>(p, "category");
+                cat.Name = cat.Name?.Trim() ?? string.Empty;
+                if (cat.Name.Length == 0) throw new ArgumentException("分类名称不能为空。");
                 lock (_stateLock)
                 {
                     var idx = _library.Categories.FindIndex(c => c.Id == cat.Id);

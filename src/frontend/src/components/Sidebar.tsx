@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Cable, FolderPlus, Globe, Layers, Plus, Settings, Sparkles, Star, Trash2 } from 'lucide-react'
+import { Cable, FolderPlus, Globe, Layers, Pencil, Plus, Settings, Sparkles, Star, Trash2 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
@@ -22,6 +22,7 @@ export function Sidebar() {
   const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
   const createCategory = useVoxDeckStore((s) => s.createCategory)
   const deleteCategory = useVoxDeckStore((s) => s.deleteCategory)
+  const renameCategory = useVoxDeckStore((s) => s.renameCategory)
   const updateClip = useVoxDeckStore((s) => s.updateClip)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
@@ -33,6 +34,8 @@ export function Sidebar() {
   const [addingCat, setAddingCat] = useState(false)
   const [newCatName, setNewCatName] = useState('')
   const [dragOverCatId, setDragOverCatId] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameText, setRenameText] = useState('')
   const t = useT(language)
 
   const { favoriteCount, categoryCounts } = useMemo(() => {
@@ -139,6 +142,44 @@ export function Sidebar() {
               const active = selectedFilter === cat.id
               const isDropTarget = dragOverCatId === cat.id
 
+              if (renamingId === cat.id) {
+                const finish = (commit: boolean) => {
+                  if (commit) void renameCategory(cat.id, renameText)
+                  setRenamingId(null)
+                }
+                return (
+                  <form
+                    key={cat.id}
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      finish(true)
+                    }}
+                  >
+                    <input
+                      autoFocus
+                      value={renameText}
+                      onChange={(e) => setRenameText(e.target.value)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onBlur={() => finish(true)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault()
+                          finish(false)
+                        }
+                      }}
+                      maxLength={40}
+                      aria-label={t.renameCategory}
+                      className="field w-full h-8"
+                    />
+                  </form>
+                )
+              }
+
+              const startRename = () => {
+                setRenameText(cat.name)
+                setRenamingId(cat.id)
+              }
+
               return (
                 <div
                   key={cat.id}
@@ -159,23 +200,46 @@ export function Sidebar() {
                     <span className="w-4 flex justify-center shrink-0">
                       <span className="w-2 h-2 rounded-[3px]" style={{ backgroundColor: cat.color }} />
                     </span>
-                    <span className="truncate">{cat.name}</span>
+                    <span
+                      className="truncate"
+                      title={cat.name}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation()
+                        startRename()
+                      }}
+                    >
+                      {cat.name}
+                    </span>
                   </span>
 
-                  <span className="flex items-center gap-1 shrink-0">
-                    {cat.id !== 'default' && (
+                  <span className="flex items-center gap-0.5 shrink-0">
+                    <span className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5">
                       <button
                         type="button"
+                        title={t.renameCategory}
                         onClick={(e) => {
                           e.stopPropagation()
-                          void deleteCategory(cat.id)
+                          startRename()
                         }}
-                        className="flex w-5 h-5 items-center justify-center rounded text-muted opacity-40 group-hover:opacity-100 focus-visible:opacity-100 hover:text-danger cursor-pointer"
+                        className="flex w-5 h-5 items-center justify-center rounded text-muted hover:text-primary cursor-pointer"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Pencil className="w-3 h-3" />
                       </button>
-                    )}
-                    <span className="text-[11px] text-muted tnum">{count}</span>
+                      {cat.id !== 'default' && (
+                        <button
+                          type="button"
+                          title={t.deleteCategory}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void deleteCategory(cat.id)
+                          }}
+                          className="flex w-5 h-5 items-center justify-center rounded text-muted hover:text-danger cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                    <span className="w-5 text-right text-[11px] text-muted tnum">{count}</span>
                   </span>
                 </div>
               )

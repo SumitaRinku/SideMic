@@ -56,6 +56,7 @@ export interface AppSettings {
   monitorDeviceId: string | null
   monitorEnabled: boolean
   monitorVolume: number
+  monitorFollowsSendVolume: boolean
   duckingEnabled: boolean
   duckingAmountDb: number
   normalizeTargetDb: number
