@@ -7,6 +7,7 @@
     <!-- Release builds get the version from the git tag (see .github/workflows/release.yml). -->
     <Version>1.5.1</Version>
     <Product>VoxDeck</Product>
+    <Copyright>Copyright (C) 2026 VoxDeck contributors. Licensed under GPL-2.0-only.</Copyright>
     <RootNamespace>VoxDeck.App</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
@@ -21,6 +22,11 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\VoxDeck.ico" LogicalName="Assets/VoxDeck.ico" />
+  </ItemGroup>
+
+  <!-- GPL: binaries ship with the license text. -->
+  <ItemGroup>
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
