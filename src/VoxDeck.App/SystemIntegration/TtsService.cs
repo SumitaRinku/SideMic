@@ -13,8 +13,10 @@ public sealed class TtsVoice
     public string Language { get; set; } = string.Empty;
     /// <summary>Female, Male or empty.</summary>
     public string Gender { get; set; } = string.Empty;
-    /// <summary>windows, or the neural model: kokoro, aishell3.</summary>
+    /// <summary>windows, or the neural model: kokoro, aishell3, custom.</summary>
     public string Engine { get; set; } = "windows";
+    /// <summary>For imported models: the model's name, shown in place of the engine.</summary>
+    public string Model { get; set; } = string.Empty;
 }
 
 /// <summary>

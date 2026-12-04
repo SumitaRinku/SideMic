@@ -130,3 +130,95 @@ public class NeuralTtsLiveTests
         foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
     }
 }
+
+public class CustomModelDetectionTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"VoxDeck_Detect_{Guid.NewGuid():N}");
+
+    public CustomModelDetectionTests() => Directory.CreateDirectory(_dir);
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch { }
+    }
+
+    private void Touch(params string[] names)
+    {
+        foreach (var n in names) File.WriteAllText(Path.Combine(_dir, n), "x");
+    }
+
+    [Fact]
+    public void Piper_IsVits_WithRulesInOrder()
+    {
+        Touch("zh_CN-xiao_ya-medium.onnx", "zh_CN-xiao_ya-medium.onnx.json", "tokens.txt", "lexicon.txt", "number.fst", "date.fst", "phone.fst", "new_heteronym.fst");
+        var spec = NeuralTts.DetectModel(_dir);
+        Assert.Equal("vits", spec.Kind);
+        Assert.EndsWith("zh_CN-xiao_ya-medium.onnx", spec.Model);
+        Assert.Single(spec.Lexicons);
+        Assert.Equal(["phone.fst", "date.fst", "number.fst", "new_heteronym.fst"], spec.RuleFsts.Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Kokoro_IsDetected_AndKeepsOneEnglishLexicon()
+    {
+        Touch("model.onnx", "voices.bin", "tokens.txt", "lexicon-gb-en.txt", "lexicon-us-en.txt", "lexicon-zh.txt");
+        var spec = NeuralTts.DetectModel(_dir);
+        Assert.Equal("kokoro", spec.Kind);
+        Assert.Equal(["lexicon-us-en.txt", "lexicon-zh.txt"], spec.Lexicons.Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void RawPiper_WithoutTokens_IsExplained()
+    {
+        Touch("voice.onnx", "voice.onnx.json");
+        var ex = Assert.Throws<InvalidDataException>(() => NeuralTts.DetectModel(_dir));
+        Assert.Contains("tokens.txt", ex.Message);
+    }
+
+    [Fact]
+    public void ModelsNeedingAVocoder_AreRefused()
+    {
+        Touch("model-steps-3.onnx", "vocos-22khz-univ.onnx", "tokens.txt");
+        Assert.Throws<InvalidDataException>(() => NeuralTts.DetectModel(_dir));
+    }
+}
+
+public class CustomModelImportLiveTests
+{
+    /// <summary>Opt-in: VOXDECK_NEURAL_TEST_ROOT (with the runtime fetched) and VOXDECK_PIPER_ARCHIVE.</summary>
+    [Fact]
+    public async Task ImportsAnArchive_ListsItsVoice_AndSpeaks()
+    {
+        string? root = Environment.GetEnvironmentVariable("VOXDECK_NEURAL_TEST_ROOT");
+        string? archive = Environment.GetEnvironmentVariable("VOXDECK_PIPER_ARCHIVE");
+        if (root is null || archive is null) return;
+
+        using var neural = new NeuralTts(root);
+        neural.CheckModel = neural.CheckInProcess;
+        foreach (var old in neural.GetCustomModels()) neural.RemoveCustom(old.Id);
+
+        var done = new TaskCompletionSource();
+        neural.CustomChanged += () =>
+        {
+            if (!neural.GetImportState().Busy) done.TrySetResult();
+        };
+        neural.StartImport(archive);
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(5));
+
+        var state = neural.GetImportState();
+        Assert.Null(state.Error);
+        var model = Assert.Single(neural.GetCustomModels());
+        Assert.Equal("vits", model.Kind);
+        Assert.Equal(1, model.Speakers);
+        Assert.Equal("zh_CN-xiao_ya-medium-int8", model.Name);
+
+        var voice = Assert.Single(neural.GetVoices(), v => v.Engine == "custom");
+        string wav = Path.Combine(root, "custom-test.wav");
+        await neural.SynthesizeToWavAsync(voice.Id, "这是导入的模型。", 1f, wav);
+        Assert.True(new FileInfo(wav).Length > 20_000);
+
+        neural.RenameCustom(model.Id, "小雅");
+        Assert.Equal("小雅", neural.GetCustomModels().Single().Name);
+        neural.RemoveCustom(model.Id);
+        Assert.Empty(neural.GetCustomModels());
+    }
+}

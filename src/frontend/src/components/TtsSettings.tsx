@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Download, Loader2, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { api } from '../api/bridge'
+import { Check, Download, FolderOpen, Loader2, Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { api, bridge } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { AppSettings, NeuralPackState, TtsRole } from '../types/voxdeck'
+import type { AppSettings, CustomModelInfo, GsvImportRequest, GsvStatus, NeuralPackState, TtsRole, TtsVoice } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { Row, Section, Select, SliderRow } from './ui'
 import { engineLabel, formatMb, roleSummary, useTtsVoices, voiceDisplayName, voiceLanguage } from './tts'
@@ -23,9 +23,13 @@ export function TtsSettings() {
   const [engine, setEngine] = useState('all')
   const [gender, setGender] = useState('all')
 
+  const loadCustom = useVoxDeckStore((s) => s.loadCustomTts)
+  const customCount = useVoxDeckStore((s) => s.customTts.models.length)
+
   useEffect(() => {
     void loadPacks()
-  }, [loadPacks])
+    void loadCustom()
+  }, [loadPacks, loadCustom])
 
   // Tuning by hand means the settings no longer match a saved character.
   const tune = (partial: Partial<AppSettings>, immediate = false) =>
@@ -43,7 +47,10 @@ export function TtsSettings() {
   )
   const genderLabel = (g: string) => (g === 'Female' ? t.ttsFemale : g === 'Male' ? t.ttsMale : '')
   const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
-  const anyNeural = packs.some((p) => p.installed)
+  const anyNeural = packs.some((p) => p.installed) || customCount > 0
+  // An imported model with one voice is named after the model: say where it came from instead.
+  const source = (v: TtsVoice) =>
+    v.engine === 'custom' ? (v.name === v.model ? t.ttsImportedEngine : (v.model ?? '')) : engineLabel(v.engine)
 
   return (
     <>
@@ -54,6 +61,8 @@ export function TtsSettings() {
           return pack ? <PackRow key={id} pack={pack} t={t} /> : null
         })}
       </Section>
+
+      <CustomModelsSection t={t} />
 
       <Section
         title={t.tts}
@@ -80,7 +89,7 @@ export function TtsSettings() {
                 <div className="seg">
                   {['all', ...engines].map((e) => (
                     <button key={e} type="button" className="seg-item" data-active={engine === e} onClick={() => setEngine(e)}>
-                      {e === 'all' ? t.ttsAllEngines : engineLabel(e)}
+                      {e === 'all' ? t.ttsAllEngines : engineLabel(e, t.ttsImportedEngine)}
                     </button>
                   ))}
                 </div>
@@ -112,7 +121,7 @@ export function TtsSettings() {
                     <span className="w-4 shrink-0 text-accent">{selected && <Check className="w-3.5 h-3.5" />}</span>
                     <span className="text-[13px] text-primary">{voiceDisplayName(v, t)}</span>
                     <span className="text-[12px] text-muted truncate">
-                      {[engineLabel(v.engine), genderLabel(v.gender), voiceLanguage(v, settings.language)].filter(Boolean).join(' · ')}
+                      {[source(v), genderLabel(v.gender), voiceLanguage(v, settings.language)].filter(Boolean).join(' · ')}
                     </span>
                     <button
                       type="button"
@@ -191,6 +200,337 @@ export function TtsSettings() {
 
       <RolesSection />
     </>
+  )
+}
+
+function CustomModelsSection({ t }: { t: T }) {
+  const { models, import: state } = useVoxDeckStore((s) => s.customTts)
+  const setCustom = useVoxDeckStore((s) => s.setCustomTts)
+  const [gsvOpen, setGsvOpen] = useState(false)
+  const stage =
+    state.stage === 'runtime'
+      ? t.ttsImportRuntime
+      : state.stage === 'starting'
+        ? t.gsvStarting
+        : state.stage === 'checking'
+          ? t.ttsImportChecking
+          : t.ttsImportCopying
+  const anyGsv = models.some((m) => m.kind === 'gpt-sovits')
+
+  const startImport = async () => {
+    const next = await callSafe(api.customTtsImport())
+    if (next) setCustom(next)
+  }
+
+  return (
+    <Section
+      title={t.ttsCustom}
+      action={
+        <div className="flex gap-1">
+          <button type="button" onClick={() => void startImport()} disabled={state.busy} title={t.ttsImportOnnxHint} className="btn btn-outline h-7">
+            {state.busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderOpen className="w-3.5 h-3.5" />}
+            <span>{t.ttsImport}</span>
+          </button>
+          <button type="button" onClick={() => setGsvOpen((o) => !o)} disabled={state.busy} className="btn btn-outline h-7" data-active={gsvOpen}>
+            <Plus className="w-3.5 h-3.5" />
+            <span>{t.gsvImport}</span>
+          </button>
+        </div>
+      }
+    >
+      <p className="text-[12px] text-muted leading-snug pb-2">{t.ttsCustomHint}</p>
+      {state.busy && (
+        <p className="text-[12px] text-muted py-1 flex items-center gap-2">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          {stage}
+        </p>
+      )}
+      {!state.busy && state.error && <p className="text-[12px] text-danger leading-snug py-1">{state.error}</p>}
+      {!state.busy && !state.error && state.warning && <p className="text-[12px] text-warning leading-snug py-1">{state.warning}</p>}
+      {gsvOpen && <GsvImportForm t={t} onDone={() => setGsvOpen(false)} />}
+      {models.map((m) => (
+        <CustomModelRow key={m.id} model={m} t={t} />
+      ))}
+      {(gsvOpen || anyGsv) && <GsvServerPanel t={t} />}
+    </Section>
+  )
+}
+
+const gsvLanguages = ['zh', 'en', 'ja', 'yue', 'ko'] as const
+
+/** GPT-SoVITS: two weight files and a 3-10 s reference clip with what it says. */
+function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
+  const setCustom = useVoxDeckStore((s) => s.setCustomTts)
+  const [form, setForm] = useState<GsvImportRequest>({ name: '', gptPath: '', sovitsPath: '', refAudioPath: '', refText: '', refLang: 'zh' })
+  const set = (partial: Partial<GsvImportRequest>) => setForm((f) => ({ ...f, ...partial }))
+
+  const pick = async (kind: 'gpt' | 'sovits' | 'audio') => {
+    const near = form.gptPath || form.sovitsPath || form.refAudioPath || undefined
+    const r = await callSafe(api.gsvPickFile(kind, near))
+    if (!r?.path) return
+    const path = r.path
+    const g = r.guess ?? {}
+    setForm((f) => {
+      const next = { ...f }
+      if (kind === 'gpt') next.gptPath = path
+      if (kind === 'sovits') next.sovitsPath = path
+      if (kind === 'audio') {
+        next.refAudioPath = path
+        next.refText = refTextFromName(path)
+      }
+      // Fill what is still empty from files lying next to the picked one.
+      if (!next.gptPath && g.gptPath) next.gptPath = g.gptPath
+      if (!next.sovitsPath && g.sovitsPath) next.sovitsPath = g.sovitsPath
+      if (!next.refAudioPath && g.refAudioPath) {
+        next.refAudioPath = g.refAudioPath
+        next.refText = g.refText ?? ''
+      }
+      if (!next.name && g.name) next.name = g.name
+      return next
+    })
+  }
+
+  const ready = form.gptPath && form.sovitsPath && form.refAudioPath && form.refText.trim()
+  const submit = async () => {
+    const next = await callSafe(api.gsvImport({ ...form, refText: form.refText.trim() }))
+    if (next) {
+      setCustom(next)
+      onDone()
+    }
+  }
+
+  const fileRow = (label: string, hint: string, value: string, kind: 'gpt' | 'sovits' | 'audio') => (
+    <div className="flex items-center gap-3 min-h-9">
+      <span className="w-[116px] shrink-0 text-[12.5px] text-secondary">{label}</span>
+      <span className={`flex-1 min-w-0 truncate text-[12px] ${value ? 'text-primary' : 'text-muted'}`} title={value}>
+        {value ? baseName(value) : hint}
+      </span>
+      <button type="button" onClick={() => void pick(kind)} className="btn btn-outline h-7">
+        <FolderOpen className="w-3.5 h-3.5" />
+        <span>{t.gsvChoose}</span>
+      </button>
+    </div>
+  )
+
+  return (
+    <div className="my-2 p-3 rounded-lg border border-subtle bg-[var(--bg-hover)] flex flex-col gap-1">
+      <div className="text-[13px] text-primary pb-1">{t.gsvFormTitle}</div>
+      {fileRow(t.gsvGpt, '.ckpt', form.gptPath, 'gpt')}
+      {fileRow(t.gsvSovits, '.pth', form.sovitsPath, 'sovits')}
+      {fileRow(t.gsvRefAudio, t.gsvRefAudioHint, form.refAudioPath, 'audio')}
+      <div className="flex items-center gap-3 min-h-9">
+        <span className="w-[116px] shrink-0 text-[12.5px] text-secondary">{t.gsvRefText}</span>
+        <input
+          value={form.refText}
+          onChange={(e) => set({ refText: e.target.value })}
+          placeholder={t.gsvRefTextHint}
+          className="field h-8 flex-1 min-w-0 select-text"
+        />
+        <Select value={form.refLang} onChange={(refLang) => set({ refLang })} className="w-[96px] shrink-0">
+          {gsvLanguages.map((l) => (
+            <option key={l} value={l}>
+              {t.gsvLang[l]}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex items-center gap-3 min-h-9">
+        <span className="w-[116px] shrink-0 text-[12.5px] text-secondary">{t.gsvName}</span>
+        <input value={form.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} className="field h-8 flex-1 min-w-0 select-text" />
+      </div>
+      <div className="flex items-center gap-2 pt-1">
+        <span className="text-[11.5px] text-muted leading-snug flex-1">{t.gsvConsent}</span>
+        <button type="button" onClick={onDone} className="btn btn-outline h-7">
+          {t.ttsCancel}
+        </button>
+        <button type="button" onClick={() => void submit()} disabled={!ready} className="btn btn-primary h-7">
+          {t.gsvDoImport}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Where VoxDeck finds the user's GPT-SoVITS, and whether it is up. */
+function GsvServerPanel({ t }: { t: T }) {
+  const settings = useVoxDeckStore((s) => s.settings)
+  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const [status, setStatus] = useState<GsvStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [url, setUrl] = useState(settings.ttsGsvUrl)
+  const [folderError, setFolderError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!bridge.isNativeHost) {
+      setStatus({ reachable: false, starting: false, launched: false, canLaunch: false })
+      return
+    }
+    void callSafe(api.gsvStatus()).then((s) => s && setStatus(s))
+    return bridge.on<GsvStatus>('gsvStatus', setStatus)
+  }, [settings.ttsGsvUrl, settings.ttsGsvFolder])
+
+  const run = async (call: () => Promise<GsvStatus>) => {
+    setBusy(true)
+    const s = await callSafe(call())
+    if (s) setStatus(s)
+    setBusy(false)
+  }
+
+  const commitUrl = () => {
+    const v = url.trim() || 'http://127.0.0.1:9880'
+    setUrl(v)
+    if (v !== settings.ttsGsvUrl) void updateSettings({ ttsGsvUrl: v }, true)
+  }
+
+  const pickFolder = async () => {
+    const r = await callSafe(api.gsvPickFolder())
+    if (!r?.folder) return
+    setFolderError(r.error)
+  }
+
+  const starting = busy || status?.starting
+  const dot = status?.reachable ? 'bg-[var(--success)]' : starting ? 'bg-[var(--warning)]' : 'bg-[var(--border-strong)]'
+  const label = status?.reachable ? t.gsvConnected : starting ? t.gsvStarting : t.gsvNotRunning
+
+  return (
+    <div className="mt-2 pt-2 border-t border-subtle flex flex-col gap-1">
+      <div className="flex items-center gap-2 min-h-9">
+        <span className="text-[13px] text-primary">GPT-SoVITS</span>
+        <span className={`w-2 h-2 rounded-full ${dot}`} />
+        <span className="text-[12px] text-muted">{label}</span>
+        <div className="ml-auto flex gap-1">
+          {status?.launched ? (
+            <button type="button" onClick={() => void run(api.gsvStop)} disabled={busy} className="btn btn-outline h-7">
+              <X className="w-3.5 h-3.5" />
+              <span>{t.gsvStop}</span>
+            </button>
+          ) : (
+            !status?.reachable && (
+              <button type="button" onClick={() => void run(api.gsvStart)} disabled={starting || !status?.canLaunch} title={status?.canLaunch ? undefined : t.gsvNeedFolder} className="btn btn-outline h-7">
+                {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{t.gsvStart}</span>
+              </button>
+            )
+          )}
+          <button type="button" onClick={() => void run(api.gsvStatus)} disabled={busy} title={t.gsvCheck} className="icon-btn">
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+      {!status?.reachable && status?.error && (
+        <p className="text-[12px] text-danger leading-snug">
+          {status.error}{' '}
+          <button type="button" className="underline" onClick={() => void callSafe(api.gsvOpenLog())}>
+            {t.gsvLog}
+          </button>
+        </p>
+      )}
+      <Row label={t.gsvUrl} hint={t.gsvUrlHint}>
+        <input
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onBlur={commitUrl}
+          onKeyDown={(e) => e.key === 'Enter' && commitUrl()}
+          className="field h-8 w-[200px] select-text tnum"
+        />
+      </Row>
+      <Row label={t.gsvFolder} hint={settings.ttsGsvFolder || t.gsvFolderHint}>
+        <div className="flex gap-1">
+          {settings.ttsGsvFolder && (
+            <button type="button" onClick={() => void updateSettings({ ttsGsvFolder: '' }, true)} title={t.ttsRemove} className="icon-btn">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button type="button" onClick={() => void pickFolder()} className="btn btn-outline h-7">
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>{t.gsvChoose}</span>
+          </button>
+        </div>
+      </Row>
+      {folderError && <p className="text-[12px] text-danger leading-snug">{folderError}</p>}
+    </div>
+  )
+}
+
+const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
+
+/** Shared clips are named after what they say: "【开心】今天天气真好.wav" -> "今天天气真好". */
+function refTextFromName(path: string) {
+  return baseName(path)
+    .replace(/\.[^.]+$/, '')
+    .replace(/^\s*(【[^】]*】|\[[^\]]*\]|\([^)]*\))\s*/, '')
+    .trim()
+}
+
+function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
+  const setCustom = useVoxDeckStore((s) => s.setCustomTts)
+  const [confirming, setConfirming] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(model.name)
+
+  const rename = async () => {
+    setEditing(false)
+    const trimmed = name.trim()
+    if (!trimmed || trimmed === model.name) {
+      setName(model.name)
+      return
+    }
+    const next = await callSafe(api.customTtsRename(model.id, trimmed))
+    if (next) setCustom(next)
+  }
+
+  return (
+    <div className="flex items-center gap-3 py-2">
+      <div className="min-w-0 flex-1">
+        {editing ? (
+          <input
+            autoFocus
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => void rename()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void rename()
+              if (e.key === 'Escape') {
+                setName(model.name)
+                setEditing(false)
+              }
+            }}
+            className="field h-7 w-full max-w-[280px] select-text"
+          />
+        ) : (
+          <div className="text-[13px] text-primary truncate">{model.name}</div>
+        )}
+        <div className="text-[12px] text-muted truncate">
+          {(model.kind === 'gpt-sovits'
+            ? ['GPT-SoVITS', model.refText ? `“${model.refText}”` : '', formatMb(model.sizeBytes)]
+            : [model.kind === 'kokoro' ? 'Kokoro' : 'VITS', t.ttsCustomVoices(model.speakers), formatMb(model.sizeBytes)]
+          )
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      </div>
+      <button type="button" onClick={() => setEditing(true)} title={t.ttsRename} className="icon-btn">
+        <Pencil className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={async () => {
+          if (!confirming) {
+            setConfirming(true)
+            window.setTimeout(() => setConfirming(false), 3000)
+            return
+          }
+          setConfirming(false)
+          const next = await callSafe(api.customTtsRemove(model.id))
+          if (next) setCustom(next)
+        }}
+        className={`btn h-7 ${confirming ? 'btn-danger' : 'btn-outline'}`}
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+        <span>{confirming ? t.ttsRemoveConfirm : t.ttsRemove}</span>
+      </button>
+    </div>
   )
 }
 

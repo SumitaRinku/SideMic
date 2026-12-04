@@ -410,7 +410,11 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
-    public string PlayClip(SoundClip clip, bool localPreviewOnly = false, bool forceRestart = false)
+    /// <param name="noTransition">
+    /// Play as is, ignoring the fade-in / fade-out setting: speech must not lose its first syllable
+    /// or cut the sounds already playing.
+    /// </param>
+    public string PlayClip(SoundClip clip, bool localPreviewOnly = false, bool forceRestart = false, bool noTransition = false)
     {
         if (VoiceFactory is null && !File.Exists(clip.FilePath))
         {
@@ -418,7 +422,7 @@ public sealed class AudioEngine : IDisposable
         }
 
         var s = _settings;
-        var mode = s.TransitionMode;
+        var mode = noTransition ? TransitionMode.None : s.TransitionMode;
         double transMs = Math.Clamp(s.TransitionDurationSec, 0.2, 5.0) * 1000.0;
 
         if (!localPreviewOnly)

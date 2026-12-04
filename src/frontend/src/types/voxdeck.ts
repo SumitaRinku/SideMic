@@ -110,6 +110,8 @@ export interface AppSettings {
   ttsRoles: TtsRole[]
   ttsActiveRoleId: string
   ttsNeuralKeepAliveMin: number
+  ttsGsvUrl: string
+  ttsGsvFolder: string
 }
 
 export interface PlaylistState {
@@ -280,8 +282,58 @@ export interface TtsVoice {
   /** Culture name such as zh-CN; empty when the voice doesn't say. */
   language: string
   gender: string
-  /** windows, or the neural model: kokoro, aishell3 */
+  /** windows, or the neural model: kokoro, aishell3, custom */
   engine: string
+  /** Imported models: the model's name. */
+  model?: string
+}
+
+export interface CustomModelInfo {
+  id: string
+  name: string
+  kind: 'vits' | 'kokoro' | 'gpt-sovits' | string
+  speakers: number
+  sizeBytes: number
+  refText?: string | null
+  refLang?: string | null
+}
+
+export interface GsvStatus {
+  reachable: boolean
+  starting: boolean
+  launched: boolean
+  canLaunch: boolean
+  error?: string | null
+}
+
+export interface GsvImportRequest {
+  name: string
+  gptPath: string
+  sovitsPath: string
+  refAudioPath: string
+  refText: string
+  refLang: string
+}
+
+export interface GsvGuess {
+  gptPath?: string | null
+  sovitsPath?: string | null
+  refAudioPath?: string | null
+  refText?: string | null
+  name?: string | null
+}
+
+export interface CustomImportState {
+  busy: boolean
+  stage: '' | 'runtime' | 'copying' | 'checking' | 'starting'
+  error?: string | null
+  imported?: string | null
+  warning?: string | null
+}
+
+export interface CustomTtsState {
+  models: CustomModelInfo[]
+  import: CustomImportState
 }
 
 export interface TtsRole {

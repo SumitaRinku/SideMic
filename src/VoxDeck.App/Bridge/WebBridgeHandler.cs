@@ -131,7 +131,11 @@ public sealed class WebBridgeHandler
         {
             KeepAliveMinutes = _settings.TtsNeuralKeepAliveMin
         };
+        neural.Gsv.Url = _settings.TtsGsvUrl;
+        neural.Gsv.Folder = _settings.TtsGsvFolder;
+        neural.Gsv.StatusChanged += () => _ = EmitGsvStatusAsync();
         neural.StateChanged += () => _windowHost.EmitBridgeEvent("neuralTtsState", neural.GetStates());
+        neural.CustomChanged += () => _windowHost.EmitBridgeEvent("customTtsState", GetCustomTtsState());
         _tts = new TtsService(Path.Combine(_configStore.DataDirectory, "tts-cache"), neural);
 
         _remote = new RemoteControlServer(HandleRemoteMessageAsync);
@@ -754,6 +758,122 @@ public sealed class WebBridgeHandler
                 });
                 return _tts.Neural.GetStates();
             }
+
+            case "tts.customList":
+                return GetCustomTtsState();
+
+            case "tts.customImportDialog":
+            {
+                var tcs = new TaskCompletionSource<string?>();
+                _windowHost.RunOnUiThread(() =>
+                {
+                    using var dlg = new OpenFileDialog
+                    {
+                        Title = "导入语音模型",
+                        Filter = "语音模型 (*.zip;*.tar.bz2;*.tar.gz;*.tgz;*.tar;*.onnx)|*.zip;*.bz2;*.gz;*.tgz;*.tar;*.onnx|所有文件 (*.*)|*.*"
+                    };
+                    tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileName : null);
+                });
+                var path = await tcs.Task;
+                if (string.IsNullOrWhiteSpace(path)) return GetCustomTtsState();
+                _tts.Neural.StartImport(path);
+                return GetCustomTtsState();
+            }
+
+            case "tts.customRemove":
+            {
+                string id = GetRequiredString(p, "id");
+                await Task.Run(() => _tts.Neural.RemoveCustom(id));
+                MutateSettings(st =>
+                {
+                    string prefix = $"neural:{NeuralTts.CustomPrefix}{id}:";
+                    if (st.TtsVoiceId.StartsWith(prefix, StringComparison.Ordinal)) st.TtsVoiceId = string.Empty;
+                });
+                return GetCustomTtsState();
+            }
+
+            case "tts.gsvPickFile":
+            {
+                string kind = GetRequiredString(p, "kind");
+                var (title, filter) = kind switch
+                {
+                    "gpt" => ("选择 GPT 模型", "GPT 模型 (*.ckpt)|*.ckpt"),
+                    "sovits" => ("选择 SoVITS 模型", "SoVITS 模型 (*.pth)|*.pth"),
+                    "audio" => ("选择参考音频（3～10 秒）", "音频 (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a"),
+                    _ => throw new ArgumentException("未知的文件类型。")
+                };
+                var tcs = new TaskCompletionSource<string?>();
+                _windowHost.RunOnUiThread(() =>
+                {
+                    using var dlg = new OpenFileDialog { Title = title, Filter = filter + "|所有文件 (*.*)|*.*" };
+                    // Start next to the model already picked; packs keep their clips in a reference folder.
+                    string? near = GetOptionalString(p, "near");
+                    string? dir = near is null ? null : Path.GetDirectoryName(near);
+                    if (dir is not null && Directory.Exists(dir))
+                    {
+                        string refs = Directory.GetDirectories(dir).FirstOrDefault(d => Path.GetFileName(d).Contains("ref", StringComparison.OrdinalIgnoreCase)) ?? dir;
+                        dlg.InitialDirectory = kind == "audio" ? refs : dir;
+                    }
+                    tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileName : null);
+                });
+                var path = await tcs.Task;
+                return new { path, guess = path is null ? null : NeuralTts.GuessGsvFiles(path) };
+            }
+
+            case "tts.gsvImport":
+            {
+                var request = p?.Deserialize<GsvImportRequest>(JsonOptions) ?? throw new ArgumentException("缺少导入信息。");
+                _tts.Neural.StartGsvImport(request);
+                return GetCustomTtsState();
+            }
+
+            case "tts.gsvStatus":
+                return await _tts.Neural.Gsv.GetStatusAsync();
+
+            case "tts.gsvStart":
+                try
+                {
+                    await _tts.Neural.Gsv.StartAsync();
+                }
+                catch (InvalidOperationException)
+                {
+                    // The status says what went wrong.
+                }
+                return await _tts.Neural.Gsv.GetStatusAsync();
+
+            case "tts.gsvStop":
+                _tts.Neural.Gsv.Stop();
+                return await _tts.Neural.Gsv.GetStatusAsync();
+
+            case "tts.gsvPickFolder":
+            {
+                var tcs = new TaskCompletionSource<string?>();
+                _windowHost.RunOnUiThread(() =>
+                {
+                    using var dlg = new FolderBrowserDialog { Description = "选择 GPT-SoVITS 文件夹（有 api_v2.py 的那一层）", UseDescriptionForTitle = true };
+                    tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.SelectedPath : null);
+                });
+                var folder = await tcs.Task;
+                if (folder is null) return new { folder = (string?)null, error = (string?)null };
+                string? error = File.Exists(Path.Combine(folder, "api_v2.py"))
+                    ? File.Exists(Path.Combine(folder, "runtime", "python.exe")) ? null : @"这个文件夹没有 runtime\python.exe，VoxDeck 只能自动启动整合包；自己装的环境请手动运行 api_v2.py。"
+                    : "这个文件夹里没有 api_v2.py，请选 GPT-SoVITS 的根目录。";
+                if (error is null)
+                {
+                    MutateSettings(st => st.TtsGsvFolder = folder);
+                    _tts.Neural.Gsv.Folder = folder;
+                }
+                return new { folder, error };
+            }
+
+            case "tts.gsvOpenLog":
+                if (File.Exists(_tts.Neural.Gsv.LogPath))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_tts.Neural.Gsv.LogPath) { UseShellExecute = true });
+                return true;
+
+            case "tts.customRename":
+                _tts.Neural.RenameCustom(GetRequiredString(p, "id"), GetRequiredString(p, "name"));
+                return GetCustomTtsState();
 
             case "tts.applyRole":
             {
@@ -1419,6 +1539,8 @@ public sealed class WebBridgeHandler
                 }
                 _audioEngine.ApplySettings(incoming);
                 _tts.Neural.KeepAliveMinutes = incoming.TtsNeuralKeepAliveMin;
+                _tts.Neural.Gsv.Url = incoming.TtsGsvUrl;
+                _tts.Neural.Gsv.Folder = incoming.TtsGsvFolder;
                 if (trayRelevantChanged)
                 {
                     SyncTrayState();
@@ -1607,6 +1729,24 @@ public sealed class WebBridgeHandler
         _windowHost.EmitBridgeEvent("devicesChanged", _deviceService.GetInventory());
     }
 
+    private async Task EmitGsvStatusAsync()
+    {
+        try
+        {
+            _windowHost.EmitBridgeEvent("gsvStatus", await _tts.Neural.Gsv.GetStatusAsync());
+        }
+        catch
+        {
+            // A status push; the page asks again when it needs to.
+        }
+    }
+
+    private object GetCustomTtsState() => new
+    {
+        models = _tts.Neural.GetCustomModels(),
+        import = _tts.Neural.GetImportState()
+    };
+
     private async Task<string> SpeakAsync(string text, string? voiceId, int rate, int pitch, int volume, bool preview)
     {
         var audio = await _tts.SynthesizeAsync(text, voiceId, rate, pitch, volume);
@@ -1621,7 +1761,7 @@ public sealed class WebBridgeHandler
             PitchSemitones = audio.PitchSemitones,
             GainDb = audio.GainDb
         };
-        return _audioEngine.PlayClip(clip, preview);
+        return _audioEngine.PlayClip(clip, preview, noTransition: true);
     }
 
     private void RememberTtsPhrase(string text)

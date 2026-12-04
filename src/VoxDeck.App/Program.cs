@@ -28,6 +28,12 @@ internal static class Program
             return RunSelfTestAsync().GetAwaiter().GetResult();
         }
 
+        // Child process used to try a user's voice model before it is kept (see NeuralTts.CheckModel).
+        if (args.Length == 3 && args[0] == "--tts-check")
+        {
+            return NeuralTts.RunModelCheck(args[1], args[2]);
+        }
+
         bool startMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
         string? devUrl = null;
         int devIdx = Array.FindIndex(args, a => string.Equals(a, "--dev-url", StringComparison.OrdinalIgnoreCase));

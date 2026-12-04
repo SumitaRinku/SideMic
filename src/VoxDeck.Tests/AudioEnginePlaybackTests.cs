@@ -127,6 +127,41 @@ public class AudioEnginePlaybackTests
     }
 
     [Fact]
+    public void NoTransition_SpeechNeitherFadesInNorCutsOtherSounds()
+    {
+        var (engine, devices, tempDir) = CreateHeadlessEngine(); // fade in + out, 1.5 s
+        try
+        {
+            ClipPlaybackVoice? speech = null;
+            engine.VoiceFactory = (clip, preview) =>
+            {
+                var v = MakeSyntheticVoice(clip, preview);
+                if (clip.Id == "tts-1") speech = v;
+                return v;
+            };
+
+            engine.PlayClip(MakeClip("music", "Music"));
+            engine.PlayClip(MakeClip("tts-1", "Speech"), noTransition: true);
+
+            var active = engine.GetActiveVoices();
+            Assert.Equal(2, active.Count);
+            Assert.All(active, v => Assert.False(v.IsFadingOut));
+
+            // The speech starts at full level instead of ramping up over 1.5 s.
+            Assert.NotNull(speech);
+            var buffer = new float[2 * 480];
+            speech.Read(buffer, 0, buffer.Length);
+            Assert.True(buffer[^1] > 0.2f, $"last sample {buffer[^1]}");
+        }
+        finally
+        {
+            engine.Dispose();
+            devices.Dispose();
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
     public void RapidTripleCrossfade_LeavesOnlyNewestNonFading()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();

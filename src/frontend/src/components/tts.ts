@@ -19,6 +19,7 @@ const devVoices: TtsVoice[] = [
     gender: name[1] === 'm' ? 'Male' : 'Female',
     engine: 'kokoro',
   })),
+  { id: 'neural:custom-dev1:0', name: 'zh_CN-xiao_ya-medium-int8', language: '', gender: '', engine: 'custom', model: 'zh_CN-xiao_ya-medium-int8' },
 ]
 
 function load(refresh: boolean): Promise<VoiceList> {
@@ -38,11 +39,14 @@ function load(refresh: boolean): Promise<VoiceList> {
  */
 export function useTtsVoices(selectedId: string) {
   const [data, setData] = useState<VoiceList | null>(cache)
-  const installed = useVoxDeckStore((s) =>
-    s.neuralPacks
-      .filter((p) => p.installed)
-      .map((p) => p.id)
-      .join(',')
+  const installed = useVoxDeckStore(
+    (s) =>
+      s.neuralPacks
+        .filter((p) => p.installed)
+        .map((p) => p.id)
+        .join(',') +
+      '|' +
+      s.customTts.models.map((m) => `${m.id}:${m.name}`).join(',')
   )
   const firstInstalled = useRef(installed)
 
@@ -75,7 +79,7 @@ export function voiceDisplayName(v: TtsVoice, t: Labels) {
     if (prefix.startsWith('z')) return `${prefix[1] === 'm' ? t.ttsMale : t.ttsFemale} ${id}`
     return id.charAt(0).toUpperCase() + id.slice(1)
   }
-  if (v.engine === 'aishell3') return v.name
+  if (v.engine === 'aishell3' || v.engine === 'custom') return v.name
   return v.name
     .split(' - ')[0]
     .replace(/^Microsoft\s+/i, '')
@@ -83,8 +87,11 @@ export function voiceDisplayName(v: TtsVoice, t: Labels) {
     .trim()
 }
 
-export const engineLabel = (engine: string) =>
-  engine === 'kokoro' ? 'Kokoro' : engine === 'aishell3' ? 'AISHELL-3' : 'Windows'
+export const engineLabel = (engine: string, importedLabel = 'Imported') =>
+  engine === 'kokoro' ? 'Kokoro' : engine === 'aishell3' ? 'AISHELL-3' : engine === 'custom' ? importedLabel : 'Windows'
+
+/** Where a voice comes from: the engine, or for an imported model its name. */
+export const voiceSource = (v: TtsVoice) => (v.engine === 'custom' ? (v.model ?? '') : engineLabel(v.engine))
 
 export function voiceLanguage(v: TtsVoice, uiLang: string) {
   if (!v.language) return ''
@@ -98,7 +105,7 @@ export function voiceLanguage(v: TtsVoice, uiLang: string) {
 /** "Kokoro 女声 086 · 语速 +2 · 音调 -1" */
 export function roleSummary(role: TtsRole, voices: TtsVoice[], t: Labels & { ttsRate: string; ttsPitch: string }) {
   const v = voices.find((x) => x.id === role.voiceId)
-  const parts = [v ? `${engineLabel(v.engine)} ${voiceDisplayName(v, t)}` : '—']
+  const parts = [v ? (v.engine === 'custom' && v.name === v.model ? v.name : `${voiceSource(v)} ${voiceDisplayName(v, t)}`) : '—']
   const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
   if (role.rate) parts.push(`${t.ttsRate} ${signed(role.rate)}`)
   if (role.pitch) parts.push(`${t.ttsPitch} ${signed(role.pitch)}`)

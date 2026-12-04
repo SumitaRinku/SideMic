@@ -33,7 +33,7 @@ public sealed class NeuralPackState
 /// the runtime and each model are downloaded when the user asks, pinned by SHA-256.
 /// A loaded model stays in memory while it is being used and is released after a quiet spell.
 /// </summary>
-public sealed class NeuralTts : IDisposable
+public sealed partial class NeuralTts : IDisposable
 {
     public static readonly NeuralPack Runtime = new(
         "runtime",
@@ -78,7 +78,19 @@ public sealed class NeuralTts : IDisposable
     public event Action? StateChanged;
 
     /// <summary>Minutes a loaded model may sit unused before its memory is released.</summary>
-    public int KeepAliveMinutes { get; set; } = 5;
+    public int KeepAliveMinutes
+    {
+        get => _keepAlive;
+        set
+        {
+            _keepAlive = value;
+            Gsv.KeepAliveMinutes = value;
+        }
+    }
+    private int _keepAlive = 5;
+
+    /// <summary>The user's GPT-SoVITS, for imported GPT-SoVITS models.</summary>
+    public GptSovitsServer Gsv { get; }
 
     public NeuralTts(string root)
     {
@@ -86,7 +98,13 @@ public sealed class NeuralTts : IDisposable
         _runtimeDir = Path.Combine(root, "runtime");
         _modelsDir = Path.Combine(root, "models");
         Directory.CreateDirectory(_root);
-        _idleTimer = new System.Threading.Timer(_ => UnloadIfIdle(), null, 30_000, 30_000);
+        CheckModel = CheckInChildProcess;
+        Gsv = new GptSovitsServer(Path.Combine(root, "gpt-sovits.log"));
+        _idleTimer = new System.Threading.Timer(_ =>
+        {
+            UnloadIfIdle();
+            Gsv.StopIfIdle();
+        }, null, 30_000, 30_000);
     }
 
     public bool IsInstalled(NeuralPack pack) =>
@@ -121,7 +139,8 @@ public sealed class NeuralTts : IDisposable
     public List<TtsVoice> GetVoices()
     {
         var list = new List<TtsVoice>();
-        if (!IsInstalled(Runtime)) return list;
+        // GPT-SoVITS models run in GPT-SoVITS, not in the bundled engine.
+        if (!IsInstalled(Runtime)) return [.. GetCustomVoices(includeOnnx: false)];
 
         if (IsInstalled(Kokoro))
         {
@@ -155,6 +174,7 @@ public sealed class NeuralTts : IDisposable
                 });
             }
         }
+        list.AddRange(GetCustomVoices(includeOnnx: true));
         return list;
     }
 
@@ -362,6 +382,11 @@ public sealed class NeuralTts : IDisposable
     public async Task SynthesizeToWavAsync(string voiceId, string text, float speed, string path)
     {
         var (packId, sid) = ParseVoiceId(voiceId);
+        if (FindGsvModel(packId) is { } gsv)
+        {
+            await Gsv.SynthesizeAsync(gsv, text, speed, path);
+            return;
+        }
         await _synthLock.WaitAsync();
         try
         {
@@ -391,13 +416,37 @@ public sealed class NeuralTts : IDisposable
     private LoadedModel EnsureLoaded(string packId)
     {
         if (_loaded?.PackId == packId) return _loaded;
-        var pack = Models.FirstOrDefault(m => m.Id == packId) ?? throw new ArgumentException($"未知的语音包：{packId}");
-        if (!IsInstalled(Runtime) || !IsInstalled(pack)) throw new InvalidOperationException("这个音色的语音包还没下载，请在设置 › 文字转语音 里下载。");
+        if (!IsInstalled(Runtime)) throw new InvalidOperationException("语音引擎还没下载，请在设置 › 神经网络音色 里下载一个语音包。");
+
+        ModelSpec spec;
+        if (packId.StartsWith(CustomPrefix, StringComparison.Ordinal))
+        {
+            string dir = CustomDir(packId[CustomPrefix.Length..]);
+            if (!Directory.Exists(dir)) throw new InvalidOperationException("这个导入的模型已经被删除了。");
+            spec = DetectModel(dir);
+        }
+        else
+        {
+            var pack = Models.FirstOrDefault(m => m.Id == packId) ?? throw new ArgumentException($"未知的语音包：{packId}");
+            if (!IsInstalled(pack)) throw new InvalidOperationException("这个音色的语音包还没下载，请在设置 › 神经网络音色 里下载。");
+            spec = BuiltInSpec(pack, Path.Combine(_modelsDir, pack.Id));
+        }
 
         UnloadModel(); // one model in memory at a time
         _native ??= new Native(_runtimeDir);
-        _loaded = new LoadedModel(_native, pack, Path.Combine(_modelsDir, pack.Id));
+        _loaded = new LoadedModel(_native, packId, spec);
         return _loaded;
+    }
+
+    /// <summary>The file layout of the two packs we ship links to, as tested.</summary>
+    private static ModelSpec BuiltInSpec(NeuralPack pack, string dir)
+    {
+        string F(string name) => Path.Combine(dir, name);
+        return pack == Kokoro
+            ? new ModelSpec("kokoro", F("model.onnx"), F("voices.bin"), F("tokens.txt"),
+                [F("lexicon-us-en.txt"), F("lexicon-zh.txt")], [F("phone-zh.fst"), F("date-zh.fst"), F("number-zh.fst")])
+            : new ModelSpec("vits", F("model.onnx"), null, F("tokens.txt"),
+                [F("lexicon.txt")], [F("phone.fst"), F("date.fst"), F("number.fst"), F("new_heteronym.fst")]);
     }
 
     private void UnloadIfIdle()
@@ -427,6 +476,7 @@ public sealed class NeuralTts : IDisposable
         _idleTimer.Dispose();
         foreach (var cts in _cancels.Values) cts.Cancel();
         UnloadModel();
+        Gsv.Dispose();
     }
 
     internal static void WriteWav(string path, float[] samples, int sampleRate)
@@ -470,10 +520,10 @@ public sealed class NeuralTts : IDisposable
         public string PackId { get; }
         public int Speakers { get; }
 
-        public LoadedModel(Native native, NeuralPack pack, string dir)
+        public LoadedModel(Native native, string packId, ModelSpec spec)
         {
             _native = native;
-            PackId = pack.Id;
+            PackId = packId;
             var strings = new Utf8Strings();
             try
             {
@@ -487,39 +537,39 @@ public sealed class NeuralTts : IDisposable
                     max_num_sentences = 1,
                     silence_scale = 0.2f
                 };
-                IntPtr P(string file) => strings.Add(NativePath(Path.Combine(dir, file)));
-                if (pack == Kokoro)
+                IntPtr P(string file) => strings.Add(NativePath(file));
+                IntPtr List(string[] files) => files.Length == 0 ? IntPtr.Zero : strings.Add(string.Join(",", files.Select(NativePath)));
+                if (spec.Kind == "kokoro")
                 {
                     config.model.kokoro = new KokoroConfig
                     {
-                        model = P("model.onnx"),
-                        voices = P("voices.bin"),
-                        tokens = P("tokens.txt"),
-                        lexicon = strings.Add(NativePath(Path.Combine(dir, "lexicon-us-en.txt")) + "," + NativePath(Path.Combine(dir, "lexicon-zh.txt"))),
+                        model = P(spec.Model),
+                        voices = P(spec.Voices!),
+                        tokens = P(spec.Tokens),
+                        lexicon = List(spec.Lexicons),
                         length_scale = 1f
                     };
-                    config.rule_fsts = strings.Add(string.Join(",", new[] { "phone-zh.fst", "date-zh.fst", "number-zh.fst" }.Select(f => NativePath(Path.Combine(dir, f)))));
                 }
                 else
                 {
                     config.model.vits = new VitsConfig
                     {
-                        model = P("model.onnx"),
-                        lexicon = P("lexicon.txt"),
-                        tokens = P("tokens.txt"),
+                        model = P(spec.Model),
+                        lexicon = List(spec.Lexicons),
+                        tokens = P(spec.Tokens),
                         noise_scale = 0.667f,
                         noise_scale_w = 0.8f,
                         length_scale = 1f
                     };
-                    config.rule_fsts = strings.Add(string.Join(",", new[] { "phone.fst", "date.fst", "number.fst", "new_heteronym.fst" }.Select(f => NativePath(Path.Combine(dir, f)))));
                 }
+                config.rule_fsts = List(spec.RuleFsts);
                 _tts = native.Create(ref config);
             }
             finally
             {
                 strings.Dispose();
             }
-            if (_tts == IntPtr.Zero) throw new InvalidOperationException("语音模型加载失败，文件可能损坏，请删除后重新下载。");
+            if (_tts == IntPtr.Zero) throw new InvalidOperationException("语音模型加载失败，文件可能损坏，请删除后重新下载或导入。");
             Speakers = Math.Max(1, native.NumSpeakers(_tts));
         }
 

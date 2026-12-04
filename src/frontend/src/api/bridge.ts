@@ -17,6 +17,10 @@ import type {
   PackImportResult,
   TtsVoice,
   NeuralPackState,
+  CustomTtsState,
+  GsvStatus,
+  GsvImportRequest,
+  GsvGuess,
 } from '../types/voxdeck'
 
 interface WebView2Bridge {
@@ -207,6 +211,18 @@ export const api = {
   neuralTtsInstall: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralInstall', { id }),
   neuralTtsCancel: (id: string) => bridge.call<boolean>('tts.neuralCancel', { id }),
   neuralTtsRemove: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralRemove', { id }),
+  customTtsList: () => bridge.call<CustomTtsState>('tts.customList'),
+  customTtsImport: () => bridge.call<CustomTtsState>('tts.customImportDialog'),
+  customTtsRemove: (id: string) => bridge.call<CustomTtsState>('tts.customRemove', { id }),
+  customTtsRename: (id: string, name: string) => bridge.call<CustomTtsState>('tts.customRename', { id, name }),
+  gsvPickFile: (kind: 'gpt' | 'sovits' | 'audio', near?: string) =>
+    bridge.call<{ path: string | null; guess: GsvGuess | null }>('tts.gsvPickFile', { kind, near }),
+  gsvImport: (request: GsvImportRequest) => bridge.call<CustomTtsState>('tts.gsvImport', { ...request }),
+  gsvStatus: () => bridge.call<GsvStatus>('tts.gsvStatus'),
+  gsvStart: () => bridge.call<GsvStatus>('tts.gsvStart'),
+  gsvStop: () => bridge.call<GsvStatus>('tts.gsvStop'),
+  gsvPickFolder: () => bridge.call<{ folder: string | null; error: string | null }>('tts.gsvPickFolder'),
+  gsvOpenLog: () => bridge.call<boolean>('tts.gsvOpenLog'),
   applyUpdate: () => bridge.call<boolean>('update.apply'),
   setBrowserViewport: (viewport: BrowserViewport) => bridge.call<boolean>('browser.viewport', { viewport }),
   navigateBrowser: (input: string) => bridge.call<boolean>('browser.navigate', { input }),

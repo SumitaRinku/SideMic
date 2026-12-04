@@ -18,6 +18,7 @@ import type {
   RemoteInfo,
   PackImportResult,
   NeuralPackState,
+  CustomTtsState,
 } from '../types/voxdeck'
 
 interface VoxDeckStore {
@@ -100,6 +101,9 @@ interface VoxDeckStore {
   ttsFocusTick: number
   neuralPacks: NeuralPackState[]
   loadNeuralPacks: () => Promise<void>
+  customTts: CustomTtsState
+  loadCustomTts: () => Promise<void>
+  setCustomTts: (state: CustomTtsState) => void
 }
 
 const idlePlaylist: PlaylistState = { active: false, shuffle: false, repeat: true, index: 0, count: 0 }
@@ -171,6 +175,8 @@ const defaultSettings: AppSettings = {
   ttsRoles: [],
   ttsActiveRoleId: '',
   ttsNeuralKeepAliveMin: 5,
+  ttsGsvUrl: 'http://127.0.0.1:9880',
+  ttsGsvFolder: '',
 }
 
 const defaultMeters: MeterSnapshot = {
@@ -277,6 +283,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<PlaylistState>('playlistState', (playlist) => set({ playlist }))
     bridge.on<RemoteInfo>('remoteInfo', (remoteInfo) => set({ remoteInfo }))
     bridge.on<NeuralPackState[]>('neuralTtsState', (neuralPacks) => set({ neuralPacks }))
+    bridge.on<CustomTtsState>('customTtsState', (state) => get().setCustomTts(state))
     bridge.on('ttsFocus', () => {
       set((s) => ({ ttsFocusTick: s.ttsFocusTick + 1 }))
       if (!get().settings.ttsBarOpen) void get().updateSettings({ ttsBarOpen: true }, true)
@@ -632,6 +639,29 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   ttsFocusTick: 0,
+  customTts: { models: [], import: { busy: false, stage: '' } },
+  loadCustomTts: async () => {
+    if (!bridge.isNativeHost) {
+      set({
+        customTts: {
+          models: [{ id: 'dev1', name: 'zh_CN-xiao_ya-medium-int8', kind: 'vits', speakers: 1, sizeBytes: 20_000_000 }],
+          import: { busy: false, stage: '' },
+        },
+      })
+      return
+    }
+    const state = await guard(get, () => api.customTtsList(), null)
+    if (state) set({ customTts: state })
+  },
+  setCustomTts: (state) => {
+    // An import that just finished: say so once.
+    const before = get().customTts.import
+    if (before.busy && !state.import.busy) {
+      const t = tFor(get().settings.language)
+      if (state.import.imported) get().showToast(t.ttsImported(state.import.imported))
+    }
+    set({ customTts: state })
+  },
   neuralPacks: [],
   loadNeuralPacks: async () => {
     if (!bridge.isNativeHost) {

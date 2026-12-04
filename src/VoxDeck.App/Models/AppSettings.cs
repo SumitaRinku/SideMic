@@ -113,6 +113,10 @@ public sealed class AppSettings
     public string TtsActiveRoleId { get; set; } = string.Empty;
     /// <summary>Minutes a neural voice model stays in memory after its last line.</summary>
     public int TtsNeuralKeepAliveMin { get; set; } = 5;
+    /// <summary>Where the user's GPT-SoVITS API (api_v2.py) listens.</summary>
+    public string TtsGsvUrl { get; set; } = "http://127.0.0.1:9880";
+    /// <summary>The GPT-SoVITS folder VoxDeck may start the API from; empty to only connect.</summary>
+    public string TtsGsvFolder { get; set; } = string.Empty;
 
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "zh-CN";
