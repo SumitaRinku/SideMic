@@ -793,7 +793,9 @@ public sealed class AudioEngine : IDisposable
 
         MixVoices(_localPreviewVoices, _monPreviewBuf, count, ref _monVoiceTemp, ref _monPreviewSnapshot);
 
-        float targetMonVol = s.MonitorEnabled ? Math.Clamp(s.MonitorVolume, 0f, 1.5f) : 0f;
+        // Following the send volume means hearing exactly what is sent, so the monitor's own fader steps aside.
+        float monitorFader = s.MonitorFollowsSendVolume ? 1f : Math.Clamp(s.MonitorVolume, 0f, 1.5f);
+        float targetMonVol = s.MonitorEnabled ? monitorFader : 0f;
         float volRampStep = 1f / (SampleRate * 0.005f);
 
         for (int i = 0; i + 1 < count; i += Channels)

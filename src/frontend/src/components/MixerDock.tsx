@@ -408,14 +408,32 @@ const MixerChannels = memo(function MixerChannels() {
             </button>
           }
         >
-          <PrecisionSlider
-            value={s.monitorVolume}
-            defaultValue={0.85}
-            {...percentSlider}
-            {...sliderTitles}
-            onChange={live('monitorVolume')}
-            onCommit={commit('monitorVolume')}
-          />
+          {s.monitorFollowsSendVolume ? (
+            // Locked to the sound volume: it moves when that fader moves and can't be dragged on its own.
+            <div className="w-full flex items-center gap-2" title={t.monitorFollowingHint}>
+              <StudioSlider
+                value={s.soundboardMuted ? 0 : s.virtualOutputVolume}
+                min={0}
+                max={1.5}
+                step={0.01}
+                onChange={() => {}}
+                disabled
+                className="flex-1"
+              />
+              <span className="w-10 text-right text-[12px] tnum text-accent">
+                {formatPercent(s.soundboardMuted ? 0 : s.virtualOutputVolume)}
+              </span>
+            </div>
+          ) : (
+            <PrecisionSlider
+              value={s.monitorVolume}
+              defaultValue={0.85}
+              {...percentSlider}
+              {...sliderTitles}
+              onChange={live('monitorVolume')}
+              onCommit={commit('monitorVolume')}
+            />
+          )}
         </Channel>
       </section>
     </div>

@@ -51,7 +51,8 @@ public sealed class AppSettings
     public float MonitorVolume { get; set; } = 0.85f;
     /// <summary>
     /// When on, the monitor hears sounds after the send fader and ducking, i.e. at the level the virtual mic
-    /// actually sends, so you can judge loudness by ear. When off it hears them before the fader.
+    /// actually sends, so you can judge loudness by ear; the monitor's own volume is then not applied.
+    /// When off it hears them before the fader, scaled by <see cref="MonitorVolume"/>.
     /// </summary>
     public bool MonitorFollowsSendVolume { get; set; } = false;
 

@@ -221,7 +221,7 @@ VoxDeck 以 [GNU 通用公共许可证第 2 版（GPL-2.0-only）](LICENSE) 发�
 
 ```text
 VoxDeck — Windows 虚拟麦克风音效台
-Copyright (C) 2026 VoxDeck contributors
+Copyright (C) 2026 SumitaRinku
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License version 2 as
