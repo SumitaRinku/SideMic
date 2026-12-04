@@ -39,6 +39,8 @@ export interface Category {
   name: string
   color: string
   order: number
+  /** Optional hotkey that jumps to this category. */
+  hotkey?: string
 }
 
 export interface AppSettings {
@@ -88,6 +90,44 @@ export interface AppSettings {
   browserMixEnabled: boolean
   browserVolume: number
   browserLastUrl: string
+  nextCategoryHotkey: string
+  previousCategoryHotkey: string
+  scopeHotkeysToCategory: boolean
+  /** Current page; changed through categories.setActive, never by settings.update. */
+  hotkeyCategoryId: string
+  playlistShuffle: boolean
+  playlistRepeat: boolean
+  remoteEnabled: boolean
+  remotePort: number
+  remoteToken: string
+}
+
+export interface PlaylistState {
+  active: boolean
+  categoryId?: string | null
+  shuffle: boolean
+  repeat: boolean
+  index: number
+  count: number
+  currentClipId?: string | null
+  currentName?: string | null
+  nextName?: string | null
+}
+
+export interface RemoteInfo {
+  enabled: boolean
+  running: boolean
+  port: number
+  urls: string[]
+  error?: string | null
+}
+
+export interface PackImportResult {
+  imported: boolean
+  category?: Category
+  count?: number
+  skipped?: number
+  error?: string
 }
 
 export interface AudioDeviceInfo {
@@ -220,4 +260,6 @@ export interface InitialAppState {
   appVersion: string
   browser?: BrowserState
   update?: UpdateState
+  playlist?: PlaylistState
+  remote?: RemoteInfo
 }

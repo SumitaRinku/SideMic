@@ -77,6 +77,26 @@ public sealed class AppSettings
     public string ToggleMicMuteHotkey { get; set; } = string.Empty;
     public string ToggleSoundboardMuteHotkey { get; set; } = string.Empty;
 
+    /// <summary>Hotkeys that step through categories ("pages"), like flipping pages of a key layout.</summary>
+    public string NextCategoryHotkey { get; set; } = string.Empty;
+    public string PreviousCategoryHotkey { get; set; } = string.Empty;
+    /// <summary>
+    /// When on, a sound hotkey fires the sounds of the current category first, so the same keys can mean
+    /// different sounds on different pages. Keys not used on the current page still work everywhere.
+    /// </summary>
+    public bool ScopeHotkeysToCategory { get; set; } = false;
+    /// <summary>The current page. Changed only by the native side (hotkeys, phone remote, UI selection).</summary>
+    public string HotkeyCategoryId { get; set; } = "default";
+
+    public bool PlaylistShuffle { get; set; } = false;
+    public bool PlaylistRepeat { get; set; } = true;
+
+    /// <summary>Phone remote: a small web page served on the local network.</summary>
+    public bool RemoteEnabled { get; set; } = false;
+    public int RemotePort { get; set; } = 8790;
+    /// <summary>Secret in the remote's address; anyone without it gets nothing.</summary>
+    public string RemoteToken { get; set; } = string.Empty;
+
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "zh-CN";
     public bool MinimizeToTray { get; set; } = true;

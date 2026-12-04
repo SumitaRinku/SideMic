@@ -75,7 +75,7 @@ export function Row({ label, hint, children }: { label: React.ReactNode; hint?: 
     <div className="min-h-9 flex items-center justify-between gap-4">
       <div className="min-w-0">
         <div className="text-[12.5px] text-primary">{label}</div>
-        {hint && <div className="text-[11.5px] text-muted truncate">{hint}</div>}
+        {hint && <div className="text-[11.5px] text-muted leading-snug">{hint}</div>}
       </div>
       <div className="flex items-center gap-2 shrink-0">{children}</div>
     </div>

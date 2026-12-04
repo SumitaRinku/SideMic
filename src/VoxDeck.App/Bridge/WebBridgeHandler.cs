@@ -56,6 +56,28 @@ public sealed class WebBridgeHandler
     private System.Threading.Timer? _saveLibraryDebounce;
     private volatile bool _libraryDirty;
 
+    private readonly PlaylistPlayer _playlist;
+    private readonly System.Threading.Timer _playlistTicker;
+    private readonly RemoteControlServer _remote;
+    private string _remoteAppliedKey = string.Empty;
+
+    /// <summary>What the phone remote may call. Everything else (files, devices, settings) stays desktop-only.</summary>
+    private static readonly HashSet<string> RemoteMethods = new(StringComparer.Ordinal)
+    {
+        "remote.getState",
+        "playback.play",
+        "playback.stopClip",
+        "playback.stopAll",
+        "playback.pauseToggle",
+        "playlist.start",
+        "playlist.next",
+        "playlist.previous",
+        "playlist.stop",
+        "categories.setActive",
+        "mic.toggleMute",
+        "sounds.toggleMute"
+    };
+
     public WebBridgeHandler(
         ConfigStore configStore,
         AudioDeviceService deviceService,
@@ -89,7 +111,58 @@ public sealed class WebBridgeHandler
         _hotkeyService.HotkeyUp += OnHotkeyUp;
         _hotkeyService.HotkeyRecorded += combo => _windowHost.EmitBridgeEvent("hotkeyRecorded", new { hotkey = combo });
 
+        _playlist = new PlaylistPlayer(new EnginePlaylistAudio(this));
+        _playlist.StateChanged += s => _windowHost.EmitBridgeEvent("playlistState", s);
+        _playlistTicker = new System.Threading.Timer(_ =>
+        {
+            try { _playlist.Tick(); } catch { /* never let the ticker die */ }
+        }, null, 250, 250);
+
+        _remote = new RemoteControlServer(HandleRemoteMessageAsync);
+        EnsureRemoteToken();
+        ApplyRemoteSettings();
+
         WarmClipCache();
+    }
+
+    /// <summary>Lets the playlist start and stop sounds through the engine, counting plays like a click would.</summary>
+    private sealed class EnginePlaylistAudio(WebBridgeHandler owner) : IPlaylistAudio
+    {
+        public string Play(SoundClip clip)
+        {
+            var voiceId = owner._audioEngine.PlayClip(clip);
+            if (!string.IsNullOrEmpty(voiceId)) owner.CountPlay(clip.Id);
+            return voiceId;
+        }
+
+        public void Stop(string voiceId) => owner._audioEngine.StopClip(voiceId);
+        public List<ActiveVoiceState> GetActiveVoices() => owner._audioEngine.GetActiveVoices();
+        public AppSettings Settings => owner.CurrentSettings;
+    }
+
+    private void CountPlay(string clipId)
+    {
+        lock (_stateLock)
+        {
+            var orig = _library.Clips.FirstOrDefault(c => c.Id == clipId);
+            if (orig is not null) orig.PlayCount++;
+        }
+        ScheduleLibrarySave();
+    }
+
+    /// <summary>Applies a change to settings the page does not own (copy-on-write, saved shortly after) and tells the page.</summary>
+    private AppSettings MutateSettings(Action<AppSettings> change)
+    {
+        AppSettings next;
+        lock (_stateLock)
+        {
+            next = _settings.Clone();
+            change(next);
+            _settings = next;
+        }
+        ScheduleSettingsSave();
+        _windowHost.EmitBridgeEvent("settingsUpdated", next);
+        return next;
     }
 
     /// <summary>
@@ -207,7 +280,18 @@ public sealed class WebBridgeHandler
         _windowHost.EmitBridgeEvent("settingsUpdated", updated);
     }
 
-    public void StopAllSounds() => _audioEngine.StopAll();
+    public void StopAllSounds()
+    {
+        _playlist.Stop(stopAudio: false);
+        _audioEngine.StopAll();
+    }
+
+    public void Shutdown()
+    {
+        _playlistTicker.Dispose();
+        _playlist.Stop(stopAudio: false);
+        _remote.Dispose();
+    }
 
     /// <summary>
     /// Remembers the last page the built-in browser showed so it reopens there. Copy-on-write so the
@@ -227,14 +311,172 @@ public sealed class WebBridgeHandler
 
     public void ImportFilesOnUiThread(IEnumerable<string> paths)
     {
+        var all = paths.ToList();
+        var packs = all.Where(p => string.Equals(Path.GetExtension(p), SoundPack.Extension, StringComparison.OrdinalIgnoreCase)).ToList();
+        var audio = all.Except(packs).ToList();
         _ = Task.Run(async () =>
         {
-            var imported = await ImportPathsAsync(paths, "default");
-            if (imported.Count > 0)
+            foreach (var pack in packs)
+            {
+                try
+                {
+                    var result = ImportPack(pack);
+                    _windowHost.EmitBridgeEvent("packImported", result);
+                }
+                catch (Exception ex)
+                {
+                    _windowHost.EmitBridgeEvent("packImported", new { imported = false, error = ex.Message });
+                }
+            }
+
+            var imported = audio.Count > 0 ? await ImportPathsAsync(audio, "default") : [];
+            if (imported.Count > 0 || packs.Count > 0)
             {
                 _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
             }
         });
+    }
+
+    private object ImportPack(string path)
+    {
+        List<string> names;
+        lock (_stateLock) names = _library.Categories.Select(c => c.Name).ToList();
+        var result = SoundPack.Import(path, Path.Combine(_configStore.ClipsDirectory, "packs"), names);
+        lock (_stateLock)
+        {
+            result.Category.Order = _library.Categories.Count;
+            _library.Categories.Add(result.Category);
+            _library.Clips.AddRange(result.Clips);
+            _configStore.SaveLibrary(_library);
+        }
+        return new { imported = true, category = result.Category, count = result.Clips.Count, skipped = result.Skipped };
+    }
+
+    // ---- Pages (category hotkeys) ----
+
+    private void SetActiveCategory(string categoryId, string source)
+    {
+        Category? cat;
+        lock (_stateLock) cat = _library.Categories.FirstOrDefault(c => c.Id == categoryId);
+        if (cat is null) return;
+        if (CurrentSettings.HotkeyCategoryId != categoryId)
+        {
+            MutateSettings(s => s.HotkeyCategoryId = categoryId);
+        }
+        _windowHost.EmitBridgeEvent("activeCategoryChanged", new { categoryId, name = cat.Name, source });
+    }
+
+    private void StepCategory(int step)
+    {
+        List<Category> ordered;
+        lock (_stateLock) ordered = _library.Categories.OrderBy(c => c.Order).ToList();
+        if (ordered.Count == 0) return;
+        int at = Math.Max(0, ordered.FindIndex(c => c.Id == CurrentSettings.HotkeyCategoryId));
+        int next = ((at + step) % ordered.Count + ordered.Count) % ordered.Count;
+        SetActiveCategory(ordered[next].Id, "hotkey");
+    }
+
+    // ---- Phone remote ----
+
+    private void EnsureRemoteToken()
+    {
+        if (string.IsNullOrEmpty(CurrentSettings.RemoteToken))
+        {
+            lock (_stateLock)
+            {
+                var next = _settings.Clone();
+                next.RemoteToken = RemoteControlServer.NewToken();
+                _settings = next;
+            }
+            ScheduleSettingsSave();
+        }
+    }
+
+    private void ApplyRemoteSettings()
+    {
+        var s = CurrentSettings;
+        string key = $"{s.RemotePort}|{s.RemoteToken}";
+        if (s.RemoteEnabled)
+        {
+            if (!_remote.Running || key != _remoteAppliedKey) _remote.Start(s.RemotePort, s.RemoteToken);
+            _remoteAppliedKey = key;
+        }
+        else
+        {
+            _remote.Stop();
+            _remoteAppliedKey = string.Empty;
+        }
+        _windowHost.EmitBridgeEvent("remoteInfo", GetRemoteInfo());
+    }
+
+    private RemoteInfo GetRemoteInfo()
+    {
+        var s = CurrentSettings;
+        return new RemoteInfo
+        {
+            Enabled = s.RemoteEnabled,
+            Running = _remote.Running,
+            Port = s.RemotePort,
+            Error = s.RemoteEnabled ? _remote.Error : null,
+            Urls = _remote.Running
+                ? RemoteControlServer.GetLanAddresses().Select(a => $"http://{a}:{s.RemotePort}/?k={s.RemoteToken}").ToList()
+                : []
+        };
+    }
+
+    private async Task<string> HandleRemoteMessageAsync(string rawJson)
+    {
+        string? method = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            if (doc.RootElement.TryGetProperty("method", out var m)) method = m.GetString();
+        }
+        catch
+        {
+            // Falls through to the refusal below.
+        }
+        if (method is null || !RemoteMethods.Contains(method))
+        {
+            return JsonSerializer.Serialize(new RpcResponse { Ok = false, Error = "Not allowed" }, JsonOptions);
+        }
+        return await HandleMessageAsync(rawJson);
+    }
+
+    /// <summary>
+    /// What the phone shows. The library (names, categories) only goes out when it changed since the
+    /// version the phone already has, so polling every second stays small.
+    /// </summary>
+    private object GetRemoteState(string? knownVersion)
+    {
+        AppSettings s = CurrentSettings;
+        List<Category> cats;
+        List<SoundClip> clips;
+        lock (_stateLock)
+        {
+            cats = [.. _library.Categories];
+            clips = [.. _library.Clips];
+        }
+        var hash = new HashCode();
+        foreach (var c in cats) { hash.Add(c.Id); hash.Add(c.Name); hash.Add(c.Color); hash.Add(c.Order); }
+        foreach (var c in clips) { hash.Add(c.Id); hash.Add(c.Name); hash.Add(c.CategoryId); hash.Add(c.Color); hash.Add(c.Favorite); }
+        string version = hash.ToHashCode().ToString("x8");
+        bool sendLibrary = version != knownVersion;
+
+        return new
+        {
+            version,
+            categories = sendLibrary ? cats.OrderBy(c => c.Order).Select(c => new { c.Id, c.Name, c.Color }) : null,
+            clips = sendLibrary
+                ? clips.Select(c => new { c.Id, c.Name, c.CategoryId, c.Color, c.Favorite, c.DurationSec, c.Hotkey })
+                : null,
+            activeVoices = _audioEngine.GetActiveVoices().Where(v => !v.IsLocalPreviewOnly && !v.IsFadingOut),
+            playlist = _playlist.GetState(),
+            activeCategoryId = s.HotkeyCategoryId,
+            micMuted = s.MicMuted,
+            soundboardMuted = s.SoundboardMuted,
+            language = s.Language
+        };
     }
 
     public async Task<string> HandleMessageAsync(string rawJson)
@@ -285,7 +527,9 @@ public sealed class WebBridgeHandler
                         DataDirectory = _configStore.DataDirectory,
                         AppVersion = _windowHost.GetUpdateState().CurrentVersion,
                         Browser = _windowHost.GetBrowserState(),
-                        Update = _windowHost.GetUpdateState()
+                        Update = _windowHost.GetUpdateState(),
+                        Playlist = _playlist.GetState(),
+                        Remote = GetRemoteInfo()
                     };
                 }
             }
@@ -327,6 +571,135 @@ public sealed class WebBridgeHandler
 
             case "update.getState":
                 return _windowHost.GetUpdateState();
+
+            case "playlist.start":
+            {
+                string? categoryId = GetOptionalString(p, "categoryId");
+                string? startClipId = GetOptionalString(p, "startClipId");
+                var ids = p?.TryGetProperty("clipIds", out var idsEl) == true && idsEl.ValueKind == JsonValueKind.Array
+                    ? idsEl.EnumerateArray().Select(x => x.GetString() ?? "").ToList()
+                    : null;
+                List<SoundClip> queue;
+                lock (_stateLock)
+                {
+                    if (ids is not null)
+                    {
+                        var byId = _library.Clips.ToDictionary(c => c.Id);
+                        queue = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+                    }
+                    else
+                    {
+                        queue = _library.Clips
+                            .Where(c => categoryId is null or "all" || c.CategoryId == categoryId)
+                            .ToList();
+                    }
+                }
+                var s = CurrentSettings;
+                _playlist.Start(categoryId, queue, s.PlaylistShuffle, s.PlaylistRepeat, startClipId);
+                return _playlist.GetState();
+            }
+
+            case "playlist.next":
+                _playlist.Next();
+                return _playlist.GetState();
+
+            case "playlist.previous":
+                _playlist.Previous();
+                return _playlist.GetState();
+
+            case "playlist.stop":
+                _playlist.Stop();
+                return _playlist.GetState();
+
+            case "playlist.getState":
+                return _playlist.GetState();
+
+            case "playlist.setOptions":
+            {
+                bool shuffle = p?.TryGetProperty("shuffle", out var sh) == true ? sh.GetBoolean() : CurrentSettings.PlaylistShuffle;
+                bool repeat = p?.TryGetProperty("repeat", out var rp) == true ? rp.GetBoolean() : CurrentSettings.PlaylistRepeat;
+                MutateSettings(s =>
+                {
+                    s.PlaylistShuffle = shuffle;
+                    s.PlaylistRepeat = repeat;
+                });
+                _playlist.SetOptions(shuffle, repeat);
+                return _playlist.GetState();
+            }
+
+            case "categories.setActive":
+            {
+                var categoryId = GetRequiredString(p, "categoryId");
+                SetActiveCategory(categoryId, GetOptionalString(p, "source") ?? "remote");
+                return true;
+            }
+
+            case "mic.toggleMute":
+                ToggleMicMute();
+                return CurrentSettings.MicMuted;
+
+            case "sounds.toggleMute":
+                ToggleSoundboardMute();
+                return CurrentSettings.SoundboardMuted;
+
+            case "packs.exportDialog":
+            {
+                var categoryId = GetRequiredString(p, "categoryId");
+                Category cat;
+                List<SoundClip> clips;
+                lock (_stateLock)
+                {
+                    cat = _library.Categories.FirstOrDefault(c => c.Id == categoryId)
+                          ?? throw new KeyNotFoundException("找不到分类。");
+                    clips = _library.Clips.Where(c => c.CategoryId == categoryId).Select(c => c.Clone()).ToList();
+                }
+                if (clips.Count == 0) throw new InvalidOperationException("这个分类里还没有音效。");
+                var tcs = new TaskCompletionSource<string?>();
+                _windowHost.RunOnUiThread(() =>
+                {
+                    using var dlg = new SaveFileDialog
+                    {
+                        Title = "导出音效包",
+                        Filter = $"VoxDeck 音效包 (*{SoundPack.Extension})|*{SoundPack.Extension}",
+                        FileName = $"{cat.Name}{SoundPack.Extension}"
+                    };
+                    tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileName : null);
+                });
+                var path = await tcs.Task;
+                if (string.IsNullOrWhiteSpace(path)) return new { exported = false };
+                var result = await Task.Run(() => SoundPack.Export(path, cat, clips, _windowHost.GetUpdateState().CurrentVersion));
+                return new { exported = true, path, count = result.Exported, skipped = result.Skipped };
+            }
+
+            case "packs.importDialog":
+            {
+                var tcs = new TaskCompletionSource<string?>();
+                _windowHost.RunOnUiThread(() =>
+                {
+                    using var dlg = new OpenFileDialog
+                    {
+                        Title = "导入音效包",
+                        Filter = $"VoxDeck 音效包 (*{SoundPack.Extension})|*{SoundPack.Extension}"
+                    };
+                    tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileName : null);
+                });
+                var path = await tcs.Task;
+                if (string.IsNullOrWhiteSpace(path)) return new { imported = false };
+                var result = await Task.Run(() => ImportPack(path));
+                _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
+                return result;
+            }
+
+            case "remote.getInfo":
+                return GetRemoteInfo();
+
+            case "remote.regenerateToken":
+                MutateSettings(s => s.RemoteToken = RemoteControlServer.NewToken());
+                ApplyRemoteSettings();
+                return GetRemoteInfo();
+
+            case "remote.getState":
+                return GetRemoteState(GetOptionalString(p, "knownVersion"));
 
             case "update.check":
                 _windowHost.CheckForUpdates();
@@ -814,12 +1187,17 @@ public sealed class WebBridgeHandler
             case "playback.stopClip":
             {
                 var id = GetRequiredString(p, "id");
+                var pl = _playlist.GetState();
+                if (pl.Active && (id == _playlist.CurrentVoiceId || id == pl.CurrentClipId))
+                {
+                    _playlist.Stop(stopAudio: false);
+                }
                 _audioEngine.StopClip(id);
                 return true;
             }
 
             case "playback.stopAll":
-                _audioEngine.StopAll();
+                StopAllSounds();
                 return true;
 
             case "playback.pauseToggle":
@@ -842,6 +1220,7 @@ public sealed class WebBridgeHandler
                 var incoming = DeserializeRequired<AppSettings>(p, "settings");
                 bool startupChanged;
                 bool trayRelevantChanged;
+                bool remoteChanged;
                 lock (_stateLock)
                 {
                     startupChanged = _settings.LaunchOnStartup != incoming.LaunchOnStartup;
@@ -849,8 +1228,11 @@ public sealed class WebBridgeHandler
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
                         _settings.SoundboardMuted != incoming.SoundboardMuted;
-                    // Only the native browser writes the last URL; the page's copy may be stale.
+                    // The native side owns these; the page's copy may be stale.
                     incoming.BrowserLastUrl = _settings.BrowserLastUrl;
+                    incoming.HotkeyCategoryId = _settings.HotkeyCategoryId;
+                    incoming.RemoteToken = _settings.RemoteToken;
+                    remoteChanged = _settings.RemoteEnabled != incoming.RemoteEnabled || _settings.RemotePort != incoming.RemotePort;
                     _settings = incoming;
                 }
                 ScheduleSettingsSave();
@@ -862,6 +1244,10 @@ public sealed class WebBridgeHandler
                 if (trayRelevantChanged)
                 {
                     SyncTrayState();
+                }
+                if (remoteChanged)
+                {
+                    ApplyRemoteSettings();
                 }
                 return incoming;
             }
@@ -1047,6 +1433,7 @@ public sealed class WebBridgeHandler
     {
         AppSettings settings;
         List<SoundClip> matchingClips;
+        Category? categoryHit;
         lock (_stateLock)
         {
             settings = _settings;
@@ -1054,12 +1441,35 @@ public sealed class WebBridgeHandler
                 .Where(c => string.Equals(c.Hotkey, combo, StringComparison.OrdinalIgnoreCase))
                 .Select(c => c.Clone())
                 .ToList();
+            categoryHit = _library.Categories.FirstOrDefault(c => string.Equals(c.Hotkey, combo, StringComparison.OrdinalIgnoreCase));
         }
 
         if (string.Equals(settings.StopAllHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
-            _audioEngine.StopAll();
+            StopAllSounds();
             return;
+        }
+        if (string.Equals(settings.NextCategoryHotkey, combo, StringComparison.OrdinalIgnoreCase))
+        {
+            StepCategory(+1);
+            return;
+        }
+        if (string.Equals(settings.PreviousCategoryHotkey, combo, StringComparison.OrdinalIgnoreCase))
+        {
+            StepCategory(-1);
+            return;
+        }
+        if (categoryHit is not null)
+        {
+            SetActiveCategory(categoryHit.Id, "hotkey");
+            return;
+        }
+
+        // Pages: the current category's sounds win; a key not used on this page still works everywhere.
+        if (settings.ScopeHotkeysToCategory)
+        {
+            var onPage = matchingClips.Where(c => c.CategoryId == settings.HotkeyCategoryId).ToList();
+            if (onPage.Count > 0) matchingClips = onPage;
         }
         if (string.Equals(settings.ToggleMicMuteHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
@@ -1077,15 +1487,7 @@ public sealed class WebBridgeHandler
             try
             {
                 var voiceId = _audioEngine.PlayClip(clip, localPreviewOnly: false);
-                if (!string.IsNullOrEmpty(voiceId))
-                {
-                    lock (_stateLock)
-                    {
-                        var orig = _library.Clips.FirstOrDefault(c => c.Id == clip.Id);
-                        if (orig is not null) orig.PlayCount++;
-                    }
-                    ScheduleLibrarySave();
-                }
+                if (!string.IsNullOrEmpty(voiceId)) CountPlay(clip.Id);
             }
             catch
             {

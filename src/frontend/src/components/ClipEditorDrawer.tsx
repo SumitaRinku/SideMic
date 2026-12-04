@@ -35,6 +35,9 @@ export function ClipEditorDrawer() {
   const stopAllHotkey = useVoxDeckStore((s) => s.settings.stopAllHotkey)
   const toggleMicMuteHotkey = useVoxDeckStore((s) => s.settings.toggleMicMuteHotkey)
   const toggleSoundboardMuteHotkey = useVoxDeckStore((s) => s.settings.toggleSoundboardMuteHotkey)
+  const nextCategoryHotkey = useVoxDeckStore((s) => s.settings.nextCategoryHotkey)
+  const previousCategoryHotkey = useVoxDeckStore((s) => s.settings.previousCategoryHotkey)
+  const scopeHotkeysToCategory = useVoxDeckStore((s) => s.settings.scopeHotkeysToCategory)
   const activeVoices = useVoxDeckStore((s) => s.activeVoices)
   const modalOpen = useVoxDeckStore(
     (s) => s.showRoutingModal || s.showSettingsModal || s.showMusicModal || s.showCloseModal || s.showOnboardingWizard
@@ -113,13 +116,36 @@ export function ClipEditorDrawer() {
   const hotkeyConflict = useMemo(() => {
     if (!draft?.hotkey) return null
     const lower = draft.hotkey.toLowerCase()
-    const other = clips.find((c) => c.id !== draft.id && c.hotkey.toLowerCase() === lower)
+    // With hotkeys following the category, the same key in another category is intended, not a clash.
+    const other = clips.find(
+      (c) =>
+        c.id !== draft.id &&
+        c.hotkey.toLowerCase() === lower &&
+        (!scopeHotkeysToCategory || c.categoryId === draft.categoryId)
+    )
     if (other) return other.name
+    const category = categories.find((c) => (c.hotkey ?? '').toLowerCase() === lower)
+    if (category) return category.name
     if (stopAllHotkey.toLowerCase() === lower) return t.hkStopAll
     if (toggleMicMuteHotkey.toLowerCase() === lower) return t.hkMicMute
     if (toggleSoundboardMuteHotkey.toLowerCase() === lower) return t.hkSoundboardMute
+    if (nextCategoryHotkey.toLowerCase() === lower) return t.hkNextPage
+    if (previousCategoryHotkey.toLowerCase() === lower) return t.hkPreviousPage
     return null
-  }, [draft?.hotkey, draft?.id, clips, stopAllHotkey, toggleMicMuteHotkey, toggleSoundboardMuteHotkey, t])
+  }, [
+    draft?.hotkey,
+    draft?.id,
+    draft?.categoryId,
+    clips,
+    categories,
+    scopeHotkeysToCategory,
+    stopAllHotkey,
+    toggleMicMuteHotkey,
+    toggleSoundboardMuteHotkey,
+    nextCategoryHotkey,
+    previousCategoryHotkey,
+    t,
+  ])
 
   if (!draft) return null
 

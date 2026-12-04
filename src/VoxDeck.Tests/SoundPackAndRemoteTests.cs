@@ -1,0 +1,136 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using VoxDeck.App.Models;
+using VoxDeck.App.SystemIntegration;
+using Xunit;
+
+namespace VoxDeck.Tests;
+
+public class SoundPackTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"VoxDeck_PackTest_{Guid.NewGuid():N}");
+
+    public SoundPackTests() => Directory.CreateDirectory(_dir);
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch { }
+    }
+
+    private string MakeFile(string name, int bytes = 64)
+    {
+        var path = Path.Combine(_dir, name);
+        File.WriteAllBytes(path, Enumerable.Range(0, bytes).Select(i => (byte)i).ToArray());
+        return path;
+    }
+
+    [Fact]
+    public void ExportThenImport_KeepsSoundSettings_DropsPersonalOnes()
+    {
+        var cat = new Category { Name = "梗", Color = "#4F97C8", Hotkey = "F9" };
+        var clips = new[]
+        {
+            new SoundClip { Name = "a/b:c", FilePath = MakeFile("a.wav"), TrimStartSec = 0.5, TrimEndSec = 2, Speed = 1.25,
+                            PlayMode = PlayMode.Restart, Hotkey = "F1", Favorite = true, PlayCount = 9 },
+            new SoundClip { Name = "gone", FilePath = Path.Combine(_dir, "missing.mp3") }
+        };
+        string pack = Path.Combine(_dir, "梗.voxpack");
+
+        var export = SoundPack.Export(pack, cat, clips, "1.6.0");
+        Assert.Equal(1, export.Exported);
+        Assert.Equal(1, export.Skipped);
+
+        var result = SoundPack.Import(pack, Path.Combine(_dir, "packs"), ["梗"]);
+        Assert.Equal("梗 (2)", result.Category.Name);
+        Assert.Equal("#4F97C8", result.Category.Color);
+        Assert.Equal(string.Empty, result.Category.Hotkey);
+
+        var clip = Assert.Single(result.Clips);
+        Assert.Equal("a/b:c", clip.Name);
+        Assert.Equal(result.Category.Id, clip.CategoryId);
+        Assert.Equal(0.5, clip.TrimStartSec);
+        Assert.Equal(1.25, clip.Speed);
+        Assert.Equal(PlayMode.Restart, clip.PlayMode);
+        Assert.Equal(string.Empty, clip.Hotkey);
+        Assert.False(clip.Favorite);
+        Assert.Equal(0, clip.PlayCount);
+        Assert.True(File.Exists(clip.FilePath));
+        Assert.StartsWith(Path.GetFullPath(Path.Combine(_dir, "packs")), clip.FilePath);
+    }
+
+    [Fact]
+    public void Import_IgnoresPathsAndNonAudioFromTheArchive()
+    {
+        string pack = Path.Combine(_dir, "evil.voxpack");
+        using (var zip = ZipFile.Open(pack, ZipArchiveMode.Create))
+        {
+            zip.CreateEntry("../../escape.wav").Open().Dispose();
+            zip.CreateEntry("sounds/run.exe").Open().Dispose();
+            using (var ok = new StreamWriter(zip.CreateEntry("sounds/ok.wav").Open())) ok.Write("RIFF");
+            using var manifest = new StreamWriter(zip.CreateEntry("pack.json").Open());
+            manifest.Write("""
+                {"format":"voxdeck-pack","version":1,"name":"..\\..\\x","sounds":[
+                  {"file":"../../escape.wav","name":"..\\..\\up"},
+                  {"file":"sounds/run.exe","name":"exe"},
+                  {"file":"sounds/ok.wav","name":"..\\..\\ok"}]}
+                """);
+        }
+
+        string packs = Path.Combine(_dir, "packs");
+        var result = SoundPack.Import(pack, packs, []);
+
+        string root = Path.GetFullPath(packs);
+        Assert.All(result.Clips, c => Assert.StartsWith(root, Path.GetFullPath(c.FilePath)));
+        Assert.Equal(2, result.Clips.Count); // escape.wav's path is ignored; its data lands safely inside
+        Assert.Equal(1, result.Skipped);     // the .exe
+        Assert.False(File.Exists(Path.Combine(_dir, "escape.wav")));
+    }
+
+    [Fact]
+    public void Import_RejectsOtherZips()
+    {
+        string zipPath = Path.Combine(_dir, "plain.voxpack");
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create)) zip.CreateEntry("readme.txt");
+        Assert.Throws<InvalidDataException>(() => SoundPack.Import(zipPath, Path.Combine(_dir, "packs"), []));
+    }
+}
+
+public class RemoteControlServerTests
+{
+    private static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    [Fact]
+    public async Task Rpc_RequiresTheKey()
+    {
+        int port = FreePort();
+        using var server = new RemoteControlServer(body => Task.FromResult("{\"ok\":true,\"echo\":" + body + "}"));
+        server.Start(port, "secret123");
+        Assert.True(server.Running);
+
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+
+        var noKey = await http.PostAsync("/api/rpc", new StringContent("{}", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Forbidden, noKey.StatusCode);
+
+        var wrong = new HttpRequestMessage(HttpMethod.Post, "/api/rpc") { Content = new StringContent("{}") };
+        wrong.Headers.Add("X-VoxDeck-Key", "nope");
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(wrong)).StatusCode);
+
+        var right = new HttpRequestMessage(HttpMethod.Post, "/api/rpc") { Content = new StringContent("{\"method\":\"x\"}") };
+        right.Headers.Add("X-VoxDeck-Key", "secret123");
+        var ok = await http.SendAsync(right);
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Contains("\"method\":\"x\"", await ok.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/?k=wrong")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/assets/../secret")).StatusCode);
+    }
+}

@@ -12,6 +12,9 @@ import type {
   SoundClip,
   AppView,
   UpdateState,
+  PlaylistState,
+  RemoteInfo,
+  PackImportResult,
 } from '../types/voxdeck'
 
 interface WebView2Bridge {
@@ -169,6 +172,24 @@ export const api = {
   openBrowser: (url?: string) => bridge.call<boolean>('browser.open', url ? { url } : {}),
   closeBrowser: () => bridge.call<boolean>('browser.close'),
   checkForUpdates: () => bridge.call<UpdateState>('update.check'),
+
+  startPlaylist: (params: { categoryId?: string | null; clipIds?: string[]; startClipId?: string }) =>
+    bridge.call<PlaylistState>('playlist.start', params),
+  playlistNext: () => bridge.call<PlaylistState>('playlist.next'),
+  playlistPrevious: () => bridge.call<PlaylistState>('playlist.previous'),
+  stopPlaylist: () => bridge.call<PlaylistState>('playlist.stop'),
+  setPlaylistOptions: (shuffle: boolean, repeat: boolean) =>
+    bridge.call<PlaylistState>('playlist.setOptions', { shuffle, repeat }),
+
+  setActiveCategory: (categoryId: string) =>
+    bridge.call<boolean>('categories.setActive', { categoryId, source: 'ui' }),
+
+  exportPackDialog: (categoryId: string) =>
+    bridge.call<{ exported: boolean; path?: string; count?: number; skipped?: number }>('packs.exportDialog', { categoryId }),
+  importPackDialog: () => bridge.call<PackImportResult>('packs.importDialog'),
+
+  getRemoteInfo: () => bridge.call<RemoteInfo>('remote.getInfo'),
+  regenerateRemoteToken: () => bridge.call<RemoteInfo>('remote.regenerateToken'),
   applyUpdate: () => bridge.call<boolean>('update.apply'),
   setBrowserViewport: (viewport: BrowserViewport) => bridge.call<boolean>('browser.viewport', { viewport }),
   navigateBrowser: (input: string) => bridge.call<boolean>('browser.navigate', { input }),
@@ -195,4 +216,8 @@ export type BridgeEventTypes = {
   closeRequested: null
   showView: AppView
   updateState: UpdateState
+  playlistState: PlaylistState
+  activeCategoryChanged: { categoryId: string; name: string; source: string }
+  remoteInfo: RemoteInfo
+  packImported: PackImportResult
 }

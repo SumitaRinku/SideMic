@@ -6,6 +6,7 @@ import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { CloseBehavior } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
+import { RemoteSettings } from './RemoteSettings'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
 
@@ -57,7 +58,27 @@ export function SettingsModal() {
             onChange={(toggleSoundboardMuteHotkey) => void updateSettings({ toggleSoundboardMuteHotkey }, true)}
           />
         </Row>
+        <Row label={t.hkNextPage}>
+          <HotkeyInput
+            value={settings.nextCategoryHotkey}
+            onChange={(nextCategoryHotkey) => void updateSettings({ nextCategoryHotkey }, true)}
+          />
+        </Row>
+        <Row label={t.hkPreviousPage}>
+          <HotkeyInput
+            value={settings.previousCategoryHotkey}
+            onChange={(previousCategoryHotkey) => void updateSettings({ previousCategoryHotkey }, true)}
+          />
+        </Row>
+        <Row label={t.scopeHotkeys} hint={t.scopeHotkeysHint}>
+          <Toggle
+            checked={settings.scopeHotkeysToCategory}
+            onChange={(scopeHotkeysToCategory) => void updateSettings({ scopeHotkeysToCategory }, true)}
+          />
+        </Row>
       </Section>
+
+      <RemoteSettings />
 
       <Section title={t.audio}>
         <Row label={t.musicProcessing} hint={t.musicPresets[settings.musicPreset]}>

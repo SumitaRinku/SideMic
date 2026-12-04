@@ -10,6 +10,13 @@ export default defineConfig({
     outDir: path.resolve(__dirname, '../VoxDeck.App/wwwroot'),
     emptyOutDir: true,
     sourcemap: false,
+    rollupOptions: {
+      // The phone remote is a second page, served by the app's LAN server.
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        remote: path.resolve(__dirname, 'remote.html'),
+      },
+    },
   },
   server: {
     port: 5173,

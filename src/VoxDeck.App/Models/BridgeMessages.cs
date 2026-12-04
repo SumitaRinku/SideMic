@@ -115,4 +115,16 @@ public sealed class InitialAppState
     public string AppVersion { get; set; } = "1.0.0";
     public BrowserState Browser { get; set; } = new();
     public VoxDeck.App.SystemIntegration.UpdateState Update { get; set; } = new();
+    public VoxDeck.App.Audio.PlaylistState Playlist { get; set; } = new();
+    public RemoteInfo Remote { get; set; } = new();
+}
+
+public sealed class RemoteInfo
+{
+    public bool Enabled { get; set; }
+    public bool Running { get; set; }
+    public int Port { get; set; }
+    /// <summary>Full addresses including the secret, one per local network interface.</summary>
+    public List<string> Urls { get; set; } = [];
+    public string? Error { get; set; }
 }

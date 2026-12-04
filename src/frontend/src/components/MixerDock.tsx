@@ -7,8 +7,14 @@ import {
   Link2,
   Mic,
   MicOff,
+  ListMusic,
   Pause,
   Play,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  X,
   Settings2,
   Square,
   Unlink2,
@@ -446,13 +452,23 @@ export function MixerDock() {
   const clips = useVoxDeckStore((s) => s.clips)
   const activeVoices = useVoxDeckStore((s) => s.activeVoices)
   const stopAll = useVoxDeckStore((s) => s.stopAll)
+  const playlist = useVoxDeckStore((s) => s.playlist)
+  const playlistNext = useVoxDeckStore((s) => s.playlistNext)
+  const playlistPrevious = useVoxDeckStore((s) => s.playlistPrevious)
+  const stopPlaylist = useVoxDeckStore((s) => s.stopPlaylist)
+  const setPlaylistOptions = useVoxDeckStore((s) => s.setPlaylistOptions)
   const t = useT(language)
 
-  // Prefer the newest incoming / non-fading-out voice over an outgoing fading-out voice
+  // While a list plays, its sound is the one shown; otherwise prefer the newest voice that is not fading out.
   const nonFadingVoices = activeVoices.filter((v) => !v.isFadingOut)
+  const playlistVoice = playlist.active
+    ? nonFadingVoices.find((v) => v.clipId === playlist.currentClipId && !v.isLocalPreviewOnly)
+    : undefined
   const primaryVoice =
+    playlistVoice ??
     (nonFadingVoices.length > 0 ? nonFadingVoices[nonFadingVoices.length - 1] : activeVoices[activeVoices.length - 1]) ??
     null
+  const skipBtn = 'icon-btn w-6 h-6'
   const primaryClip = primaryVoice ? clips.find((c) => c.id === primaryVoice.clipId) : undefined
 
   return (
@@ -462,6 +478,11 @@ export function MixerDock() {
         <div className="flex-1 min-w-0 flex flex-col gap-1">
           <div className="flex items-center justify-between gap-3 h-6">
             <div className="flex items-center gap-2.5 min-w-0">
+              {playlist.active && (
+                <button type="button" onClick={() => void playlistPrevious()} title={t.previousTrack} className={skipBtn}>
+                  <SkipBack className="w-3 h-3 fill-current" />
+                </button>
+              )}
               <button
                 type="button"
                 disabled={!primaryVoice}
@@ -471,11 +492,25 @@ export function MixerDock() {
               >
                 {primaryVoice?.isPaused ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3 fill-current" />}
               </button>
+              {playlist.active && (
+                <button type="button" onClick={() => void playlistNext()} title={t.nextTrack} className={skipBtn}>
+                  <SkipForward className="w-3 h-3 fill-current" />
+                </button>
+              )}
 
               {primaryVoice ? (
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[12.5px] font-medium text-primary truncate">{primaryVoice.name}</span>
-                  {activeVoices.length > 1 && (
+                  {playlist.active && playlistVoice && (
+                    <span className="text-[10.5px] leading-4 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0 flex items-center gap-1">
+                      <ListMusic className="w-2.5 h-2.5" />
+                      {playlist.index + 1}/{playlist.count}
+                    </span>
+                  )}
+                  {playlist.active && playlist.nextName && (
+                    <span className="text-[11.5px] text-muted truncate">{t.playlistNextUp(playlist.nextName)}</span>
+                  )}
+                  {!playlist.active && activeVoices.length > 1 && (
                     <span className="text-[10.5px] leading-4 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0">
                       +{activeVoices.length - 1}
                     </span>
@@ -492,12 +527,39 @@ export function MixerDock() {
               )}
             </div>
 
-            <span className="text-[11.5px] tnum text-secondary shrink-0">
+            <span className="flex items-center gap-1 shrink-0">
+            {playlist.active && (
+              <span className="flex items-center gap-0.5 mr-1.5">
+                <button
+                  type="button"
+                  onClick={() => void setPlaylistOptions(!playlist.shuffle, playlist.repeat)}
+                  title={t.shuffle}
+                  aria-pressed={playlist.shuffle}
+                  className={`${skipBtn} ${playlist.shuffle ? '!text-[var(--accent)]' : ''}`}
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void setPlaylistOptions(playlist.shuffle, !playlist.repeat)}
+                  title={t.repeatList}
+                  aria-pressed={playlist.repeat}
+                  className={`${skipBtn} ${playlist.repeat ? '!text-[var(--accent)]' : ''}`}
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                </button>
+                <button type="button" onClick={() => void stopPlaylist()} title={t.stopPlaylist} className={skipBtn}>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
+            <span className="text-[11.5px] tnum text-secondary">
               {primaryVoice ? formatSec(primaryVoice.positionSec - primaryVoice.trimStartSec) : '0:00'}
               <span className="text-muted">
                 {' / '}
                 {primaryVoice ? formatSec(primaryVoice.trimEndSec - primaryVoice.trimStartSec) : '0:00'}
               </span>
+            </span>
             </span>
           </div>
 

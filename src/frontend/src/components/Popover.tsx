@@ -19,7 +19,8 @@ export function Popover({
 }: {
   /** Receives the open state and a toggle; must render a single button. */
   trigger: (props: { open: boolean; toggle: () => void; ref: React.Ref<HTMLButtonElement> }) => React.ReactNode
-  children: React.ReactNode
+  /** Content, or a function of close() for menus whose items should dismiss the popover. */
+  children: React.ReactNode | ((close: () => void) => React.ReactNode)
   width?: number
   align?: 'start' | 'end'
 }) {
@@ -91,7 +92,7 @@ export function Popover({
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, maxHeight: pos.maxHeight }}
             className="select-pop z-[90] overflow-y-auto rounded-xl bg-elevated p-3"
           >
-            {children}
+            {typeof children === 'function' ? children(() => setOpen(false)) : children}
           </div>,
           document.body
         )}

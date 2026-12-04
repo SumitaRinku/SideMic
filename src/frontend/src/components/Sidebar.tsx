@@ -1,9 +1,123 @@
 import { useMemo, useState } from 'react'
-import { Cable, FolderPlus, Globe, Layers, Pencil, Plus, Settings, Sparkles, Star, Trash2 } from 'lucide-react'
+import {
+  Cable,
+  FolderPlus,
+  Globe,
+  Keyboard,
+  Layers,
+  MoreHorizontal,
+  PackageOpen,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Settings,
+  Sparkles,
+  Star,
+  Trash2,
+} from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import type { Category } from '../types/voxdeck'
+import { HotkeyInput } from './HotkeyInput'
+import { Popover } from './Popover'
 
 const CAT_COLORS = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
+
+const menuItem =
+  'w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-primary hover-surface cursor-pointer'
+
+/** Rename, hotkey, export and delete for one category, behind a single button. */
+function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }) {
+  const language = useVoxDeckStore((s) => s.settings.language)
+  const settings = useVoxDeckStore((s) => s.settings)
+  const clips = useVoxDeckStore((s) => s.clips)
+  const categories = useVoxDeckStore((s) => s.categories)
+  const updateCategory = useVoxDeckStore((s) => s.updateCategory)
+  const deleteCategory = useVoxDeckStore((s) => s.deleteCategory)
+  const exportPack = useVoxDeckStore((s) => s.exportPack)
+  const t = useT(language)
+
+  const conflict = useMemo(() => {
+    const hk = (cat.hotkey ?? '').toLowerCase()
+    if (!hk) return null
+    const clip = clips.find((c) => c.hotkey.toLowerCase() === hk)
+    if (clip) return clip.name
+    const other = categories.find((c) => c.id !== cat.id && (c.hotkey ?? '').toLowerCase() === hk)
+    if (other) return other.name
+    const named: Array<[string, string]> = [
+      [settings.stopAllHotkey, t.hkStopAll],
+      [settings.toggleMicMuteHotkey, t.hkMicMute],
+      [settings.toggleSoundboardMuteHotkey, t.hkSoundboardMute],
+      [settings.nextCategoryHotkey, t.hkNextPage],
+      [settings.previousCategoryHotkey, t.hkPreviousPage],
+    ]
+    return named.find(([key]) => key.toLowerCase() === hk)?.[1] ?? null
+  }, [cat.hotkey, cat.id, clips, categories, settings, t])
+
+  return (
+    <Popover
+      width={248}
+      align="start"
+      trigger={({ open, toggle, ref }) => (
+        <button
+          ref={ref}
+          type="button"
+          title={t.categoryMore}
+          aria-expanded={open}
+          onClick={(e) => {
+            e.stopPropagation()
+            toggle()
+          }}
+          className={`w-5 h-5 items-center justify-center rounded text-muted hover:text-primary cursor-pointer ${
+            open ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'
+          }`}
+        >
+          <MoreHorizontal className="w-3.5 h-3.5" />
+        </button>
+      )}
+    >
+      {(close) => (
+      /* Clicks inside must not select the category row underneath. */
+      <div onClick={(e) => e.stopPropagation()} className="-m-2 flex flex-col">
+        <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted truncate">{cat.name}</div>
+        <button type="button" onClick={() => { close(); onRename() }} className={menuItem}>
+          <Pencil className="w-3.5 h-3.5 text-secondary" />
+          <span>{t.renameCategory}</span>
+        </button>
+        <button type="button" onClick={() => { close(); void exportPack(cat.id) }} className={menuItem}>
+          <PackageOpen className="w-3.5 h-3.5 text-secondary" />
+          <span>{t.exportPack}</span>
+        </button>
+        <div className="px-2.5 pt-2 pb-1.5 flex flex-col gap-1.5">
+          <span className="text-[11.5px] text-muted">{t.categoryHotkey}</span>
+          <HotkeyInput
+            value={cat.hotkey ?? ''}
+            onChange={(hotkey) => void updateCategory({ ...cat, hotkey })}
+            conflictLabel={conflict}
+            width={208}
+          />
+        </div>
+        {cat.id !== 'default' && (
+          <>
+            <div className="my-1 mx-1 border-t border-subtle" />
+            <button
+              type="button"
+              onClick={() => {
+                close()
+                void deleteCategory(cat.id)
+              }}
+              className="w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-danger hover:bg-danger-soft cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t.deleteCategory}</span>
+            </button>
+          </>
+        )}
+      </div>
+      )}
+    </Popover>
+  )
+}
 
 const navItem = (active: boolean) =>
   `w-full h-8 pl-2 pr-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer border-l-2 ${
@@ -21,7 +135,9 @@ export function Sidebar() {
   const importClipsDialog = useVoxDeckStore((s) => s.importClipsDialog)
   const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
   const createCategory = useVoxDeckStore((s) => s.createCategory)
-  const deleteCategory = useVoxDeckStore((s) => s.deleteCategory)
+  const importPack = useVoxDeckStore((s) => s.importPack)
+  const scopeHotkeys = useVoxDeckStore((s) => s.settings.scopeHotkeysToCategory)
+  const hotkeyCategoryId = useVoxDeckStore((s) => s.settings.hotkeyCategoryId)
   const renameCategory = useVoxDeckStore((s) => s.renameCategory)
   const updateClip = useVoxDeckStore((s) => s.updateClip)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
@@ -110,9 +226,14 @@ export function Sidebar() {
         <div className="space-y-1">
           <div className="pl-2.5 pr-0.5 h-6 flex items-center justify-between">
             <span className="section-label">{t.categories}</span>
-            <button type="button" onClick={() => setAddingCat((v) => !v)} title={t.newCategory} className="icon-btn w-6 h-6">
-              <FolderPlus className="w-3.5 h-3.5" />
-            </button>
+            <span className="flex items-center">
+              <button type="button" onClick={() => void importPack()} title={t.importPack} className="icon-btn w-6 h-6">
+                <PackagePlus className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => setAddingCat((v) => !v)} title={t.newCategory} className="icon-btn w-6 h-6">
+                <FolderPlus className="w-3.5 h-3.5" />
+              </button>
+            </span>
           </div>
 
           {addingCat && (
@@ -213,32 +334,12 @@ export function Sidebar() {
                   </span>
 
                   <span className="flex items-center gap-0.5 shrink-0">
-                    <span className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        title={t.renameCategory}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          startRename()
-                        }}
-                        className="flex w-5 h-5 items-center justify-center rounded text-muted hover:text-primary cursor-pointer"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                      {cat.id !== 'default' && (
-                        <button
-                          type="button"
-                          title={t.deleteCategory}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void deleteCategory(cat.id)
-                          }}
-                          className="flex w-5 h-5 items-center justify-center rounded text-muted hover:text-danger cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </span>
+                    {scopeHotkeys && cat.id === hotkeyCategoryId && (
+                      <span title={t.currentPage} className="text-muted group-hover:hidden">
+                        <Keyboard className="w-3 h-3" />
+                      </span>
+                    )}
+                    <CategoryMenu cat={cat} onRename={startRename} />
                     <span className="w-5 text-right text-[11px] text-muted tnum">{count}</span>
                   </span>
                 </div>

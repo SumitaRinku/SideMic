@@ -14,6 +14,9 @@ import type {
   SoundClip,
   SortMode,
   UpdateState,
+  PlaylistState,
+  RemoteInfo,
+  PackImportResult,
 } from '../types/voxdeck'
 
 interface VoxDeckStore {
@@ -26,6 +29,8 @@ interface VoxDeckStore {
   meters: MeterSnapshot
   browserState: BrowserState
   updateState: UpdateState
+  playlist: PlaylistState
+  remoteInfo: RemoteInfo
   ffmpegAvailable: boolean
   dataDirectory: string
 
@@ -79,7 +84,21 @@ interface VoxDeckStore {
   stopAll: () => Promise<void>
   openBrowser: (url?: string) => Promise<void>
   closeBrowser: () => Promise<void>
+
+  /** Plays the given sounds back to back; categoryId only labels where they came from. */
+  startPlaylist: (clipIds: string[], categoryId: string | null, startClipId?: string) => Promise<void>
+  playlistNext: () => Promise<void>
+  playlistPrevious: () => Promise<void>
+  stopPlaylist: () => Promise<void>
+  setPlaylistOptions: (shuffle: boolean, repeat: boolean) => Promise<void>
+  updateCategory: (category: Category) => Promise<void>
+  exportPack: (categoryId: string) => Promise<void>
+  importPack: () => Promise<void>
+  regenerateRemoteToken: () => Promise<void>
 }
+
+const idlePlaylist: PlaylistState = { active: false, shuffle: false, repeat: true, index: 0, count: 0 }
+const idleRemote: RemoteInfo = { enabled: false, running: false, port: 8790, urls: [] }
 
 const defaultSettings: AppSettings = {
   targetVirtualMicId: null,
@@ -128,6 +147,15 @@ const defaultSettings: AppSettings = {
   browserMixEnabled: true,
   browserVolume: 0.85,
   browserLastUrl: 'https://www.bilibili.com',
+  nextCategoryHotkey: '',
+  previousCategoryHotkey: '',
+  scopeHotkeysToCategory: false,
+  hotkeyCategoryId: 'default',
+  playlistShuffle: false,
+  playlistRepeat: true,
+  remoteEnabled: false,
+  remotePort: 8790,
+  remoteToken: '',
 }
 
 const defaultMeters: MeterSnapshot = {
@@ -191,6 +219,8 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   meters: defaultMeters,
   browserState: defaultBrowserState,
   updateState: { status: 'notInstalled', currentVersion: '', progress: 0 },
+  playlist: idlePlaylist,
+  remoteInfo: idleRemote,
   ffmpegAvailable: false,
   dataDirectory: '',
 
@@ -229,6 +259,23 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<BrowserState>('browserState', (browserState) => set({ browserState }))
     bridge.on('closeRequested', () => set({ showCloseModal: true }))
     bridge.on<AppView>('showView', (view) => set({ view }))
+    bridge.on<PlaylistState>('playlistState', (playlist) => set({ playlist }))
+    bridge.on<RemoteInfo>('remoteInfo', (remoteInfo) => set({ remoteInfo }))
+    bridge.on<{ categoryId: string; name: string; source: string }>('activeCategoryChanged', (e) => {
+      // The page follows hotkey and phone page flips; a click in the sidebar already moved it.
+      if (e.source === 'ui') return
+      set((s) => ({ selectedFilter: e.categoryId, view: s.view }))
+      get().showToast(tFor(get().settings.language).pageSwitched(e.name))
+    })
+    bridge.on<PackImportResult>('packImported', (r) => {
+      const t = tFor(get().settings.language)
+      if (r.imported && r.category) {
+        set({ selectedFilter: r.category.id, view: 'soundboard' })
+        get().showToast(t.packImported(r.category.name, r.count ?? 0, r.skipped ?? 0))
+      } else if (r.error) {
+        get().showToast(r.error)
+      }
+    })
     bridge.on<UpdateState>('updateState', (updateState) => {
       const was = get().updateState.status
       set({ updateState })
@@ -297,6 +344,11 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         activeVoices: state.activeVoices,
         browserState: state.browser ?? defaultBrowserState,
         updateState: state.update ?? get().updateState,
+        playlist: state.playlist ?? idlePlaylist,
+        remoteInfo: state.remote ?? idleRemote,
+        selectedFilter: state.categories.some((c) => c.id === mergedSettings.hotkeyCategoryId) && mergedSettings.scopeHotkeysToCategory
+          ? mergedSettings.hotkeyCategoryId
+          : 'all',
         ffmpegAvailable: state.ffmpegAvailable,
         dataDirectory: state.dataDirectory,
         showOnboardingWizard: !mergedSettings.onboardingCompleted,
@@ -311,7 +363,14 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   setView: (view) => set({ view }),
   pushOverlay: () => set((s) => ({ overlayCount: s.overlayCount + 1 })),
   popOverlay: () => set((s) => ({ overlayCount: Math.max(0, s.overlayCount - 1) })),
-  setSelectedFilter: (selectedFilter) => set({ selectedFilter, view: 'soundboard' }),
+  setSelectedFilter: (selectedFilter) => {
+    set({ selectedFilter, view: 'soundboard' })
+    // Picking a category also turns to that page for hotkeys and the phone remote.
+    if (get().categories.some((c) => c.id === selectedFilter) && selectedFilter !== get().settings.hotkeyCategoryId) {
+      set((s) => ({ settings: { ...s.settings, hotkeyCategoryId: selectedFilter } }))
+      void guard(get, () => api.setActiveCategory(selectedFilter), false)
+    }
+  },
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSortMode: (sortMode) => set({ sortMode }),
   setEditingClipId: (editingClipId) => set({ editingClipId }),
@@ -501,5 +560,59 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   closeBrowser: async () => {
     set({ view: 'soundboard' })
     await guard(get, () => api.closeBrowser(), false)
+  },
+
+  startPlaylist: async (clipIds, categoryId, startClipId) => {
+    if (clipIds.length === 0) return
+    const state = await guard(get, () => api.startPlaylist({ clipIds, categoryId, startClipId }), null)
+    if (state) set({ playlist: state })
+  },
+  playlistNext: async () => {
+    const state = await guard(get, () => api.playlistNext(), null)
+    if (state) set({ playlist: state })
+  },
+  playlistPrevious: async () => {
+    const state = await guard(get, () => api.playlistPrevious(), null)
+    if (state) set({ playlist: state })
+  },
+  stopPlaylist: async () => {
+    const state = await guard(get, () => api.stopPlaylist(), null)
+    set({ playlist: state ?? { ...get().playlist, active: false } })
+  },
+  setPlaylistOptions: async (shuffle, repeat) => {
+    set((s) => ({
+      playlist: { ...s.playlist, shuffle, repeat },
+      settings: { ...s.settings, playlistShuffle: shuffle, playlistRepeat: repeat },
+    }))
+    const state = await guard(get, () => api.setPlaylistOptions(shuffle, repeat), null)
+    if (state) set({ playlist: state })
+  },
+
+  updateCategory: async (category) => {
+    const previous = get().categories.find((c) => c.id === category.id)
+    set((s) => ({ categories: s.categories.map((c) => (c.id === category.id ? category : c)) }))
+    const saved = await guard(get, () => api.updateCategory(category), null)
+    if (!saved && previous && bridge.isNativeHost) {
+      set((s) => ({ categories: s.categories.map((c) => (c.id === category.id ? previous : c)) }))
+    }
+  },
+
+  exportPack: async (categoryId) => {
+    const r = await guard(get, () => api.exportPackDialog(categoryId), null)
+    if (r?.exported) get().showToast(tFor(get().settings.language).packExported(r.count ?? 0, r.skipped ?? 0))
+  },
+
+  importPack: async () => {
+    // The result also arrives as a libraryUpdated event; the toast comes from here.
+    const r = await guard(get, () => api.importPackDialog(), null)
+    if (r?.imported && r.category) {
+      set({ selectedFilter: r.category.id, view: 'soundboard' })
+      get().showToast(tFor(get().settings.language).packImported(r.category.name, r.count ?? 0, r.skipped ?? 0))
+    }
+  },
+
+  regenerateRemoteToken: async () => {
+    const info = await guard(get, () => api.regenerateRemoteToken(), null)
+    if (info) set({ remoteInfo: info })
   },
 }))

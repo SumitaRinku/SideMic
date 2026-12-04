@@ -592,6 +592,7 @@ public sealed class MainForm : Form, IWindowHost
             try { _browser?.Dispose(); } catch { }
             _browser = null;
             _bridge?.FlushPendingSaves();
+            _bridge?.Shutdown();
             _hotkeyService?.Dispose();
             _audioEngine?.Dispose();
             _deviceService?.Dispose();

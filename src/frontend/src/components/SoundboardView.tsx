@@ -6,6 +6,7 @@ import {
   Headphones,
   LayoutGrid,
   List,
+  ListMusic,
   Play,
   Plus,
   Search,
@@ -46,6 +47,7 @@ export function SoundboardView() {
   const deleteClip = useVoxDeckStore((s) => s.deleteClip)
   const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
+  const startPlaylist = useVoxDeckStore((s) => s.startPlaylist)
 
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; clip: SoundClip } | null>(null)
   const t = useT(language)
@@ -82,6 +84,14 @@ export function SoundboardView() {
       }
     })
   }, [clips, selectedFilter, searchQuery, sortMode])
+
+  // Plays what is on screen, in the order shown (current filter, search and sort).
+  const playAll = (startClipId?: string) =>
+    void startPlaylist(
+      filteredClips.map((c) => c.id),
+      selectedFilter === 'all' || selectedFilter === 'favorites' ? null : selectedFilter,
+      startClipId
+    )
 
   const handleContextMenu = useCallback((e: React.MouseEvent, clip: SoundClip) => {
     e.preventDefault()
@@ -130,6 +140,17 @@ export function SoundboardView() {
             <span className="text-[12.5px] text-muted tnum">
               {t.soundsCount(filteredClips.length)}
             </span>
+            {filteredClips.length > 1 && (
+              <button
+                type="button"
+                onClick={() => playAll()}
+                title={t.playAllHint}
+                className="self-center ml-1 h-7 px-2.5 rounded-md flex items-center gap-1.5 text-[12px] text-secondary hover:text-primary hover-surface cursor-pointer"
+              >
+                <ListMusic className="w-3.5 h-3.5" />
+                <span>{t.playAll}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -279,7 +300,7 @@ export function SoundboardView() {
         <div
           style={{
             left: Math.min(ctxMenu.x, window.innerWidth - 212),
-            top: Math.min(ctxMenu.y, window.innerHeight - 230),
+            top: Math.min(ctxMenu.y, window.innerHeight - 262),
             boxShadow: 'var(--shadow-pop)',
           }}
           className="fixed z-50 w-[200px] p-1 rounded-[10px] bg-elevated"
@@ -308,6 +329,19 @@ export function SoundboardView() {
             <Headphones className="w-3.5 h-3.5 text-secondary" />
             <span>{t.preview}</span>
           </button>
+          {filteredClips.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                playAll(ctxMenu.clip.id)
+                setCtxMenu(null)
+              }}
+              className={menuItem}
+            >
+              <ListMusic className="w-3.5 h-3.5 text-secondary" />
+              <span>{t.playFromHere}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
