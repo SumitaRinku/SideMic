@@ -38,6 +38,9 @@ export const remoteText = {
     haptics: '点按震动',
     close: '关闭',
     playingCount: (n: number) => `${n} 个在播`,
+    tts: '打字说话',
+    ttsPlaceholder: '输入要说的话',
+    ttsSend: '说出来',
   },
   en: {
     connecting: 'Connecting…',
@@ -78,6 +81,9 @@ export const remoteText = {
     haptics: 'Vibrate on tap',
     close: 'Close',
     playingCount: (n: number) => `${n} playing`,
+    tts: 'Type to talk',
+    ttsPlaceholder: 'Type what to say',
+    ttsSend: 'Say it',
   },
 }
 

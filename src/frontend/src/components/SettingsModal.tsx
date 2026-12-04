@@ -7,6 +7,7 @@ import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { CloseBehavior } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { RemoteSettings } from './RemoteSettings'
+import { TtsSettings } from './TtsSettings'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
 
@@ -78,6 +79,7 @@ export function SettingsModal() {
         </Row>
       </Section>
 
+      <TtsSettings />
       <RemoteSettings />
 
       <Section title={t.audio}>

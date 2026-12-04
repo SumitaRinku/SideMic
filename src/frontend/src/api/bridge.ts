@@ -15,6 +15,8 @@ import type {
   PlaylistState,
   RemoteInfo,
   PackImportResult,
+  TtsVoice,
+  NeuralPackState,
 } from '../types/voxdeck'
 
 interface WebView2Bridge {
@@ -190,6 +192,21 @@ export const api = {
 
   getRemoteInfo: () => bridge.call<RemoteInfo>('remote.getInfo'),
   regenerateRemoteToken: () => bridge.call<RemoteInfo>('remote.regenerateToken'),
+
+  getTtsVoices: (refresh = false) => bridge.call<{ voices: TtsVoice[]; effectiveVoiceId: string }>('tts.getVoices', { refresh }),
+  /** preview: only you hear it. voiceId/rate/pitch override the saved choice for that one call. */
+  ttsSpeak: (
+    text: string,
+    opts: { preview?: boolean; voiceId?: string; rate?: number; pitch?: number; returnFocus?: boolean } = {}
+  ) => bridge.call<{ voiceId: string }>('tts.speak', { text, ...opts }),
+  ttsForget: (text: string) => bridge.call<boolean>('tts.forget', { text }),
+  ttsSaveAsClip: (text: string, categoryId: string) => bridge.call<SoundClip>('tts.saveAsClip', { text, categoryId }),
+  ttsOpenSystemVoices: () => bridge.call<boolean>('tts.openSystemVoices'),
+  ttsReturnFocus: () => bridge.call<boolean>('tts.returnFocus'),
+  neuralTtsState: () => bridge.call<NeuralPackState[]>('tts.neuralState'),
+  neuralTtsInstall: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralInstall', { id }),
+  neuralTtsCancel: (id: string) => bridge.call<boolean>('tts.neuralCancel', { id }),
+  neuralTtsRemove: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralRemove', { id }),
   applyUpdate: () => bridge.call<boolean>('update.apply'),
   setBrowserViewport: (viewport: BrowserViewport) => bridge.call<boolean>('browser.viewport', { viewport }),
   navigateBrowser: (input: string) => bridge.call<boolean>('browser.navigate', { input }),

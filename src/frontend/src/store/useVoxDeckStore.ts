@@ -17,6 +17,7 @@ import type {
   PlaylistState,
   RemoteInfo,
   PackImportResult,
+  NeuralPackState,
 } from '../types/voxdeck'
 
 interface VoxDeckStore {
@@ -95,6 +96,10 @@ interface VoxDeckStore {
   exportPack: (categoryId: string) => Promise<void>
   importPack: () => Promise<void>
   regenerateRemoteToken: () => Promise<void>
+  /** Bumped when the TTS hotkey brings the window up; the text box focuses on change. */
+  ttsFocusTick: number
+  neuralPacks: NeuralPackState[]
+  loadNeuralPacks: () => Promise<void>
 }
 
 const idlePlaylist: PlaylistState = { active: false, shuffle: false, repeat: true, index: 0, count: 0 }
@@ -156,6 +161,16 @@ const defaultSettings: AppSettings = {
   remoteEnabled: false,
   remotePort: 8790,
   remoteToken: '',
+  ttsVoiceId: '',
+  ttsRate: 0,
+  ttsPitch: 0,
+  ttsVolume: 100,
+  ttsHotkey: '',
+  ttsBarOpen: false,
+  ttsRecent: [],
+  ttsRoles: [],
+  ttsActiveRoleId: '',
+  ttsNeuralKeepAliveMin: 5,
 }
 
 const defaultMeters: MeterSnapshot = {
@@ -261,6 +276,11 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<AppView>('showView', (view) => set({ view }))
     bridge.on<PlaylistState>('playlistState', (playlist) => set({ playlist }))
     bridge.on<RemoteInfo>('remoteInfo', (remoteInfo) => set({ remoteInfo }))
+    bridge.on<NeuralPackState[]>('neuralTtsState', (neuralPacks) => set({ neuralPacks }))
+    bridge.on('ttsFocus', () => {
+      set((s) => ({ ttsFocusTick: s.ttsFocusTick + 1 }))
+      if (!get().settings.ttsBarOpen) void get().updateSettings({ ttsBarOpen: true }, true)
+    })
     bridge.on<{ categoryId: string; name: string; source: string }>('activeCategoryChanged', (e) => {
       // The page follows hotkey and phone page flips; a click in the sidebar already moved it.
       if (e.source === 'ui') return
@@ -611,6 +631,21 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     }
   },
 
+  ttsFocusTick: 0,
+  neuralPacks: [],
+  loadNeuralPacks: async () => {
+    if (!bridge.isNativeHost) {
+      set({
+        neuralPacks: [
+          { id: 'kokoro', installed: true, downloadBytes: 364855331, busy: false, stage: '', receivedBytes: 0, totalBytes: 0 },
+          { id: 'aishell3', installed: false, downloadBytes: 31559701 + 27162680, busy: true, stage: 'downloading', receivedBytes: 12_000_000, totalBytes: 58_722_381 },
+        ],
+      })
+      return
+    }
+    const packs = await guard(get, () => api.neuralTtsState(), null)
+    if (packs) set({ neuralPacks: packs })
+  },
   regenerateRemoteToken: async () => {
     const info = await guard(get, () => api.regenerateRemoteToken(), null)
     if (info) set({ remoteInfo: info })

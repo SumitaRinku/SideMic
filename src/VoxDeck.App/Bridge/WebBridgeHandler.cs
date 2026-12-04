@@ -13,6 +13,9 @@ public interface IWindowHost
     void ToggleMaximizeWindow();
     void RequestCloseWindow();
     void MinimizeToTray();
+    /// <summary>Shows the window on top and remembers which window had focus, for <see cref="ReturnFocus"/>.</summary>
+    void ShowForTyping();
+    void ReturnFocus();
     void ExitApplication();
     void StartWindowDrag();
     void StartWindowResizeTop();
@@ -59,6 +62,7 @@ public sealed class WebBridgeHandler
     private readonly PlaylistPlayer _playlist;
     private readonly System.Threading.Timer _playlistTicker;
     private readonly RemoteControlServer _remote;
+    private readonly TtsService _tts;
     private string _remoteAppliedKey = string.Empty;
 
     /// <summary>What the phone remote may call. Everything else (files, devices, settings) stays desktop-only.</summary>
@@ -78,7 +82,9 @@ public sealed class WebBridgeHandler
         "sounds.toggleMute",
         "playlist.setOptions",
         "remote.setLevel",
-        "remote.toggle"
+        "remote.toggle",
+        "tts.speak",
+        "tts.applyRole"
     };
 
     public WebBridgeHandler(
@@ -120,6 +126,13 @@ public sealed class WebBridgeHandler
         {
             try { _playlist.Tick(); } catch { /* never let the ticker die */ }
         }, null, 250, 250);
+
+        var neural = new NeuralTts(Path.Combine(_configStore.DataDirectory, "neural-tts"))
+        {
+            KeepAliveMinutes = _settings.TtsNeuralKeepAliveMin
+        };
+        neural.StateChanged += () => _windowHost.EmitBridgeEvent("neuralTtsState", neural.GetStates());
+        _tts = new TtsService(Path.Combine(_configStore.DataDirectory, "tts-cache"), neural);
 
         _remote = new RemoteControlServer(HandleRemoteMessageAsync);
         EnsureRemoteToken();
@@ -294,6 +307,7 @@ public sealed class WebBridgeHandler
         _playlistTicker.Dispose();
         _playlist.Stop(stopAudio: false);
         _remote.Dispose();
+        _tts.Neural.Dispose();
     }
 
     /// <summary>
@@ -488,7 +502,10 @@ public sealed class WebBridgeHandler
             browserOpen = _windowHost.GetBrowserState().IsOpen,
             duckingEnabled = s.DuckingEnabled,
             playlistShuffle = s.PlaylistShuffle,
-            playlistRepeat = s.PlaylistRepeat
+            playlistRepeat = s.PlaylistRepeat,
+            ttsRecent = s.TtsRecent,
+            ttsRoles = s.TtsRoles.Select(r => new { r.Id, r.Name }),
+            ttsActiveRoleId = s.TtsActiveRoleId
         };
     }
 
@@ -646,6 +663,121 @@ public sealed class WebBridgeHandler
                 SetActiveCategory(categoryId, GetOptionalString(p, "source") ?? "remote");
                 return true;
             }
+
+            case "tts.getVoices":
+            {
+                bool refresh = p?.TryGetProperty("refresh", out var rf) == true && rf.GetBoolean();
+                var voices = await _tts.GetVoicesAsync(refresh);
+                string current = CurrentSettings.TtsVoiceId;
+                return new
+                {
+                    voices,
+                    effectiveVoiceId = voices.Any(v => v.Id == current)
+                        ? current
+                        : voices.Count > 0 ? TtsService.PickDefault(voices).Id : ""
+                };
+            }
+
+            case "tts.speak":
+            {
+                // preview: only you hear it (choosing a voice). voiceId/rate/pitch override the saved ones for that.
+                string text = GetRequiredString(p, "text");
+                bool preview = p?.TryGetProperty("preview", out var pv) == true && pv.GetBoolean();
+                var s = CurrentSettings;
+                string? voiceId = GetOptionalString(p, "voiceId") ?? s.TtsVoiceId;
+                int rate = p?.TryGetProperty("rate", out var r) == true ? r.GetInt32() : s.TtsRate;
+                int pitch = p?.TryGetProperty("pitch", out var pt) == true ? pt.GetInt32() : s.TtsPitch;
+                string voiceIdPlayed = await SpeakAsync(text, voiceId, rate, pitch, s.TtsVolume, preview);
+                if (!preview) RememberTtsPhrase(text);
+                if (p?.TryGetProperty("returnFocus", out var rfc) == true && rfc.GetBoolean())
+                {
+                    _windowHost.RunOnUiThread(_windowHost.ReturnFocus);
+                }
+                return new { voiceId = voiceIdPlayed };
+            }
+
+            case "tts.forget":
+            {
+                string text = GetRequiredString(p, "text");
+                MutateSettings(st => st.TtsRecent = [.. st.TtsRecent.Where(t => t != text)]);
+                return true;
+            }
+
+            case "tts.saveAsClip":
+            {
+                string text = GetRequiredString(p, "text").Trim();
+                string categoryId = GetOptionalString(p, "categoryId") ?? "default";
+                var s = CurrentSettings;
+                var audio = await _tts.SynthesizeAsync(text, s.TtsVoiceId, s.TtsRate, s.TtsPitch, s.TtsVolume);
+                string wav = audio.Path;
+                string dir = Path.Combine(_configStore.ClipsDirectory, "tts");
+                Directory.CreateDirectory(dir);
+                string target = Path.Combine(dir, $"{SafeClipFileName(text)}-{Guid.NewGuid().ToString("N")[..6]}.wav");
+                File.Copy(wav, target);
+                var imported = await ImportPathsAsync([target], categoryId);
+                if (imported.Count == 0) throw new InvalidOperationException("保存失败。");
+                if (!string.Equals(imported[0].FilePath, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(target); } catch { }
+                }
+                lock (_stateLock)
+                {
+                    imported[0].Name = text.Length > 40 ? text[..40] + "…" : text;
+                    imported[0].PitchSemitones = audio.PitchSemitones;
+                    imported[0].GainDb += audio.GainDb;
+                    _configStore.SaveLibrary(_library);
+                }
+                _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
+                return imported[0];
+            }
+
+            case "tts.neuralState":
+                return _tts.Neural.GetStates();
+
+            case "tts.neuralInstall":
+                _tts.Neural.StartInstall(GetRequiredString(p, "id"));
+                return _tts.Neural.GetStates();
+
+            case "tts.neuralCancel":
+                _tts.Neural.CancelInstall(GetRequiredString(p, "id"));
+                return true;
+
+            case "tts.neuralRemove":
+            {
+                string id = GetRequiredString(p, "id");
+                await Task.Run(() => _tts.Neural.Remove(id));
+                // Anything pointing at a removed voice falls back to the default voice.
+                MutateSettings(st =>
+                {
+                    string prefix = $"neural:{id}:";
+                    if (st.TtsVoiceId.StartsWith(prefix, StringComparison.Ordinal)) st.TtsVoiceId = string.Empty;
+                });
+                return _tts.Neural.GetStates();
+            }
+
+            case "tts.applyRole":
+            {
+                string roleId = GetRequiredString(p, "roleId");
+                var next = MutateSettings(st =>
+                {
+                    var role = st.TtsRoles.FirstOrDefault(r => r.Id == roleId) ?? throw new KeyNotFoundException("找不到这个角色。");
+                    st.TtsVoiceId = role.VoiceId;
+                    st.TtsRate = Math.Clamp(role.Rate, -10, 10);
+                    st.TtsPitch = Math.Clamp(role.Pitch, -10, 10);
+                    st.TtsVolume = Math.Clamp(role.Volume, 0, 100);
+                    st.TtsActiveRoleId = role.Id;
+                });
+                return next.TtsActiveRoleId;
+            }
+
+            case "tts.openSystemVoices":
+                // Fixed target: Windows Settings › Time & language › Speech, where more voices are added.
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:speech") { UseShellExecute = true });
+                return true;
+
+            case "tts.returnFocus":
+                _windowHost.RunOnUiThread(_windowHost.ReturnFocus);
+                return true;
 
             case "remote.setLevel":
             {
@@ -1276,6 +1408,7 @@ public sealed class WebBridgeHandler
                     incoming.BrowserLastUrl = _settings.BrowserLastUrl;
                     incoming.HotkeyCategoryId = _settings.HotkeyCategoryId;
                     incoming.RemoteToken = _settings.RemoteToken;
+                        incoming.TtsRecent = _settings.TtsRecent;
                     remoteChanged = _settings.RemoteEnabled != incoming.RemoteEnabled || _settings.RemotePort != incoming.RemotePort;
                     _settings = incoming;
                 }
@@ -1285,6 +1418,7 @@ public sealed class WebBridgeHandler
                     StartupManager.SetStartupEnabled(incoming.LaunchOnStartup);
                 }
                 _audioEngine.ApplySettings(incoming);
+                _tts.Neural.KeepAliveMinutes = incoming.TtsNeuralKeepAliveMin;
                 if (trayRelevantChanged)
                 {
                     SyncTrayState();
@@ -1473,6 +1607,38 @@ public sealed class WebBridgeHandler
         _windowHost.EmitBridgeEvent("devicesChanged", _deviceService.GetInventory());
     }
 
+    private async Task<string> SpeakAsync(string text, string? voiceId, int rate, int pitch, int volume, bool preview)
+    {
+        var audio = await _tts.SynthesizeAsync(text, voiceId, rate, pitch, volume);
+        var clip = new SoundClip
+        {
+            // One id per phrase, so "stop this sound" and the now-playing name work like any sound.
+            Id = "tts-" + Path.GetFileNameWithoutExtension(audio.Path),
+            Name = text.Length > 40 ? text[..40] + "…" : text,
+            FilePath = audio.Path,
+            Color = NeutralClipColor,
+            PlayMode = PlayMode.Overlap,
+            PitchSemitones = audio.PitchSemitones,
+            GainDb = audio.GainDb
+        };
+        return _audioEngine.PlayClip(clip, preview);
+    }
+
+    private void RememberTtsPhrase(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return;
+        MutateSettings(s => s.TtsRecent = [text, .. s.TtsRecent.Where(t => t != text).Take(11)]);
+    }
+
+    private static string SafeClipFileName(string text)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(text.Select(ch => invalid.Contains(ch) || char.IsControl(ch) ? '_' : ch).ToArray()).Trim(' ', '.');
+        if (cleaned.Length > 30) cleaned = cleaned[..30];
+        return cleaned.Length == 0 ? "tts" : cleaned;
+    }
+
     private void OnHotkeyDown(string combo)
     {
         AppSettings settings;
@@ -1491,6 +1657,15 @@ public sealed class WebBridgeHandler
         if (string.Equals(settings.StopAllHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
             StopAllSounds();
+            return;
+        }
+        if (string.Equals(settings.TtsHotkey, combo, StringComparison.OrdinalIgnoreCase))
+        {
+            _windowHost.RunOnUiThread(() =>
+            {
+                _windowHost.ShowForTyping();
+                _windowHost.EmitBridgeEvent("ttsFocus", null);
+            });
             return;
         }
         if (string.Equals(settings.NextCategoryHotkey, combo, StringComparison.OrdinalIgnoreCase))

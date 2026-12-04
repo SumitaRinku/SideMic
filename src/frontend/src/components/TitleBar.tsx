@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronRight, Languages, Minus, Moon, Square, Sun, X } from 'lucide-react'
+import { ArrowUpCircle, ChevronRight, Languages, MessageSquareText, Minus, Moon, Square, Sun, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -27,6 +27,7 @@ function shortDeviceName(name: string | undefined): string | undefined {
 export function TitleBar() {
   const language = useVoxDeckStore((s) => s.settings.language)
   const theme = useVoxDeckStore((s) => s.settings.theme)
+  const ttsBarOpen = useVoxDeckStore((s) => s.settings.ttsBarOpen)
   const targetVirtualMicId = useVoxDeckStore((s) => s.settings.targetVirtualMicId)
   const manualRenderMode = useVoxDeckStore((s) => s.settings.manualRenderMode)
   const targetVirtualRenderId = useVoxDeckStore((s) => s.settings.targetVirtualRenderId)
@@ -127,6 +128,15 @@ export function TitleBar() {
             <span>{t.updateTitleButton(updateReady)}</span>
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => void updateSettings({ ttsBarOpen: !ttsBarOpen }, true)}
+          title={t.ttsToggle}
+          data-active={ttsBarOpen}
+          className="icon-btn mr-0.5"
+        >
+          <MessageSquareText className="w-3.5 h-3.5" />
+        </button>
         <button
           type="button"
           onClick={() => void updateSettings({ language: language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)}

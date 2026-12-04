@@ -97,6 +97,23 @@ public sealed class AppSettings
     /// <summary>Secret in the remote's address; anyone without it gets nothing.</summary>
     public string RemoteToken { get; set; } = string.Empty;
 
+    /// <summary>SAPI token id of the chosen voice; empty picks a Chinese voice if there is one.</summary>
+    public string TtsVoiceId { get; set; } = string.Empty;
+    public int TtsRate { get; set; } = 0;     // -10..10
+    public int TtsPitch { get; set; } = 0;    // -10..10
+    public int TtsVolume { get; set; } = 100; // 0..100
+    /// <summary>Brings the window up with the text box focused, from inside a game.</summary>
+    public string TtsHotkey { get; set; } = string.Empty;
+    public bool TtsBarOpen { get; set; } = false;
+    /// <summary>Newest first. An array, not a list: settings are copied shallowly and replaced, never edited.</summary>
+    public string[] TtsRecent { get; set; } = [];
+    /// <summary>Saved voice + speed + pitch + volume combinations. Replaced as a whole, like TtsRecent.</summary>
+    public TtsRole[] TtsRoles { get; set; } = [];
+    /// <summary>The role last applied; cleared on the page when the voice settings are changed by hand.</summary>
+    public string TtsActiveRoleId { get; set; } = string.Empty;
+    /// <summary>Minutes a neural voice model stays in memory after its last line.</summary>
+    public int TtsNeuralKeepAliveMin { get; set; } = 5;
+
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "zh-CN";
     public bool MinimizeToTray { get; set; } = true;
@@ -115,4 +132,14 @@ public sealed class AppSettings
 
     /// <summary>Shallow copy; every member is a value type or string, so this is a full independent copy.</summary>
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
+}
+
+public sealed class TtsRole
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = string.Empty;
+    public string VoiceId { get; set; } = string.Empty;
+    public int Rate { get; set; }
+    public int Pitch { get; set; }
+    public int Volume { get; set; } = 100;
 }

@@ -39,7 +39,7 @@ export type RemoteState = {
   activeCategoryId: string
   micMuted: boolean
   soundboardMuted: boolean
-  language: 'zh' | 'en'
+  language: string
   theme: 'dark' | 'light'
   sendVolume: number
   micGainDb: number
@@ -50,6 +50,9 @@ export type RemoteState = {
   duckingEnabled: boolean
   playlistShuffle: boolean
   playlistRepeat: boolean
+  ttsRecent: string[]
+  ttsRoles: { id: string; name: string }[]
+  ttsActiveRoleId: string
 }
 
 export class RemoteError extends Error {

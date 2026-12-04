@@ -2,6 +2,8 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type Rea
 import { createRoot } from 'react-dom/client'
 import {
   ListMusic,
+  MessageSquareText,
+  SendHorizontal,
   Mic,
   MicOff,
   Pause,
@@ -55,6 +57,8 @@ function RemoteApp() {
   const [viewCategory, setViewCategory] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
+  const [composing, setComposing] = useState(false)
+  const [speech, setSpeech] = useState('')
   const [sheet, setSheet] = useState<'mixer' | 'voices' | { clip: RemoteClip } | null>(null)
   const [, setNow] = useState(0)
   const [columns, setColumns] = useLocalPref<2 | 3 | 4>('columns', 2)
@@ -99,7 +103,7 @@ function RemoteApp() {
     return () => window.clearInterval(tick)
   }, [anyPlaying])
 
-  const lang = state?.language === 'en' ? 'en' : 'zh'
+  const lang = state?.language?.startsWith('en') ? 'en' : 'zh'
   const t = remoteText[lang]
   const theme = state?.theme === 'light' ? 'light' : 'dark'
   useEffect(() => {
@@ -207,6 +211,11 @@ function RemoteApp() {
               </ToggleChip>
             </>
           )}
+          {!searching && (
+            <IconButton label={t.tts} active={composing} onClick={() => setComposing(!composing)}>
+              <MessageSquareText className="w-5 h-5" />
+            </IconButton>
+          )}
           <IconButton
             label={searching ? t.close : t.search}
             onClick={() => {
@@ -221,6 +230,72 @@ function RemoteApp() {
           </IconButton>
         </div>
         {problem && <div className="px-4 pb-2 text-[12.5px] text-danger">{problem === 'badKey' ? t.badKey : t.reconnecting}</div>}
+        {composing && !searching && (
+          <div className="px-4 pb-2.5 flex flex-col gap-2">
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const line = speech.trim()
+                if (!line) return
+                act('tts.speak', { text: line })
+                setSpeech('')
+              }}
+            >
+              <input
+                value={speech}
+                maxLength={500}
+                onChange={(e) => setSpeech(e.target.value)}
+                placeholder={t.ttsPlaceholder}
+                enterKeyHint="send"
+                className="flex-1 min-w-0 h-10 rounded-md bg-inset border border-subtle px-3 text-[15px] text-primary outline-none focus:border-strong select-text"
+              />
+              <button
+                type="submit"
+                disabled={!speech.trim()}
+                aria-label={t.ttsSend}
+                className="h-10 px-3.5 rounded-md bg-[var(--accent-strong)] text-white flex items-center gap-1.5 disabled:opacity-40"
+              >
+                <SendHorizontal className="w-4 h-4" />
+                {t.ttsSend}
+              </button>
+            </form>
+            {state.ttsRoles.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                {state.ttsRoles.map((role) => {
+                  const active = role.id === state.ttsActiveRoleId
+                  return (
+                    <button
+                      key={role.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => act('tts.applyRole', { roleId: role.id })}
+                      className={`shrink-0 h-8 px-3 rounded-full border text-[13px] ${
+                        active ? 'border-[var(--accent)] text-accent bg-[var(--accent-soft)]' : 'border-subtle text-secondary'
+                      }`}
+                    >
+                      {role.name}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {state.ttsRecent.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                {state.ttsRecent.map((line) => (
+                  <button
+                    key={line}
+                    type="button"
+                    onClick={() => act('tts.speak', { text: line })}
+                    className="shrink-0 max-w-[220px] truncate h-8 px-3 rounded-md border border-subtle text-[13px] text-secondary active:bg-elevated"
+                  >
+                    {line}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {!searching && (
           <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none]">
             {tabs.map((tab) => (
@@ -734,7 +809,7 @@ function ToggleChip({ on, label, onClick, children }: { on: boolean; label: stri
       }`}
     >
       {children}
-      {label}
+      <span className="hidden min-[420px]:inline">{label}</span>
     </button>
   )
 }
@@ -756,14 +831,25 @@ function SquareToggle({ on, label, onClick, children }: { on: boolean; label: st
   )
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function IconButton({
+  label,
+  onClick,
+  active,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  active?: boolean
+  children: ReactNode
+}) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-pressed={active}
       title={label}
       onClick={onClick}
-      className="w-11 h-11 shrink-0 rounded-lg grid place-items-center text-secondary active:bg-elevated"
+      className={`w-11 h-11 shrink-0 rounded-lg grid place-items-center active:bg-elevated ${active ? 'text-accent' : 'text-secondary'}`}
     >
       {children}
     </button>

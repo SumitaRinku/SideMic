@@ -31,6 +31,18 @@ public sealed class MainForm : Form, IWindowHost
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    /// <summary>The window that had focus when the TTS hotkey brought us up (usually the game).</summary>
+    private IntPtr _focusBeforeTyping;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int Left, Top, Right, Bottom; }
 
@@ -368,6 +380,23 @@ public sealed class MainForm : Form, IWindowHost
             return;
         }
         ExitApplication();
+    }
+
+    public void ShowForTyping()
+    {
+        var current = GetForegroundWindow();
+        if (current != Handle) _focusBeforeTyping = current;
+        RestoreFromTray();
+        TopMost = true;  // beats a borderless game window to the front
+        TopMost = false;
+        Activate();
+    }
+
+    public void ReturnFocus()
+    {
+        var target = _focusBeforeTyping;
+        _focusBeforeTyping = IntPtr.Zero;
+        if (target != IntPtr.Zero && IsWindow(target)) SetForegroundWindow(target);
     }
 
     public void MinimizeToTray()

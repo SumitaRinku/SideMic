@@ -5,6 +5,7 @@ import { BrowserView } from './components/BrowserView'
 import { ClipEditorDrawer } from './components/ClipEditorDrawer'
 import { CloseConfirmModal } from './components/CloseConfirmModal'
 import { MixerDock } from './components/MixerDock'
+import { TtsBar } from './components/TtsBar'
 import { MusicProcessorModal } from './components/MusicProcessorModal'
 import { OnboardingWizard } from './components/OnboardingWizard'
 import { RoutingSetupModal } from './components/RoutingSetupModal'
@@ -85,6 +86,7 @@ export default function App() {
         {view === 'browser' ? <BrowserView /> : <SoundboardView />}
       </div>
 
+      <TtsBar />
       <MixerDock />
 
       <ClipEditorDrawer />

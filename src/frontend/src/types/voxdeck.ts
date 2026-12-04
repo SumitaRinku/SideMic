@@ -100,6 +100,16 @@ export interface AppSettings {
   remoteEnabled: boolean
   remotePort: number
   remoteToken: string
+  ttsVoiceId: string
+  ttsRate: number
+  ttsPitch: number
+  ttsVolume: number
+  ttsHotkey: string
+  ttsBarOpen: boolean
+  ttsRecent: string[]
+  ttsRoles: TtsRole[]
+  ttsActiveRoleId: string
+  ttsNeuralKeepAliveMin: number
 }
 
 export interface PlaylistState {
@@ -262,4 +272,34 @@ export interface InitialAppState {
   update?: UpdateState
   playlist?: PlaylistState
   remote?: RemoteInfo
+}
+
+export interface TtsVoice {
+  id: string
+  name: string
+  /** Culture name such as zh-CN; empty when the voice doesn't say. */
+  language: string
+  gender: string
+  /** windows, or the neural model: kokoro, aishell3 */
+  engine: string
+}
+
+export interface TtsRole {
+  id: string
+  name: string
+  voiceId: string
+  rate: number
+  pitch: number
+  volume: number
+}
+
+export interface NeuralPackState {
+  id: 'kokoro' | 'aishell3' | string
+  installed: boolean
+  downloadBytes: number
+  busy: boolean
+  stage: '' | 'downloading' | 'verifying' | 'extracting'
+  receivedBytes: number
+  totalBytes: number
+  error?: string | null
 }
