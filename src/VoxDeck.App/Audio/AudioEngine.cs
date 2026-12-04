@@ -56,6 +56,11 @@ public sealed class AudioEngine : IDisposable
     private readonly AudioDeviceService _deviceService;
     private readonly AudioClipDecoder _decoder;
     private readonly MicPassthroughProvider _micProvider = new();
+    private readonly ProcessAudioLoopbackProvider _browserProvider = new();
+    // Each bus runs on its own WASAPI thread, so each needs its own stateful processor.
+    private readonly SoundboardMusicProcessor _musicProcessor = new(SampleRate);
+    private readonly SoundboardMusicProcessor _monitorMusicProcessor = new(SampleRate);
+    private readonly SoundboardMusicProcessor _browserMusicProcessor = new(SampleRate);
     private readonly AdaptiveRingBuffer _monitorTeeRing = new(SampleRate, capacityMs: 320, targetMs: 48, primeMs: 36);
 
     private readonly object _voicesLock = new();
@@ -76,6 +81,7 @@ public sealed class AudioEngine : IDisposable
     // Reusable zero-alloc audio callback scratch buffers
     private float[] _virtSbBuf = new float[16384];
     private float[] _virtMicBuf = new float[16384];
+    private float[] _virtBrowserBuf = new float[16384];
     private float[] _virtVoiceTemp = new float[16384];
     private float[] _monTeeBuf = new float[16384];
     private float[] _monPreviewBuf = new float[16384];
@@ -88,15 +94,21 @@ public sealed class AudioEngine : IDisposable
     private float _virtualOutRms;
     private float _monitorPeak;
     private float _monitorRms;
+    private float _browserPeak;
+    private float _browserRms;
 
     // Smooth per-frame ramps (eliminates zipper noise when dragging sliders)
     private float _duckingGain = 1f;
     private float _virtualVolRamp = 1f;
     private float _monitorVolRamp = 0.85f;
+    private float _browserVolRamp = 0.85f;
     private volatile bool _duckingActive;
     private volatile bool _windowVisible = true;
     private bool _hadActiveVoicesLastTick;
     private bool _disposed;
+    private long _soundboardPlaySeq;
+    private long _localPreviewPlaySeq;
+    internal Func<SoundClip, bool, ClipPlaybackVoice>? VoiceFactory;
 
     public event Action<MeterSnapshot>? MetersUpdated;
     public event Action<List<ActiveVoiceState>>? PlaybackStateUpdated;
@@ -110,6 +122,26 @@ public sealed class AudioEngine : IDisposable
 
     public void SetWindowVisible(bool visible) => _windowVisible = visible;
 
+    public void SetBrowserProcessId(uint? processId)
+    {
+        if (processId is > 0)
+        {
+            _browserProvider.StartCapture(processId.Value);
+        }
+        else
+        {
+            _browserProvider.StopCapture();
+        }
+    }
+
+    /// <summary>Stops browser capture only if it still belongs to <paramref name="processId"/>.</summary>
+    public void ReleaseBrowserProcess(uint processId) => _browserProvider.StopCapture(processId);
+
+    public bool IsBrowserCapturing => _browserProvider.IsCapturing;
+    public string? BrowserCaptureError => _browserProvider.LastError;
+    public float GetBrowserCapturePeak() => _browserProvider.CapturedPeak;
+    internal ProcessAudioLoopbackProvider BrowserProvider => _browserProvider;
+
     public void ApplySettings(AppSettings settings)
     {
         _settings = settings;
@@ -121,6 +153,9 @@ public sealed class AudioEngine : IDisposable
         _micProvider.GainDb = settings.MicGainDb;
         _micProvider.NoiseGateEnabled = settings.NoiseGateEnabled;
         _micProvider.NoiseGateThresholdDb = settings.NoiseGateThresholdDb;
+        _musicProcessor.Configure(settings);
+        _monitorMusicProcessor.Configure(settings);
+        _browserMusicProcessor.Configure(settings);
 
         var key = new RoutingKey(
             settings.TargetVirtualMicId,
@@ -377,7 +412,7 @@ public sealed class AudioEngine : IDisposable
 
     public string PlayClip(SoundClip clip, bool localPreviewOnly = false, bool forceRestart = false)
     {
-        if (!File.Exists(clip.FilePath))
+        if (VoiceFactory is null && !File.Exists(clip.FilePath))
         {
             throw new FileNotFoundException($"音频文件不存在: {clip.FilePath}", clip.FilePath);
         }
@@ -385,7 +420,6 @@ public sealed class AudioEngine : IDisposable
         var s = _settings;
         var mode = s.TransitionMode;
         double transMs = Math.Clamp(s.TransitionDurationSec, 0.2, 5.0) * 1000.0;
-        bool triggerAttackFade = false;
 
         if (!localPreviewOnly)
         {
@@ -400,32 +434,11 @@ public sealed class AudioEngine : IDisposable
                     }
                 }
             }
-            else if (mode != TransitionMode.None)
-            {
-                switch (mode)
-                {
-                    case TransitionMode.FadeIn:
-                        FadeOutSoundboardVoices(25.0, equalPower: false, forceShorten: true);
-                        triggerAttackFade = true;
-                        break;
-                    case TransitionMode.FadeOut:
-                        FadeOutSoundboardVoices(transMs, equalPower: true, forceShorten: false);
-                        break;
-                    case TransitionMode.FadeInOut:
-                        FadeOutSoundboardVoices(transMs, equalPower: true, forceShorten: false);
-                        triggerAttackFade = true;
-                        break;
-                }
-            }
-            else if (clip.PlayMode == PlayMode.Exclusive)
-            {
-                FadeOutSoundboardVoices(20.0, equalPower: false, forceShorten: true);
-            }
-            else if (clip.PlayMode == PlayMode.Restart || forceRestart)
+            else if (mode == TransitionMode.None && (clip.PlayMode == PlayMode.Restart || forceRestart))
             {
                 lock (_voicesLock)
                 {
-                    var existing = _soundboardVoices.FirstOrDefault(v => v.ClipId == clip.Id);
+                    var existing = _soundboardVoices.FirstOrDefault(v => v.ClipId == clip.Id && !v.IsFinished && !v.IsFadingOut);
                     if (existing is not null)
                     {
                         existing.UpdateClipParameters(clip);
@@ -436,18 +449,78 @@ public sealed class AudioEngine : IDisposable
                 }
             }
         }
-        else
-        {
-            FadeOutList(_localPreviewVoices, 15.0, equalPower: false, forceShorten: true);
-        }
 
-        var voice = ClipPlaybackVoice.Create(clip, _decoder, localPreviewOnly);
-        if (triggerAttackFade)
-        {
-            voice.TriggerAttackFade(transMs);
-        }
+        bool replacesOthers = localPreviewOnly ||
+                              (clip.PlayMode != PlayMode.Hold && (mode != TransitionMode.None || clip.PlayMode == PlayMode.Exclusive));
+        bool triggerAttackFade = !localPreviewOnly &&
+                                 clip.PlayMode != PlayMode.Hold &&
+                                 mode is TransitionMode.FadeIn or TransitionMode.FadeInOut;
+
+        long mySeq = localPreviewOnly
+            ? Interlocked.Increment(ref _localPreviewPlaySeq)
+            : replacesOthers
+                ? Interlocked.Increment(ref _soundboardPlaySeq)
+                : Volatile.Read(ref _soundboardPlaySeq);
+
+        var voice = VoiceFactory is not null
+            ? VoiceFactory(clip, localPreviewOnly)
+            : ClipPlaybackVoice.Create(clip, _decoder, localPreviewOnly);
+
         lock (_voicesLock)
         {
+            long currentSeq = localPreviewOnly
+                ? Volatile.Read(ref _localPreviewPlaySeq)
+                : Volatile.Read(ref _soundboardPlaySeq);
+            if (currentSeq != mySeq)
+            {
+                voice.Dispose();
+                return string.Empty;
+            }
+
+            if (localPreviewOnly)
+            {
+                foreach (var v in _localPreviewVoices)
+                {
+                    v.TriggerReleaseFade(15.0, equalPower: false, forceShorten: true);
+                }
+            }
+            else if (clip.PlayMode != PlayMode.Hold)
+            {
+                switch (mode)
+                {
+                    case TransitionMode.FadeIn:
+                        foreach (var v in _soundboardVoices)
+                        {
+                            v.TriggerReleaseFade(25.0, equalPower: false, forceShorten: true);
+                        }
+                        break;
+                    case TransitionMode.FadeOut:
+                    case TransitionMode.FadeInOut:
+                        foreach (var v in _soundboardVoices)
+                        {
+                            if (v.IsFadingOut)
+                                v.TriggerReleaseFade(30.0, equalPower: false, forceShorten: true);
+                            else
+                                v.TriggerReleaseFade(transMs, equalPower: true, forceShorten: false);
+                        }
+                        break;
+                    default:
+                        if (clip.PlayMode == PlayMode.Exclusive)
+                        {
+                            foreach (var v in _soundboardVoices)
+                            {
+                                v.TriggerReleaseFade(20.0, equalPower: false, forceShorten: true);
+                            }
+                        }
+                        break;
+                }
+            }
+
+            if (triggerAttackFade)
+            {
+                voice.TriggerAttackFade(transMs);
+            }
+
             if (localPreviewOnly)
             {
                 _localPreviewVoices.Add(voice);
@@ -502,10 +575,13 @@ public sealed class AudioEngine : IDisposable
                 }
             }
         }
+        EmitPlaybackState();
     }
 
     public void StopAll()
     {
+        Interlocked.Increment(ref _soundboardPlaySeq);
+        Interlocked.Increment(ref _localPreviewPlaySeq);
         FadeOutSoundboardVoices(25.0, equalPower: false, forceShorten: true);
         FadeOutList(_localPreviewVoices, 25.0, equalPower: false, forceShorten: true);
         EmitPlaybackState();
@@ -587,18 +663,23 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
-    private int ReadVirtualMasterBus(float[] buffer, int offset, int count)
+    internal int ReadVirtualMasterBus(float[] buffer, int offset, int count)
     {
         EnsureCapacity(ref _virtSbBuf, count);
         EnsureCapacity(ref _virtMicBuf, count);
+        EnsureCapacity(ref _virtBrowserBuf, count);
         Array.Clear(_virtSbBuf, 0, count);
 
         MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp, ref _virtSnapshot);
+        _musicProcessor.Process(_virtSbBuf.AsSpan(0, count));
+
+        _browserProvider.Read(_virtBrowserBuf, 0, count);
+        _browserMusicProcessor.Process(_virtBrowserBuf.AsSpan(0, count));
 
         _micProvider.Read(_virtMicBuf, 0, count);
 
         var s = _settings;
-        // Pre-fader tee to Monitor Bus (NOT multiplied by VirtualOutputVolume so sliders never stack!)
+        // Pre-fader tee to Monitor Bus (soundboard clips only — browser already plays locally to speakers)
         if (Volatile.Read(ref _monitorOut) is not null)
         {
             if (s.SoundboardMuted)
@@ -625,6 +706,7 @@ public sealed class AudioEngine : IDisposable
         float releaseStep = 1f / (SampleRate * 0.300f);
         float volRampStep = 1f / (SampleRate * 0.005f);
         float targetVirtVol = s.SoundboardMuted ? 0f : Math.Clamp(s.VirtualOutputVolume, 0f, 1.5f);
+        float targetBrowserVol = s.BrowserMixEnabled ? Math.Clamp(s.BrowserVolume, 0f, 1.5f) : 0f;
 
         for (int i = 0; i + 1 < count; i += Channels)
         {
@@ -634,20 +716,32 @@ public sealed class AudioEngine : IDisposable
             if (_virtualVolRamp < targetVirtVol) _virtualVolRamp = Math.Min(targetVirtVol, _virtualVolRamp + volRampStep);
             else if (_virtualVolRamp > targetVirtVol) _virtualVolRamp = Math.Max(targetVirtVol, _virtualVolRamp - volRampStep);
 
+            if (_browserVolRamp < targetBrowserVol) _browserVolRamp = Math.Min(targetBrowserVol, _browserVolRamp + volRampStep);
+            else if (_browserVolRamp > targetBrowserVol) _browserVolRamp = Math.Max(targetBrowserVol, _browserVolRamp - volRampStep);
+
             float sbGain = _virtualVolRamp * _duckingGain;
             float sbL = _virtSbBuf[i] * sbGain;
             float sbR = _virtSbBuf[i + 1] * sbGain;
-
             _virtSbBuf[i] = sbL;
             _virtSbBuf[i + 1] = sbR;
 
-            buffer[offset + i] = AudioMath.SoftClip(sbL + _virtMicBuf[i]);
-            buffer[offset + i + 1] = AudioMath.SoftClip(sbR + _virtMicBuf[i + 1]);
+            float brGain = _browserVolRamp * _duckingGain;
+            float brL = _virtBrowserBuf[i] * brGain;
+            float brR = _virtBrowserBuf[i + 1] * brGain;
+            _virtBrowserBuf[i] = brL;
+            _virtBrowserBuf[i + 1] = brR;
+
+            buffer[offset + i] = AudioMath.SoftClip(sbL + brL + _virtMicBuf[i]);
+            buffer[offset + i + 1] = AudioMath.SoftClip(sbR + brR + _virtMicBuf[i + 1]);
         }
 
         var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_virtSbBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
         Volatile.Write(ref _soundboardPeak, sbPeak);
         Volatile.Write(ref _soundboardRms, sbRms);
+
+        var (brPeak, brRms) = MeteringSampleProvider.MeasureAndDecay(_virtBrowserBuf.AsSpan(0, count), Volatile.Read(ref _browserPeak));
+        Volatile.Write(ref _browserPeak, brPeak);
+        Volatile.Write(ref _browserRms, brRms);
 
         var (outPeak, outRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _virtualOutPeak));
         Volatile.Write(ref _virtualOutPeak, outPeak);
@@ -656,7 +750,7 @@ public sealed class AudioEngine : IDisposable
         return count;
     }
 
-    private int ReadMonitorBus(float[] buffer, int offset, int count)
+    internal int ReadMonitorBus(float[] buffer, int offset, int count)
     {
         EnsureCapacity(ref _monTeeBuf, count);
         EnsureCapacity(ref _monPreviewBuf, count);
@@ -672,6 +766,7 @@ public sealed class AudioEngine : IDisposable
         else
         {
             MixVoices(_soundboardVoices, _monTeeBuf, count, ref _monVoiceTemp, ref _monSbSnapshot);
+            _monitorMusicProcessor.Process(_monTeeBuf.AsSpan(0, count));
             if (s.SoundboardMuted)
             {
                 Array.Clear(_monTeeBuf, 0, count);
@@ -783,6 +878,8 @@ public sealed class AudioEngine : IDisposable
             VirtualOutRms = Volatile.Read(ref _virtualOutRms),
             MonitorPeak = Volatile.Read(ref _monitorPeak),
             MonitorRms = Volatile.Read(ref _monitorRms),
+            BrowserPeak = Volatile.Read(ref _browserPeak),
+            BrowserRms = Volatile.Read(ref _browserRms),
             MicGateOpen = _micProvider.IsGateOpen,
             DuckingActive = _duckingActive
         };
@@ -790,6 +887,7 @@ public sealed class AudioEngine : IDisposable
         // When everything is silent, send one zero frame and then stop: no point re-rendering the UI 16x/s.
         bool silent = snapshot.SoundboardPeak < 1e-4f && snapshot.MicPeak < 1e-4f &&
                       snapshot.VirtualOutPeak < 1e-4f && snapshot.MonitorPeak < 1e-4f &&
+                      snapshot.BrowserPeak < 1e-4f &&
                       !snapshot.MicGateOpen && !snapshot.DuckingActive;
         if (!(silent && _lastMetersSilent))
         {
@@ -868,6 +966,7 @@ public sealed class AudioEngine : IDisposable
             DisposeOut(ref _virtualOut);
             DisposeOut(ref _monitorOut);
         }
+        _browserProvider.Dispose();
         _micProvider.Dispose();
         lock (_voicesLock)
         {

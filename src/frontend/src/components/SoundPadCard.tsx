@@ -165,13 +165,29 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
         }
       : undefined
 
+  // Overlap is the default, so only the other play modes earn a label.
   const meta = (
     <span className="flex items-center gap-1.5 text-[11px] text-muted tnum whitespace-nowrap">
-      {clip.loop && <Repeat className="w-3 h-3" />}
-      <span>{t.playModes[clip.playMode]}</span>
-      <span className="opacity-50">·</span>
+      {clip.loop && <Repeat className="w-3 h-3" aria-label={t.loop} />}
+      {clip.playMode !== 'Overlap' && (
+        <>
+          <span className="text-secondary">{t.playModes[clip.playMode]}</span>
+          <span className="opacity-50">·</span>
+        </>
+      )}
       <span>{formatSec(effectiveDur)}</span>
     </span>
+  )
+
+  const favoriteButton = (
+    <button
+      type="button"
+      onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
+      title={t.favorites}
+      className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : ''}`}
+    >
+      <Star className={`w-3.5 h-3.5 ${clip.favorite ? 'fill-current' : ''}`} />
+    </button>
   )
 
   const hoverActions = (
@@ -222,7 +238,9 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
         </span>
 
         <div className={showWaveform ? 'w-[180px] min-w-0 shrink-0' : 'flex-1 min-w-0'}>
-          <div className="text-[13px] font-medium text-primary truncate">{clip.name}</div>
+          <div className="text-[13px] font-medium text-primary truncate" title={clip.name}>
+            {clip.name}
+          </div>
         </div>
 
         {showWaveform && (
@@ -237,14 +255,16 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
             {clip.hotkey && <span className="keycap truncate max-w-[110px]">{clip.hotkey}</span>}
           </span>
           <div className="flex items-center gap-0.5 w-[78px] justify-end">
-            <button
-              type="button"
-              onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
-              className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : 'opacity-40 group-hover:opacity-100 focus-visible:opacity-100'}`}
-            >
-              <Star className={`w-3.5 h-3.5 ${clip.favorite ? 'fill-current' : ''}`} />
-            </button>
-            {isActivelyPlaying ? stopButton : hoverActions}
+            {isActivelyPlaying ? (
+              stopButton
+            ) : (
+              <>
+                <span className="hidden group-hover:contents group-focus-within:contents">{hoverActions}</span>
+                <span className={clip.favorite ? 'contents' : 'hidden group-hover:contents group-focus-within:contents'}>
+                  {favoriteButton}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -265,31 +285,27 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
         showWaveform ? 'h-[122px]' : 'h-[78px] justify-between'
       }`}
     >
-      <div className="flex items-start justify-between gap-2 h-6">
-        <div className="min-w-0 flex items-center gap-2 pt-0.5">
-          <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActivelyPlaying ? 'animate-vox-pulse' : ''}`}
-            style={{ backgroundColor: clip.color }}
-          />
-          <span className="text-[13px] font-medium text-primary truncate leading-5">{clip.name}</span>
-        </div>
+      {/* The name gets the full width; actions only appear on hover, over the end of the name. */}
+      <div className={`flex items-center gap-2 h-6 min-w-0 ${isActivelyPlaying ? 'pr-7' : ''}`}>
+        <span
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActivelyPlaying ? 'animate-vox-pulse' : ''}`}
+          style={{ backgroundColor: clip.color }}
+        />
+        <span className="text-[13px] font-medium text-primary truncate leading-5" title={clip.name}>
+          {clip.name}
+        </span>
+        {clip.favorite && !isActivelyPlaying && <Star className="w-3 h-3 shrink-0 text-warning fill-current group-hover:invisible" />}
+      </div>
 
-        <div className="flex items-center gap-0.5 shrink-0 -mr-1 -mt-0.5">
-          {isActivelyPlaying ? (
-            stopButton
-          ) : (
-            <>
-              {hoverActions}
-              <button
-                type="button"
-                onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
-                className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : 'opacity-40 group-hover:opacity-100 focus-visible:opacity-100'}`}
-              >
-                <Star className={`w-3.5 h-3.5 ${clip.favorite ? 'fill-current' : ''}`} />
-              </button>
-            </>
-          )}
-        </div>
+      <div className="absolute top-2.5 right-2 flex items-center gap-0.5">
+        {isActivelyPlaying ? (
+          stopButton
+        ) : (
+          <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 pl-6 rounded-md bg-[linear-gradient(90deg,transparent,var(--bg-elevated)_40%)]">
+            {hoverActions}
+            {favoriteButton}
+          </div>
+        )}
       </div>
 
       {showWaveform && (
@@ -299,13 +315,7 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
       )}
 
       <div className="flex items-center justify-between gap-2 h-5">
-        {clip.hotkey ? (
-          <span className="keycap truncate max-w-[60%]">{clip.hotkey}</span>
-        ) : (
-          <span className="text-[11px] text-muted opacity-0 group-hover:opacity-100 transition-opacity">
-            {t.clickToPlay}
-          </span>
-        )}
+        {clip.hotkey ? <span className="keycap truncate max-w-[60%]">{clip.hotkey}</span> : <span />}
         {meta}
       </div>
 

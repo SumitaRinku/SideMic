@@ -145,23 +145,7 @@ export function SliderRow({
   )
 }
 
-export function Select({
-  value,
-  onChange,
-  children,
-  className = '',
-}: {
-  value: string
-  onChange: (v: string) => void
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={`field cursor-pointer ${className}`}>
-      {children}
-    </select>
-  )
-}
+export { Select } from './Select'
 
 export function StatusNote({ tone, children }: { tone: 'ok' | 'error' | 'warn'; children: React.ReactNode }) {
   const dot = { ok: 'bg-success', error: 'bg-danger', warn: 'bg-warning' }[tone]

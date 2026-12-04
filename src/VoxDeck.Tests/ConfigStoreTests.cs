@@ -6,6 +6,18 @@ namespace VoxDeck.Tests;
 
 public class ConfigStoreTests
 {
+    [Theory]
+    [InlineData("{\"minimizeToTray\": true}", CloseBehavior.MinimizeToTray)]
+    [InlineData("{\"minimizeToTray\": false}", CloseBehavior.Exit)]
+    [InlineData("{\"minimizeToTray\": false, \"closeBehavior\": \"Ask\"}", CloseBehavior.Ask)]
+    [InlineData("{\"minimizeToTray\": true, \"closeBehavior\": \"Exit\"}", CloseBehavior.Exit)]
+    public void DeserializeSettings_MigratesLegacyMinimizeToTrayOnlyWhenCloseBehaviorMissing(string json, CloseBehavior expected)
+    {
+        var settings = ConfigStore.DeserializeSettings(json);
+        Assert.NotNull(settings);
+        Assert.Equal(expected, settings!.CloseBehavior);
+    }
+
     [Fact]
     public void SaveLoadAndBackupZipRoundTrip_PreservesSettingsClipsAndAudioFiles()
     {
@@ -19,6 +31,16 @@ public class ConfigStoreTests
             var settings = store1.LoadSettings();
             settings.MicGainDb = 4.5f;
             settings.StopAllHotkey = "Ctrl+Alt+X";
+            settings.AutoNormalizeOnImport = true;
+            settings.MusicPreset = MusicProcessingPreset.VoiceChat;
+            settings.MusicHighPassHz = 95f;
+            settings.MusicBassDb = -2.5f;
+            settings.MusicLimiterCeilingDb = -1.2f;
+            settings.CloseBehavior = CloseBehavior.Exit;
+            settings.ShowPadWaveforms = false;
+            settings.BrowserMixEnabled = false;
+            settings.BrowserVolume = 0.62f;
+            settings.BrowserLastUrl = "https://www.youtube.com/watch?v=test";
             store1.SaveSettings(settings);
 
             var audioFile = Path.Combine(dir1, "sample.wav");
@@ -42,6 +64,16 @@ public class ConfigStoreTests
 
             Assert.Equal(4.5f, restoredSettings.MicGainDb);
             Assert.Equal("Ctrl+Alt+X", restoredSettings.StopAllHotkey);
+            Assert.True(restoredSettings.AutoNormalizeOnImport);
+            Assert.Equal(MusicProcessingPreset.VoiceChat, restoredSettings.MusicPreset);
+            Assert.Equal(95f, restoredSettings.MusicHighPassHz);
+            Assert.Equal(-2.5f, restoredSettings.MusicBassDb);
+            Assert.Equal(-1.2f, restoredSettings.MusicLimiterCeilingDb);
+            Assert.Equal(CloseBehavior.Exit, restoredSettings.CloseBehavior);
+            Assert.False(restoredSettings.ShowPadWaveforms);
+            Assert.False(restoredSettings.BrowserMixEnabled);
+            Assert.Equal(0.62f, restoredSettings.BrowserVolume);
+            Assert.Equal("https://www.youtube.com/watch?v=test", restoredSettings.BrowserLastUrl);
             Assert.Single(restoredLib.Clips);
             Assert.Equal("Test Clip", restoredLib.Clips[0].Name);
             Assert.True(File.Exists(restoredLib.Clips[0].FilePath));

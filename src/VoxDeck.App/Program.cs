@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Velopack;
 using VoxDeck.App.Audio;
 using VoxDeck.App.SystemIntegration;
 
@@ -16,6 +17,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Must run first: handles installer/updater hooks (and exits for them) before any UI starts.
+        VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => StartupManager.SetStartupEnabled(false))
+            .Run();
+
         if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
         {
             AttachConsole(-1);

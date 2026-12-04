@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Windows.Forms;
 using VoxDeck.App.Audio;
@@ -11,11 +12,22 @@ public interface IWindowHost
     void MinimizeWindow();
     void ToggleMaximizeWindow();
     void RequestCloseWindow();
+    void MinimizeToTray();
+    void ExitApplication();
     void StartWindowDrag();
     void StartWindowResizeTop();
     void RunOnUiThread(Action action);
     void EmitBridgeEvent(string eventName, object? payload);
     void UpdateTrayStatus(string virtualMicName, bool micMuted, bool soundboardMuted);
+    void OpenBrowser(string? url = null);
+    void CloseBrowser();
+    void SetBrowserViewport(BrowserViewport viewport);
+    void NavigateBrowser(string input);
+    void RunBrowserCommand(string command, bool? flag);
+    BrowserState GetBrowserState();
+    UpdateState GetUpdateState();
+    void CheckForUpdates();
+    void ApplyUpdateAndRestart();
 }
 
 public sealed class WebBridgeHandler
@@ -197,6 +209,22 @@ public sealed class WebBridgeHandler
 
     public void StopAllSounds() => _audioEngine.StopAll();
 
+    /// <summary>
+    /// Remembers the last page the built-in browser showed so it reopens there. Copy-on-write so the
+    /// audio engine never sees its settings object change; the page gets the URL via browserState.
+    /// </summary>
+    public void RememberBrowserUrl(string url)
+    {
+        lock (_stateLock)
+        {
+            if (string.IsNullOrWhiteSpace(url) || url == _settings.BrowserLastUrl) return;
+            var next = _settings.Clone();
+            next.BrowserLastUrl = url;
+            _settings = next;
+        }
+        ScheduleSettingsSave();
+    }
+
     public void ImportFilesOnUiThread(IEnumerable<string> paths)
     {
         _ = Task.Run(async () =>
@@ -255,10 +283,61 @@ public sealed class WebBridgeHandler
                         ActiveVoices = _audioEngine.GetActiveVoices(),
                         FfmpegAvailable = AudioClipDecoder.FindFfmpegPath() is not null,
                         DataDirectory = _configStore.DataDirectory,
-                        AppVersion = "1.0.0"
+                        AppVersion = _windowHost.GetUpdateState().CurrentVersion,
+                        Browser = _windowHost.GetBrowserState(),
+                        Update = _windowHost.GetUpdateState()
                     };
                 }
             }
+
+            case "browser.open":
+            {
+                var url = GetOptionalString(p, "url");
+                _windowHost.RunOnUiThread(() => _windowHost.OpenBrowser(url));
+                return true;
+            }
+
+            case "browser.close":
+                _windowHost.RunOnUiThread(_windowHost.CloseBrowser);
+                return true;
+
+            case "browser.viewport":
+            {
+                var viewport = DeserializeRequired<BrowserViewport>(p, "viewport");
+                _windowHost.RunOnUiThread(() => _windowHost.SetBrowserViewport(viewport));
+                return true;
+            }
+
+            case "browser.navigate":
+            {
+                var input = GetRequiredString(p, "input");
+                _windowHost.RunOnUiThread(() => _windowHost.NavigateBrowser(input));
+                return true;
+            }
+
+            case "browser.command":
+            {
+                var command = GetRequiredString(p, "command");
+                bool? flag = p?.TryGetProperty("flag", out var f) == true && f.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? f.GetBoolean()
+                    : null;
+                _windowHost.RunOnUiThread(() => _windowHost.RunBrowserCommand(command, flag));
+                return true;
+            }
+
+            case "update.getState":
+                return _windowHost.GetUpdateState();
+
+            case "update.check":
+                _windowHost.CheckForUpdates();
+                return _windowHost.GetUpdateState();
+
+            case "update.apply":
+                _windowHost.RunOnUiThread(_windowHost.ApplyUpdateAndRestart);
+                return true;
+
+            case "browser.getState":
+                return _windowHost.GetBrowserState();
 
             case "window.minimize":
                 _windowHost.RunOnUiThread(_windowHost.MinimizeWindow);
@@ -270,6 +349,14 @@ public sealed class WebBridgeHandler
 
             case "window.close":
                 _windowHost.RunOnUiThread(_windowHost.RequestCloseWindow);
+                return true;
+
+            case "window.minimizeToTray":
+                _windowHost.RunOnUiThread(_windowHost.MinimizeToTray);
+                return true;
+
+            case "window.exit":
+                _windowHost.RunOnUiThread(_windowHost.ExitApplication);
                 return true;
 
             case "window.startDrag":
@@ -550,6 +637,79 @@ public sealed class WebBridgeHandler
                 return clip;
             }
 
+            case "clips.normalizeAll":
+            {
+                List<SoundClip> snapshot;
+                float targetDb;
+                lock (_stateLock)
+                {
+                    snapshot = _library.Clips.Select(c => c.Clone()).ToList();
+                    targetDb = _settings.NormalizeTargetDb;
+                }
+
+                // Clips that were never analysed need decoding first; do those a few at a time
+                // instead of one by one, and never hold the state lock while decoding.
+                var fresh = new ConcurrentDictionary<string, AudioAnalysisResult>();
+                var candidates = snapshot
+                    .Where(c => !string.IsNullOrWhiteSpace(c.FilePath) && File.Exists(c.FilePath))
+                    .ToList();
+                await Parallel.ForEachAsync(
+                    candidates.Where(c => c.PeakDb <= -90f || c.WaveformPeaks.Length == 0),
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) },
+                    async (item, ct) =>
+                    {
+                        try
+                        {
+                            fresh[item.Id] = await _decoder.AnalyzeAsync(item.FilePath, ct);
+                        }
+                        catch
+                        {
+                            // Undecodable clips are skipped below.
+                        }
+                    });
+
+                var updatedClips = new List<SoundClip>();
+                LibraryData libSnapshot;
+                lock (_stateLock)
+                {
+                    foreach (var item in candidates)
+                    {
+                        bool needsAnalysis = item.PeakDb <= -90f || item.WaveformPeaks.Length == 0;
+                        fresh.TryGetValue(item.Id, out var analysis);
+                        if (needsAnalysis && analysis is null) continue;
+
+                        var live = _library.Clips.FirstOrDefault(c => c.Id == item.Id);
+                        if (live is null) continue;
+
+                        if (analysis is not null)
+                        {
+                            live.DurationSec = analysis.DurationSec;
+                            live.PeakDb = analysis.PeakDb;
+                            live.RmsDb = analysis.RmsDb;
+                            live.WaveformPeaks = analysis.WaveformPeaks;
+                            if (live.TrimEndSec <= 0) live.TrimEndSec = analysis.DurationSec;
+                        }
+                        live.GainDb = AudioClipDecoder.CalculateNormalizedGainDb(live.PeakDb, live.RmsDb, targetDb);
+                        updatedClips.Add(live.Clone());
+                    }
+
+                    libSnapshot = new LibraryData
+                    {
+                        Categories = [.. _library.Categories],
+                        Clips = [.. _library.Clips]
+                    };
+                }
+
+                // Persist through the debounced writer (flushed on exit) instead of writing JSON under the lock.
+                ScheduleLibrarySave();
+                foreach (var clip in updatedClips)
+                {
+                    _audioEngine.RefreshLiveClipParameters(clip);
+                }
+                _windowHost.EmitBridgeEvent("libraryUpdated", libSnapshot);
+                return new { count = updatedClips.Count, clips = libSnapshot.Clips };
+            }
+
             case "clips.getWaveform":
             {
                 var clipId = GetRequiredString(p, "clipId");
@@ -630,7 +790,7 @@ public sealed class WebBridgeHandler
                            ?? throw new KeyNotFoundException("找不到音效片段。");
                 }
                 var voiceId = _audioEngine.PlayClip(clip, localPreviewOnly);
-                if (!localPreviewOnly)
+                if (!localPreviewOnly && !string.IsNullOrEmpty(voiceId))
                 {
                     lock (_stateLock)
                     {
@@ -687,6 +847,8 @@ public sealed class WebBridgeHandler
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
                         _settings.SoundboardMuted != incoming.SoundboardMuted;
+                    // Only the native browser writes the last URL; the page's copy may be stale.
+                    incoming.BrowserLastUrl = _settings.BrowserLastUrl;
                     _settings = incoming;
                 }
                 ScheduleSettingsSave();
@@ -767,7 +929,10 @@ public sealed class WebBridgeHandler
     {
         var palette = new[] { "#F97316", "#38BDF8", "#F59E0B", "#E11D48", "#3B82F6", "#94A3B8" };
         var imported = new List<SoundClip>();
-        bool copyFiles = CurrentSettings.CopyFilesToLibrary;
+        var current = CurrentSettings;
+        bool copyFiles = current.CopyFilesToLibrary;
+        bool autoNormalize = current.AutoNormalizeOnImport;
+        float normalizeTargetDb = current.NormalizeTargetDb;
 
         foreach (var rawPath in paths)
         {
@@ -783,6 +948,9 @@ public sealed class WebBridgeHandler
                 FilePath = finalPath,
                 CategoryId = categoryId,
                 Color = palette[(imported.Count + _library.Clips.Count) % palette.Length],
+                GainDb = autoNormalize
+                    ? AudioClipDecoder.CalculateNormalizedGainDb(analysis.PeakDb, analysis.RmsDb, normalizeTargetDb)
+                    : 0f,
                 DurationSec = analysis.DurationSec,
                 TrimStartSec = 0,
                 TrimEndSec = analysis.DurationSec,
@@ -898,13 +1066,16 @@ public sealed class WebBridgeHandler
         {
             try
             {
-                _audioEngine.PlayClip(clip, localPreviewOnly: false);
-                lock (_stateLock)
+                var voiceId = _audioEngine.PlayClip(clip, localPreviewOnly: false);
+                if (!string.IsNullOrEmpty(voiceId))
                 {
-                    var orig = _library.Clips.FirstOrDefault(c => c.Id == clip.Id);
-                    if (orig is not null) orig.PlayCount++;
+                    lock (_stateLock)
+                    {
+                        var orig = _library.Clips.FirstOrDefault(c => c.Id == clip.Id);
+                        if (orig is not null) orig.PlayCount++;
+                    }
+                    ScheduleLibrarySave();
                 }
-                ScheduleLibrarySave();
             }
             catch
             {

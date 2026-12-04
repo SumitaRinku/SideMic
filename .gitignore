@@ -17,3 +17,7 @@ dist/
 data/
 *.zip
 *.log
+
+# Local tool / editor config
+.claude/
+.commandcode/

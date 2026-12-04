@@ -16,7 +16,7 @@ export function Sidebar() {
   const language = useVoxDeckStore((s) => s.settings.language)
   const categories = useVoxDeckStore((s) => s.categories)
   const clips = useVoxDeckStore((s) => s.clips)
-  const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
+  const selectedFilter = useVoxDeckStore((s) => (s.view === 'soundboard' ? s.selectedFilter : ''))
   const setSelectedFilter = useVoxDeckStore((s) => s.setSelectedFilter)
   const importClipsDialog = useVoxDeckStore((s) => s.importClipsDialog)
   const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
@@ -26,7 +26,8 @@ export function Sidebar() {
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
   const openBrowser = useVoxDeckStore((s) => s.openBrowser)
-  const browserState = useVoxDeckStore((s) => s.browserState)
+  const browserIsOpen = useVoxDeckStore((s) => s.browserState.isOpen)
+  const view = useVoxDeckStore((s) => s.view)
   const browserMixEnabled = useVoxDeckStore((s) => s.settings.browserMixEnabled)
 
   const [addingCat, setAddingCat] = useState(false)
@@ -188,13 +189,13 @@ export function Sidebar() {
           type="button"
           onClick={() => void openBrowser()}
           title={t.browserOpenHint}
-          className={navItem(browserState.isOpen)}
+          className={navItem(view === 'browser')}
         >
           <span className="flex items-center gap-2.5">
-            <Globe className={`w-4 h-4 ${browserState.isOpen ? 'text-accent' : 'text-muted'}`} />
+            <Globe className={`w-4 h-4 ${view === 'browser' ? 'text-accent' : 'text-muted'}`} />
             <span>{t.webBrowser}</span>
           </span>
-          {browserState.isOpen && (
+          {browserIsOpen && (
             <span
               className={`w-2 h-2 rounded-full ${browserMixEnabled ? 'bg-success' : 'bg-warning'}`}
             />

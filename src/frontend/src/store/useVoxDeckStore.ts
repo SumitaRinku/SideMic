@@ -3,6 +3,7 @@ import { api, bridge, errorMessage } from '../api/bridge'
 import { tFor } from '../i18n/translations'
 import type {
   ActiveVoiceState,
+  AppView,
   AppSettings,
   BrowserState,
   Category,
@@ -12,6 +13,7 @@ import type {
   MeterSnapshot,
   SoundClip,
   SortMode,
+  UpdateState,
 } from '../types/voxdeck'
 
 interface VoxDeckStore {
@@ -23,9 +25,14 @@ interface VoxDeckStore {
   activeVoices: ActiveVoiceState[]
   meters: MeterSnapshot
   browserState: BrowserState
+  updateState: UpdateState
   ffmpegAvailable: boolean
   dataDirectory: string
 
+  /** Which page fills the main area. The browser keeps playing while the soundboard is shown. */
+  view: AppView
+  /** Open popovers (dropdowns, menus). The native browser can't be drawn over, so it hides meanwhile. */
+  overlayCount: number
   selectedFilter: string
   searchQuery: string
   sortMode: SortMode
@@ -39,6 +46,9 @@ interface VoxDeckStore {
   toastMessage: string | null
 
   init: () => Promise<void>
+  setView: (view: AppView) => void
+  pushOverlay: () => void
+  popOverlay: () => void
   setSelectedFilter: (filter: string) => void
   setSearchQuery: (q: string) => void
   setSortMode: (mode: SortMode) => void
@@ -67,6 +77,7 @@ interface VoxDeckStore {
   stopClip: (id: string) => Promise<void>
   stopAll: () => Promise<void>
   openBrowser: (url?: string) => Promise<void>
+  closeBrowser: () => Promise<void>
 }
 
 const defaultSettings: AppSettings = {
@@ -177,9 +188,12 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   activeVoices: [],
   meters: defaultMeters,
   browserState: defaultBrowserState,
+  updateState: { status: 'notInstalled', currentVersion: '', progress: 0 },
   ffmpegAvailable: false,
   dataDirectory: '',
 
+  view: 'soundboard',
+  overlayCount: 0,
   selectedFilter: 'all',
   searchQuery: '',
   sortMode: 'recent',
@@ -212,6 +226,14 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<DriverInstallProgress>('driverInstallProgress', (driverProgress) => set({ driverProgress }))
     bridge.on<BrowserState>('browserState', (browserState) => set({ browserState }))
     bridge.on('closeRequested', () => set({ showCloseModal: true }))
+    bridge.on<AppView>('showView', (view) => set({ view }))
+    bridge.on<UpdateState>('updateState', (updateState) => {
+      const was = get().updateState.status
+      set({ updateState })
+      if (updateState.status === 'ready' && was !== 'ready' && updateState.newVersion) {
+        get().showToast(tFor(get().settings.language).updateReadyToast(updateState.newVersion))
+      }
+    })
 
     if (!bridge.isNativeHost) {
       if (import.meta.env.MODE !== 'production') {
@@ -272,6 +294,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         devices: state.devices,
         activeVoices: state.activeVoices,
         browserState: state.browser ?? defaultBrowserState,
+        updateState: state.update ?? get().updateState,
         ffmpegAvailable: state.ffmpegAvailable,
         dataDirectory: state.dataDirectory,
         showOnboardingWizard: !mergedSettings.onboardingCompleted,
@@ -283,7 +306,10 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     }
   },
 
-  setSelectedFilter: (selectedFilter) => set({ selectedFilter }),
+  setView: (view) => set({ view }),
+  pushOverlay: () => set((s) => ({ overlayCount: s.overlayCount + 1 })),
+  popOverlay: () => set((s) => ({ overlayCount: Math.max(0, s.overlayCount - 1) })),
+  setSelectedFilter: (selectedFilter) => set({ selectedFilter, view: 'soundboard' }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSortMode: (sortMode) => set({ sortMode }),
   setEditingClipId: (editingClipId) => set({ editingClipId }),
@@ -454,6 +480,12 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   openBrowser: async (url) => {
+    set({ view: 'browser' })
     await guard(get, () => api.openBrowser(url), false)
+  },
+
+  closeBrowser: async () => {
+    set({ view: 'soundboard' })
+    await guard(get, () => api.closeBrowser(), false)
   },
 }))

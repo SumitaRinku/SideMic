@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { bridge } from './api/bridge'
+import { BrowserView } from './components/BrowserView'
 import { ClipEditorDrawer } from './components/ClipEditorDrawer'
 import { CloseConfirmModal } from './components/CloseConfirmModal'
 import { MixerDock } from './components/MixerDock'
@@ -18,6 +19,7 @@ export default function App() {
   const init = useVoxDeckStore((s) => s.init)
   const language = useVoxDeckStore((s) => s.settings.language)
   const toastMessage = useVoxDeckStore((s) => s.toastMessage)
+  const view = useVoxDeckStore((s) => s.view)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
   const t = useT(language)
@@ -80,7 +82,7 @@ export default function App() {
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <Sidebar />
-        <SoundboardView />
+        {view === 'browser' ? <BrowserView /> : <SoundboardView />}
       </div>
 
       <MixerDock />

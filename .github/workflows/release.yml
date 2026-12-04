@@ -1,0 +1,76 @@
+# Push a tag like v1.4.0 to build the installer and publish it to GitHub Releases.
+# Installed copies check those releases and update themselves (Velopack).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      VPK_VERSION: 1.2.161
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from tag
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Tag '${{ github.ref_name }}' is not vMAJOR.MINOR.PATCH" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build frontend
+        working-directory: src/frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      # Some tests open real audio endpoints, which hosted runners don't have; report, don't block.
+      - name: Test
+        continue-on-error: true
+        run: dotnet test VoxDeck.sln -c Release
+
+      - name: Publish app
+        run: >
+          dotnet publish src/VoxDeck.App/VoxDeck.App.csproj -c Release -r win-x64 --self-contained true
+          -p:Version=${{ env.VERSION }} -p:DebugType=None -p:DebugSymbols=false -o publish
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      # The previous release lets vpk build a small delta package; the very first release has none.
+      - name: Download previous release
+        continue-on-error: true
+        run: vpk download github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pack installer
+        run: >
+          vpk pack --packId VoxDeck --packVersion ${{ env.VERSION }} --packDir publish
+          --mainExe VoxDeck.exe --packTitle VoxDeck --packAuthors VoxDeck
+          --icon src/VoxDeck.App/Assets/VoxDeck.ico
+
+      - name: Publish GitHub release
+        run: >
+          vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }}
+          --token ${{ secrets.GITHUB_TOKEN }} --publish
+          --releaseName "VoxDeck ${{ env.VERSION }}" --tag ${{ github.ref_name }}

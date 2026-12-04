@@ -4,6 +4,9 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <AssemblyName>VoxDeck</AssemblyName>
+    <!-- Release builds get the version from the git tag (see .github/workflows/release.yml). -->
+    <Version>1.4.0</Version>
+    <Product>VoxDeck</Product>
     <RootNamespace>VoxDeck.App</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
@@ -11,9 +14,14 @@
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>Assets\VoxDeck.ico</ApplicationIcon>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\VoxDeck.ico" LogicalName="Assets/VoxDeck.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="VoxDeck.Tests" />
@@ -24,6 +32,7 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />
     <PackageReference Include="SoundTouch.Net" Version="2.3.2" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('wwwroot\index.html')">

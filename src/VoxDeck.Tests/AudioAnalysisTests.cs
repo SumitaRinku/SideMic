@@ -1,3 +1,4 @@
+using NAudio.Wave;
 using VoxDeck.App.Audio;
 using Xunit;
 
@@ -66,5 +67,45 @@ public class AudioAnalysisTests
         float justBelow = AudioMath.SoftClip(0.8999f);
         float justAbove = AudioMath.SoftClip(0.9001f);
         Assert.InRange(justAbove - justBelow, 0f, 0.001f);
+    }
+
+    [Fact]
+    public void Float32WaveFileReader_PreservesHeadroomAboveZeroDbWithoutClipping()
+    {
+        var wavPath = Path.Combine(Path.GetTempPath(), $"VoxDeck_F32_{Guid.NewGuid():N}.wav");
+        try
+        {
+            var fmt = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+            using (var writer = new WaveFileWriter(wavPath, fmt))
+            {
+                var samples = new float[4800 * 2];
+                for (int f = 0; f < 4800; f++)
+                {
+                    float s = 1.2f * MathF.Sin(2f * MathF.PI * 440f * f / 48000f);
+                    samples[f * 2] = s;
+                    samples[f * 2 + 1] = s;
+                }
+                writer.WriteSamples(samples, 0, samples.Length);
+            }
+
+            using var reader = new WaveFileReader(wavPath);
+            var provider = AudioClipDecoder.ConvertToCanonicalStereoFloat(reader);
+            var readBuf = new float[4800 * 2];
+            int total = 0;
+            while (total < readBuf.Length)
+            {
+                int r = provider.Read(readBuf, total, readBuf.Length - total);
+                if (r <= 0) break;
+                total += r;
+            }
+
+            Assert.Equal(readBuf.Length, total);
+            float peak = AudioMath.ComputePeak(readBuf);
+            Assert.True(peak > 1.15f, $"Expected float32 headroom > 1.15, got {peak}");
+        }
+        finally
+        {
+            if (File.Exists(wavPath)) File.Delete(wavPath);
+        }
     }
 }

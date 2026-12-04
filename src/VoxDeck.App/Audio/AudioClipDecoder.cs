@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,6 +38,7 @@ public sealed class AudioClipDecoder
 
     private readonly string _decodedCacheDir;
     private readonly object _cacheLock = new();
+    private readonly ConcurrentDictionary<string, object> _decodeLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LinkedListNode<CacheEntry>> _pcmCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<CacheEntry> _lru = new();
     private long _currentCacheBytes;
@@ -394,7 +396,7 @@ public sealed class AudioClipDecoder
         }
 
         var info = new FileInfo(filePath);
-        var hashInput = $"{filePath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        var hashInput = $"f32v2|{filePath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput)))[..16];
         var cachedWav = Path.Combine(_decodedCacheDir, $"{hash}.wav");
         if (File.Exists(cachedWav))
@@ -402,32 +404,49 @@ public sealed class AudioClipDecoder
             return cachedWav;
         }
 
-        var ffmpeg = FindFfmpegPath();
-        if (ffmpeg is null)
+        var decodeLock = _decodeLocks.GetOrAdd(hash, static _ => new object());
+        lock (decodeLock)
         {
-            throw new NotSupportedException(
-                $"格式 {ext} 需要 FFmpeg 解码支持。请安装 FFmpeg 并将其加入 PATH 或放入软件目录 tools\\ffmpeg.exe，或先转为 WAV/MP3/OGG/FLAC。");
+            if (File.Exists(cachedWav))
+            {
+                return cachedWav;
+            }
+
+            var ffmpeg = FindFfmpegPath();
+            if (ffmpeg is null)
+            {
+                throw new NotSupportedException(
+                    $"格式 {ext} 需要 FFmpeg 解码支持。请安装 FFmpeg 并将其加入 PATH 或放入软件目录 tools\\ffmpeg.exe，或先转为 WAV/MP3/OGG/FLAC。");
+            }
+
+            var tempWav = Path.Combine(_decodedCacheDir, $"{hash}.{Guid.NewGuid():N}.tmp.wav");
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpeg,
+                Arguments = $"-y -v error -i \"{filePath}\" -vn -acodec pcm_f32le -ar {TargetSampleRate} -ac {TargetChannels} \"{tempWav}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
+
+            try
+            {
+                using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 FFmpeg 进程。");
+                var stderr = proc.StandardError.ReadToEnd();
+                proc.WaitForExit(60000);
+                if (proc.ExitCode != 0 || !File.Exists(tempWav))
+                {
+                    throw new InvalidOperationException($"FFmpeg 解码失败: {stderr}");
+                }
+
+                File.Move(tempWav, cachedWav, overwrite: true);
+                return cachedWav;
+            }
+            catch
+            {
+                try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
+                throw;
+            }
         }
-
-        var tempWav = Path.Combine(_decodedCacheDir, $"{hash}.tmp.wav");
-        var psi = new ProcessStartInfo
-        {
-            FileName = ffmpeg,
-            Arguments = $"-y -v error -i \"{filePath}\" -vn -acodec pcm_s16le -ar {TargetSampleRate} -ac {TargetChannels} \"{tempWav}\"",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardError = true
-        };
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 FFmpeg 进程。");
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit(60000);
-        if (proc.ExitCode != 0 || !File.Exists(tempWav))
-        {
-            throw new InvalidOperationException($"FFmpeg 解码失败: {stderr}");
-        }
-
-        File.Move(tempWav, cachedWav, overwrite: true);
-        return cachedWav;
     }
 }

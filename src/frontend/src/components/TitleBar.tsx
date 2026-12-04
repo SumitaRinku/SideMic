@@ -1,4 +1,4 @@
-import { ChevronRight, Languages, Minus, Moon, Square, Sun, X } from 'lucide-react'
+import { ArrowUpCircle, ChevronRight, Languages, Minus, Moon, Square, Sun, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -32,6 +32,7 @@ export function TitleBar() {
   const devices = useVoxDeckStore((s) => s.devices)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
+  const updateReady = useVoxDeckStore((s) => (s.updateState.status === 'ready' ? s.updateState.newVersion : null))
   const t = useT(language)
 
   const selectedPair = devices.virtualPairs.find((p) => p.captureDevice.id === targetVirtualMicId)
@@ -94,6 +95,17 @@ export function TitleBar() {
       </div>
 
       <div className="flex items-center h-full">
+        {updateReady && (
+          <button
+            type="button"
+            onClick={() => void callSafe(api.applyUpdate())}
+            title={t.restartToUpdate}
+            className="h-7 px-2.5 mr-2 rounded-full text-[12px] font-medium flex items-center gap-1.5 cursor-pointer bg-[var(--accent-soft)] text-accent border border-[var(--accent)]/40 hover:border-[var(--accent)]"
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5" />
+            <span>{t.updateTitleButton(updateReady)}</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void updateSettings({ language: language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)}

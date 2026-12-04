@@ -9,6 +9,7 @@ import type { TransitionMode } from '../types/voxdeck'
 import { LiveLevelPanel } from './LiveLevelPanel'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
 import { PrecisionSlider } from './PrecisionSlider'
+import { Select } from './Select'
 
 const TRANSITION_MODES: TransitionMode[] = ['None', 'FadeIn', 'FadeOut', 'FadeInOut']
 const TRANSITION_DURATIONS = [0.5, 1.0, 1.5, 2.5, 4.0]
@@ -153,10 +154,11 @@ const MixerControls = memo(function MixerControls() {
           </div>
 
           {transitionMode !== 'None' && (
-            <select
-              value={transitionDurationSec}
-              onChange={(e) => void updateSettings({ transitionDurationSec: Number(e.target.value) }, true)}
-              className="field h-7 !px-2 text-[12px] tnum cursor-pointer"
+            <Select
+              size="sm"
+              value={String(transitionDurationSec)}
+              onChange={(v) => void updateSettings({ transitionDurationSec: Number(v) }, true)}
+              className="w-[72px] tnum"
             >
               {!TRANSITION_DURATIONS.includes(transitionDurationSec) && (
                 <option value={transitionDurationSec}>{transitionDurationSec.toFixed(1)}s</option>
@@ -166,7 +168,7 @@ const MixerControls = memo(function MixerControls() {
                   {sec.toFixed(1)}s
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </div>
 

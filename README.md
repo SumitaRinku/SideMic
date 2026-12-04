@@ -4,6 +4,12 @@
 
 它允许您在保持真实麦克风清晰通话的同时，将任意自定义音频实时混音输出到特定虚拟麦克风设备（如 **VB-Audio Virtual Cable**、**Voicemeeter** 等），并支持本地耳机无回声监听、可视化波形无损裁剪、全屏游戏内不吞键全局热键以及面向任意新装机用户的**一键虚拟声卡安装与通路诊断**。
 
+## 下载安装
+
+到 [Releases](https://github.com/SumitaRinku/VoxDeck/releases/latest) 下载 `VoxDeck-win-Setup.exe` 运行即可，安装到当前用户目录，无需管理员权限。安装版会在后台检查新版本并自动下载，下载完成后点击标题栏的「更新到 x.y.z」重启即完成更新。
+
+> 安装程序暂未做代码签名，首次运行时 Windows SmartScreen 可能提示「已保护你的电脑」，点「更多信息 → 仍要运行」即可。
+
 ---
 
 ## 核心特性
@@ -63,5 +69,16 @@ dotnet .\src\VoxDeck.App\bin\Release\net10.0-windows\VoxDeck.dll --self-test
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 ```
+
+### 发布新版本（安装包 + 自动更新）
+
+推送 `v主.次.修订` 格式的标签即可，GitHub Actions（`.github/workflows/release.yml`）会构建前端与程序、用 [Velopack](https://velopack.io) 打包安装程序和增量更新包，并发布到 GitHub Releases：
+
+```powershell
+git tag v1.4.1
+git push origin v1.4.1
+```
+
+已安装的客户端会从 Releases 自动获取更新。便携绿色版不会自动更新。
 
 > 提示：在 `VoxDeck.exe` 同级目录创建一个空的 `portable.flag` 文件，即可将配置与素材库保存在程序同级 `data/` 目录中（默认为 `%APPDATA%\VoxDeck`）。

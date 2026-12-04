@@ -7,6 +7,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using VoxDeck.App.Audio;
 using VoxDeck.App.Bridge;
+using VoxDeck.App.Models;
 using VoxDeck.App.SystemIntegration;
 
 namespace VoxDeck.App;
@@ -41,6 +42,7 @@ public sealed class MainForm : Form, IWindowHost
     private static readonly Dictionary<string, string> EmbeddedAssets = BuildEmbeddedAssetMap();
 
     private readonly string? _devUrl;
+    private readonly string _dataDirectory;
     private readonly string _userDataDir;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly NotifyIcon _trayIcon;
@@ -53,15 +55,23 @@ public sealed class MainForm : Form, IWindowHost
     private AudioEngine? _audioEngine;
     private GlobalHotkeyService? _hotkeyService;
     private WebBridgeHandler? _bridge;
+    private EmbeddedBrowser? _browser;
+    private readonly UpdateService _updates;
+    private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
+    private bool _updateCheckScheduled;
     private Task? _backendInitTask;
     private bool _reallyExiting;
+    private bool _trayHintShown;
     private volatile bool _webReady;
 
     public MainForm(string? devUrl, bool startMinimized, string dataDirectory)
     {
         _devUrl = devUrl;
+        _dataDirectory = dataDirectory;
         _userDataDir = Path.Combine(dataDirectory, "webview2");
-        _appIcon = IconGenerator.CreateAppIcon(64);
+        _appIcon = IconGenerator.LoadAppIcon();
+        _updates = new UpdateService(state => EmitBridgeEvent("updateState", state));
+        _updateTimer.Tick += (_, _) => CheckForUpdates();
 
         Text = "VoxDeck";
         Icon = _appIcon;
@@ -79,12 +89,13 @@ public sealed class MainForm : Form, IWindowHost
 
         var trayMenu = new ContextMenuStrip();
         var openItem = new ToolStripMenuItem("打开 VoxDeck", null, (_, _) => RestoreFromTray());
+        var browserItem = new ToolStripMenuItem("打开网页浏览器", null, (_, _) => ShowBrowserFromTray());
         var stopAllItem = new ToolStripMenuItem("全部停止", null, (_, _) => _bridge?.StopAllSounds());
         _trayMuteMicItem = new ToolStripMenuItem("麦克风静音", null, (_, _) => _bridge?.ToggleMicMute());
         _trayMuteSbItem = new ToolStripMenuItem("音效静音", null, (_, _) => _bridge?.ToggleSoundboardMute());
         var exitItem = new ToolStripMenuItem("退出", null, (_, _) => ExitApplication());
 
-        trayMenu.Items.AddRange([openItem, new ToolStripSeparator(), stopAllItem, _trayMuteMicItem, _trayMuteSbItem, new ToolStripSeparator(), exitItem]);
+        trayMenu.Items.AddRange([openItem, browserItem, new ToolStripSeparator(), stopAllItem, _trayMuteMicItem, _trayMuteSbItem, new ToolStripSeparator(), exitItem]);
 
         _trayIcon = new NotifyIcon
         {
@@ -152,7 +163,11 @@ public sealed class MainForm : Form, IWindowHost
         _webView.DefaultBackgroundColor = Color.FromArgb(13, 15, 18);
 
         core.WebMessageReceived += OnWebMessageReceived;
-        core.NavigationCompleted += (_, _) => { _webReady = true; };
+        core.NavigationCompleted += (_, _) =>
+        {
+            _webReady = true;
+            ScheduleStartupUpdateCheck();
+        };
 
         if (!string.IsNullOrWhiteSpace(_devUrl))
         {
@@ -308,7 +323,11 @@ public sealed class MainForm : Form, IWindowHost
 
     private void ApplyDpiAwareSizing(bool initial)
     {
-        var workArea = Screen.FromHandle(Handle).WorkingArea;
+        // Never read Handle while constructing: that creates the window early at the default 300x300 size,
+        // CenterScreen centers that small window, and growing it afterwards pushes it to the bottom-right.
+        // CenterScreen itself picks the monitor under the mouse, so size for that one.
+        var screen = IsHandleCreated ? Screen.FromHandle(Handle) : Screen.FromPoint(Cursor.Position);
+        var workArea = screen.WorkingArea;
         int minW = Math.Min(LogicalToDeviceUnits(LogicalMinWidth), workArea.Width);
         int minH = Math.Min(LogicalToDeviceUnits(LogicalMinHeight), workArea.Height);
         MinimumSize = new Size(minW, minH);
@@ -331,14 +350,44 @@ public sealed class MainForm : Form, IWindowHost
 
     public void RequestCloseWindow()
     {
-        if (_bridge?.CurrentSettings.MinimizeToTray == true && !_reallyExiting)
+        if (_reallyExiting)
         {
-            Hide();
-            ShowInTaskbar = false;
-            _audioEngine?.SetWindowVisible(false);
+            ExitApplication();
+            return;
+        }
+
+        var behavior = _bridge?.CurrentSettings.CloseBehavior ?? Models.CloseBehavior.Exit;
+        if (behavior == Models.CloseBehavior.MinimizeToTray)
+        {
+            MinimizeToTray();
+            return;
+        }
+        if (behavior == Models.CloseBehavior.Ask && _webReady)
+        {
+            EmitBridgeEvent("closeRequested", null);
             return;
         }
         ExitApplication();
+    }
+
+    public void MinimizeToTray()
+    {
+        Hide();
+        ShowInTaskbar = false;
+        _audioEngine?.SetWindowVisible(false);
+
+        if (!_trayHintShown)
+        {
+            _trayHintShown = true;
+            bool isEn = string.Equals(_bridge?.CurrentSettings.Language, "en-US", StringComparison.OrdinalIgnoreCase);
+            _trayIcon.ShowBalloonTip(
+                3000,
+                "VoxDeck",
+                isEn
+                    ? "VoxDeck is minimized to the system tray and keeps running in the background. Right-click the tray icon to exit completely."
+                    : "VoxDeck 已最小化到系统托盘并在后台继续运行，右键托盘图标可彻底退出。",
+                ToolTipIcon.Info);
+        }
     }
 
     /// <summary>The caption strip is client area now, so the top-edge resize is started from the page.</summary>
@@ -391,9 +440,97 @@ public sealed class MainForm : Form, IWindowHost
         });
     }
 
-    private void ExitApplication()
+    private void ShowBrowserFromTray()
+    {
+        RestoreFromTray();
+        OpenBrowser();
+        EmitBridgeEvent("showView", "browser");
+    }
+
+    public void OpenBrowser(string? url = null)
+    {
+        if (IsDisposed) return;
+
+        if (_audioEngine is null || _bridge is null)
+        {
+            // Retry once init finishes; if it already finished (e.g. faulted), give up instead of looping.
+            if (_backendInitTask is { IsCompleted: false })
+            {
+                _ = _backendInitTask.ContinueWith(_ => RunOnUiThread(() => OpenBrowser(url)));
+            }
+            return;
+        }
+
+        _browser ??= new EmbeddedBrowser(
+            this,
+            _webView,
+            Path.Combine(_dataDirectory, "browser-profile"),
+            _audioEngine,
+            _bridge.CurrentSettings.BrowserLastUrl,
+            lastUrl => _bridge?.RememberBrowserUrl(lastUrl),
+            state => EmitBridgeEvent("browserState", state));
+        _browser.Open(url);
+    }
+
+    public void CloseBrowser() => _browser?.Close();
+
+    public void SetBrowserViewport(BrowserViewport viewport) => _browser?.SetViewport(viewport);
+
+    public void NavigateBrowser(string input)
+    {
+        if (_browser is { IsOpen: true })
+        {
+            _browser.Navigate(input);
+        }
+        else
+        {
+            OpenBrowser(input);
+        }
+    }
+
+    public void RunBrowserCommand(string command, bool? flag) => _browser?.RunCommand(command, flag);
+
+    public BrowserState GetBrowserState()
+    {
+        if (_browser is { IsOpen: true })
+        {
+            return _browser.BuildState();
+        }
+
+        return new BrowserState
+        {
+            IsOpen = false,
+            IsCapturing = false,
+            CaptureSupported = ProcessAudioLoopbackProvider.IsSupported,
+            CurrentUrl = _bridge?.CurrentSettings.BrowserLastUrl ?? string.Empty
+        };
+    }
+
+    public UpdateState GetUpdateState() => _updates.State;
+
+    public void CheckForUpdates() => _ = _updates.CheckAndDownloadAsync();
+
+    /// <summary>First check shortly after the UI is up (so it can show progress), then every few hours.</summary>
+    private void ScheduleStartupUpdateCheck()
+    {
+        if (_updateCheckScheduled) return;
+        _updateCheckScheduled = true;
+        _ = Task.Delay(TimeSpan.FromSeconds(8)).ContinueWith(_ => CheckForUpdates());
+        _updateTimer.Start();
+    }
+
+    public void ApplyUpdateAndRestart()
+    {
+        if (_updates.PrepareApplyAndRestart())
+        {
+            ExitApplication();
+        }
+    }
+
+    public void ExitApplication()
     {
         _reallyExiting = true;
+        _browser?.Dispose();
         _bridge?.FlushPendingSaves();
         _trayIcon.Visible = false;
         Close();
@@ -401,14 +538,25 @@ public sealed class MainForm : Form, IWindowHost
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!_reallyExiting && e.CloseReason == CloseReason.UserClosing &&
-            _bridge?.CurrentSettings.MinimizeToTray == true)
+        if (!_reallyExiting && e.CloseReason == CloseReason.UserClosing)
         {
-            e.Cancel = true;
-            Hide();
-            ShowInTaskbar = false;
-            _audioEngine?.SetWindowVisible(false);
-            return;
+            var behavior = _bridge?.CurrentSettings.CloseBehavior ?? Models.CloseBehavior.Exit;
+            if (behavior == Models.CloseBehavior.MinimizeToTray)
+            {
+                e.Cancel = true;
+                MinimizeToTray();
+                return;
+            }
+            if (behavior == Models.CloseBehavior.Ask && _webReady)
+            {
+                e.Cancel = true;
+                if (!Visible || WindowState == FormWindowState.Minimized)
+                {
+                    RestoreFromTray();
+                }
+                EmitBridgeEvent("closeRequested", null);
+                return;
+            }
         }
         _bridge?.FlushPendingSaves();
         base.OnFormClosing(e);
@@ -441,10 +589,13 @@ public sealed class MainForm : Form, IWindowHost
     {
         if (disposing)
         {
+            try { _browser?.Dispose(); } catch { }
+            _browser = null;
             _bridge?.FlushPendingSaves();
             _hotkeyService?.Dispose();
             _audioEngine?.Dispose();
             _deviceService?.Dispose();
+            _updateTimer.Dispose();
             _trayIcon.Dispose();
             _appIcon.Dispose();
             _webView.Dispose();

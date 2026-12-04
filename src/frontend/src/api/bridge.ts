@@ -2,6 +2,7 @@ import type {
   ActiveVoiceState,
   AppSettings,
   BrowserState,
+  BrowserViewport,
   Category,
   DeviceInventory,
   DriverInstallProgress,
@@ -9,6 +10,8 @@ import type {
   LoopbackTestResult,
   MeterSnapshot,
   SoundClip,
+  AppView,
+  UpdateState,
 } from '../types/voxdeck'
 
 interface WebView2Bridge {
@@ -165,6 +168,12 @@ export const api = {
 
   openBrowser: (url?: string) => bridge.call<boolean>('browser.open', url ? { url } : {}),
   closeBrowser: () => bridge.call<boolean>('browser.close'),
+  checkForUpdates: () => bridge.call<UpdateState>('update.check'),
+  applyUpdate: () => bridge.call<boolean>('update.apply'),
+  setBrowserViewport: (viewport: BrowserViewport) => bridge.call<boolean>('browser.viewport', { viewport }),
+  navigateBrowser: (input: string) => bridge.call<boolean>('browser.navigate', { input }),
+  browserCommand: (command: 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'exitFullscreen', flag?: boolean) =>
+    bridge.call<boolean>('browser.command', flag === undefined ? { command } : { command, flag }),
 }
 
 /** Bridge rejections are not guaranteed to be Error instances; never let a toast render blank. */
@@ -184,4 +193,6 @@ export type BridgeEventTypes = {
   driverInstallProgress: DriverInstallProgress
   browserState: BrowserState
   closeRequested: null
+  showView: AppView
+  updateState: UpdateState
 }

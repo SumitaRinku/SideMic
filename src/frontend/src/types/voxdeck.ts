@@ -159,6 +159,32 @@ export interface BrowserState {
   currentUrl: string
   title: string
   captureError?: string | null
+  canGoBack?: boolean
+  canGoForward?: boolean
+  isLoading?: boolean
+  isMuted?: boolean
+  isFullscreen?: boolean
+}
+
+/** The box (CSS px, relative to the page) the browser view reserves for the native web view. */
+export interface BrowserViewport {
+  x: number
+  y: number
+  width: number
+  height: number
+  visible: boolean
+}
+
+export type AppView = 'soundboard' | 'browser'
+
+export type UpdateStatus = 'notInstalled' | 'idle' | 'checking' | 'upToDate' | 'downloading' | 'ready' | 'error'
+
+export interface UpdateState {
+  status: UpdateStatus
+  currentVersion: string
+  newVersion?: string | null
+  progress: number
+  error?: string | null
 }
 
 export interface DriverInstallProgress {
@@ -186,4 +212,5 @@ export interface InitialAppState {
   dataDirectory: string
   appVersion: string
   browser?: BrowserState
+  update?: UpdateState
 }

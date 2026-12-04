@@ -203,6 +203,14 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         lock (_stateLock)
         {
             if (_isFinished) return;
+            if (_isPaused)
+            {
+                _attackFading = false;
+                _releaseFading = false;
+                _isPaused = false;
+                _isFinished = true;
+                return;
+            }
             if (_releaseFading && !forceShorten) return;
 
             float currentGain = 1f;

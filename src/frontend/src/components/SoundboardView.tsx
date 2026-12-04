@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowUpDown,
   AudioLines,
-  ChevronDown,
   Copy,
   Headphones,
   LayoutGrid,
@@ -20,6 +19,7 @@ import {
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { SoundClip, SortMode } from '../types/voxdeck'
+import { Select } from './Select'
 import { SoundPadCard } from './SoundPadCard'
 
 export function SoundboardView() {
@@ -144,20 +144,17 @@ export function SoundboardView() {
               />
             </label>
 
-            <label className="field relative flex items-center gap-1.5 pr-7 cursor-pointer">
-              <ArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
-                className="appearance-none bg-transparent outline-none text-[12.5px] text-primary cursor-pointer"
-              >
-                <option value="recent">{t.sortRecent}</option>
-                <option value="name">{t.sortName}</option>
-                <option value="plays">{t.sortPlays}</option>
-                <option value="duration">{t.sortDuration}</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-muted absolute right-2 pointer-events-none" />
-            </label>
+            <Select
+              value={sortMode}
+              onChange={(v) => setSortMode(v as SortMode)}
+              leading={<ArrowUpDown className="w-3.5 h-3.5" />}
+              className="w-[132px]"
+            >
+              <option value="recent">{t.sortRecent}</option>
+              <option value="name">{t.sortName}</option>
+              <option value="plays">{t.sortPlays}</option>
+              <option value="duration">{t.sortDuration}</option>
+            </Select>
 
             <div className="seg">
               <button

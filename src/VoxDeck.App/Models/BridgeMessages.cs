@@ -49,8 +49,35 @@ public sealed class MeterSnapshot
     public float VirtualOutRms { get; set; }
     public float MonitorPeak { get; set; }
     public float MonitorRms { get; set; }
+    public float BrowserPeak { get; set; }
+    public float BrowserRms { get; set; }
     public bool MicGateOpen { get; set; }
     public bool DuckingActive { get; set; }
+}
+
+public sealed class BrowserState
+{
+    public bool IsOpen { get; set; }
+    public bool IsCapturing { get; set; }
+    public bool CaptureSupported { get; set; } = true;
+    public string CurrentUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string? CaptureError { get; set; }
+    public bool CanGoBack { get; set; }
+    public bool CanGoForward { get; set; }
+    public bool IsLoading { get; set; }
+    public bool IsMuted { get; set; }
+    public bool IsFullscreen { get; set; }
+}
+
+/// <summary>The box (CSS pixels, relative to the app page) the page reserves for the embedded browser.</summary>
+public sealed class BrowserViewport
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool Visible { get; set; }
 }
 
 public sealed class DriverInstallProgress
@@ -86,4 +113,6 @@ public sealed class InitialAppState
     public bool FfmpegAvailable { get; set; }
     public string DataDirectory { get; set; } = string.Empty;
     public string AppVersion { get; set; } = "1.0.0";
+    public BrowserState Browser { get; set; } = new();
+    public VoxDeck.App.SystemIntegration.UpdateState Update { get; set; } = new();
 }

@@ -231,4 +231,21 @@ public class ClipPlaybackVoiceTests
         Assert.True(voice.IsFinished);
         Assert.Equal(0, voice.Read(new float[64], 0, 64));
     }
+
+    [Fact]
+    public void TriggerReleaseFade_OnPausedVoice_FinishesImmediately()
+    {
+        var samples = CreateConstantStereo(2.0, 0.5f);
+        var clip = new SoundClip { Name = "paused", TrimStartSec = 0, TrimEndSec = 2.0 };
+        using var voice = new ClipPlaybackVoice(clip, samples, default, false);
+
+        voice.SetPaused(true);
+        Assert.True(voice.IsPaused);
+
+        voice.TriggerReleaseFade(1500.0, equalPower: true);
+
+        Assert.True(voice.IsFinished);
+        Assert.False(voice.IsPaused);
+        Assert.Equal(0, voice.Read(new float[64], 0, 64));
+    }
 }

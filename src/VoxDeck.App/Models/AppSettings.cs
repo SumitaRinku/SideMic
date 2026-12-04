@@ -11,6 +11,24 @@ public enum TransitionMode
     FadeInOut
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum MusicProcessingPreset
+{
+    Off,
+    VoiceChat,
+    Warm,
+    Clarity,
+    Custom
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CloseBehavior
+{
+    Ask,
+    MinimizeToTray,
+    Exit
+}
+
 public sealed class AppSettings
 {
     public string? TargetVirtualMicId { get; set; }
@@ -36,6 +54,18 @@ public sealed class AppSettings
     public float DuckingAmountDb { get; set; } = -12f;
 
     public float NormalizeTargetDb { get; set; } = -14f;
+    public bool AutoNormalizeOnImport { get; set; } = false;
+
+    public MusicProcessingPreset MusicPreset { get; set; } = MusicProcessingPreset.Off;
+    public float MusicHighPassHz { get; set; } = 80f;
+    public bool MusicHighCutEnabled { get; set; } = true;
+    public float MusicBassDb { get; set; } = -1.5f;
+    public float MusicMidDb { get; set; } = 1.0f;
+    public float MusicTrebleDb { get; set; } = -1.0f;
+    public bool MusicCompressorEnabled { get; set; } = true;
+    public float MusicCompressorStrength { get; set; } = 0.45f;
+    public bool MusicLimiterEnabled { get; set; } = true;
+    public float MusicLimiterCeilingDb { get; set; } = -1.5f;
 
     public string StopAllHotkey { get; set; } = "Ctrl+Shift+S";
     public string ToggleMicMuteHotkey { get; set; } = string.Empty;
@@ -44,10 +74,19 @@ public sealed class AppSettings
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "zh-CN";
     public bool MinimizeToTray { get; set; } = true;
+    public CloseBehavior CloseBehavior { get; set; } = CloseBehavior.Ask;
+    public bool ShowPadWaveforms { get; set; } = true;
     public bool LaunchOnStartup { get; set; } = false;
     public bool CopyFilesToLibrary { get; set; } = false;
     public string ViewMode { get; set; } = "grid";
     public bool OnboardingCompleted { get; set; } = false;
     public TransitionMode TransitionMode { get; set; } = TransitionMode.None;
     public double TransitionDurationSec { get; set; } = 1.2;
+
+    public bool BrowserMixEnabled { get; set; } = true;
+    public float BrowserVolume { get; set; } = 0.85f;
+    public string BrowserLastUrl { get; set; } = "https://www.bilibili.com";
+
+    /// <summary>Shallow copy; every member is a value type or string, so this is a full independent copy.</summary>
+    public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }

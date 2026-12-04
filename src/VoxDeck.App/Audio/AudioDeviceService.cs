@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Win32;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using VoxDeck.App.Models;
@@ -353,7 +354,8 @@ public sealed class AudioDeviceService : IDisposable
                             VolumeScalar = scalar,
                             IsMuted = muted,
                             SampleRate = sampleRate,
-                            Channels = channels
+                            Channels = channels,
+                            HasAudioEnhancements = DetectAudioEnhancements(dev.ID, flow)
                         });
                     }
                     catch
@@ -383,6 +385,52 @@ public sealed class AudioDeviceService : IDisposable
         catch
         {
             return string.Empty;
+        }
+    }
+
+    internal static bool DetectAudioEnhancements(string deviceId, DataFlow flow)
+    {
+        try
+        {
+            int splitIdx = deviceId.LastIndexOf("}.{", StringComparison.Ordinal);
+            if (splitIdx < 0) return false;
+
+            string guid = deviceId[(splitIdx + 2)..].Trim();
+            if (!guid.StartsWith('{') || !guid.EndsWith('}')) return false;
+
+            string flowName = flow == DataFlow.Render ? "Render" : "Capture";
+            string subKey = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\{flowName}\{guid}\FxProperties";
+
+            using var key = Registry.LocalMachine.OpenSubKey(subKey, writable: false);
+            if (key is null) return false;
+
+            // PKEY_AudioEndpoint_Disable_SysFx: non-zero means enhancements are disabled
+            var disableVal = key.GetValue("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5");
+            if (disableVal is int intVal && intVal != 0)
+            {
+                return false;
+            }
+
+            const string fxPrefix = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},";
+            int[] fxIndices = [1, 2, 5, 6, 7, 13, 14, 15, 19, 20];
+            foreach (int idx in fxIndices)
+            {
+                var val = key.GetValue($"{fxPrefix}{idx}");
+                if (val is string s && !string.IsNullOrWhiteSpace(s))
+                {
+                    return true;
+                }
+                if (val is string[] arr && arr.Any(item => !string.IsNullOrWhiteSpace(item)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
         }
     }
 

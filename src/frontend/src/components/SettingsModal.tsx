@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, FolderUp } from 'lucide-react'
+import { Download, FolderUp, RefreshCw, RotateCcw } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -20,6 +20,7 @@ export function SettingsModal() {
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const normalizeAllClips = useVoxDeckStore((s) => s.normalizeAllClips)
   const showToast = useVoxDeckStore((s) => s.showToast)
+  const updateState = useVoxDeckStore((s) => s.updateState)
   const t = useT(settings.language)
 
   const [includeAudioInBackup, setIncludeAudioInBackup] = useState(true)
@@ -177,6 +178,40 @@ export function SettingsModal() {
             {t.runSetup}
           </button>
         </div>
+      </Section>
+
+      <Section title={t.aboutUpdates}>
+        <Row
+          label={`${t.version} ${updateState.currentVersion || '—'}`}
+          hint={
+            {
+              notInstalled: t.updateNotInstalled,
+              idle: undefined,
+              checking: t.updateChecking,
+              upToDate: t.updateUpToDate,
+              downloading: t.updateDownloading(updateState.newVersion ?? '', updateState.progress),
+              ready: t.updateReady(updateState.newVersion ?? ''),
+              error: updateState.error ? `${t.updateError}: ${updateState.error}` : t.updateError,
+            }[updateState.status]
+          }
+        >
+          {updateState.status === 'ready' ? (
+            <button type="button" onClick={() => void callSafe(api.applyUpdate())} className="btn btn-primary">
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{t.restartToUpdate}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={updateState.status === 'notInstalled' || updateState.status === 'checking' || updateState.status === 'downloading'}
+              onClick={() => void callSafe(api.checkForUpdates())}
+              className="btn btn-outline disabled:opacity-45 disabled:pointer-events-none"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${updateState.status === 'checking' ? 'animate-spin' : ''}`} />
+              <span>{t.checkForUpdates}</span>
+            </button>
+          )}
+        </Row>
       </Section>
 
       <Section title={t.backup}>

@@ -22,6 +22,7 @@ public sealed class AudioDeviceInfo
     public bool IsMuted { get; set; }
     public int SampleRate { get; set; }
     public int Channels { get; set; }
+    public bool HasAudioEnhancements { get; set; }
 }
 
 public sealed class VirtualMicPair
@@ -40,6 +41,7 @@ public sealed class VirtualMicPair
     public bool RenderLowVolume => RenderDevice is not null && RenderDevice.VolumeScalar < 0.5f;
     public bool CaptureMuted => CaptureDevice.IsMuted;
     public bool CaptureLowVolume => CaptureDevice.VolumeScalar < 0.5f;
+    public bool HasEnhancementsWarning => (RenderDevice?.HasAudioEnhancements ?? false) || CaptureDevice.HasAudioEnhancements;
 }
 
 public sealed class DeviceInventory

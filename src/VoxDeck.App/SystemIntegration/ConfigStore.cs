@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using VoxDeck.App.Models;
 
 namespace VoxDeck.App.SystemIntegration;
@@ -54,13 +55,31 @@ public sealed class ConfigStore
             try
             {
                 var json = File.ReadAllText(SettingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                return DeserializeSettings(json) ?? new AppSettings();
             }
             catch
             {
                 return new AppSettings();
             }
         }
+    }
+
+    /// <summary>
+    /// Deserializes settings and migrates files written before <see cref="AppSettings.CloseBehavior"/> existed:
+    /// the old <c>minimizeToTray</c> flag maps to MinimizeToTray / Exit so upgrading keeps the user's close behavior.
+    /// </summary>
+    internal static AppSettings? DeserializeSettings(string json)
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+        if (settings is null) return null;
+
+        if (JsonNode.Parse(json) is JsonObject obj &&
+            !obj.Any(kv => string.Equals(kv.Key, "closeBehavior", StringComparison.OrdinalIgnoreCase)))
+        {
+            settings.CloseBehavior = settings.MinimizeToTray ? CloseBehavior.MinimizeToTray : CloseBehavior.Exit;
+        }
+
+        return settings;
     }
 
     public void SaveSettings(AppSettings settings)
@@ -177,7 +196,8 @@ public sealed class ConfigStore
             if (settingsEntry is not null)
             {
                 using var s = settingsEntry.Open();
-                settings = JsonSerializer.Deserialize<AppSettings>(s, JsonOptions) ?? settings;
+                using var reader = new StreamReader(s);
+                settings = DeserializeSettings(reader.ReadToEnd()) ?? settings;
             }
 
             LibraryData library = LoadLibrary();

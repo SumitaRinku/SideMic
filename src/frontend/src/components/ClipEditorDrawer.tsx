@@ -6,6 +6,7 @@ import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { PlayMode, SoundClip } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
+import { Select } from './Select'
 import { StudioSlider } from './StudioSlider'
 import { WaveformCanvas } from './WaveformCanvas'
 
@@ -165,17 +166,13 @@ export function ClipEditorDrawer() {
 
           <div className="grid grid-cols-2 gap-4">
             <Field label={t.category}>
-              <select
-                value={draft.categoryId}
-                onChange={(e) => patchDraft({ categoryId: e.target.value })}
-                className="field w-full cursor-pointer"
-              >
+              <Select value={draft.categoryId} onChange={(categoryId) => patchDraft({ categoryId })} className="w-full">
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field label={t.color}>
               <div className="flex items-center gap-1.5 h-[30px]">
