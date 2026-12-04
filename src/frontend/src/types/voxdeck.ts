@@ -186,6 +186,12 @@ export interface UpdateState {
   newVersion?: string | null
   progress: number
   error?: string | null
+  /** While downloading: bytes received, size of the download (0 if unknown) and current speed. */
+  downloadedBytes?: number
+  totalBytes?: number
+  bytesPerSecond?: number
+  /** All bytes are in; the package is being verified or assembled. */
+  finishing?: boolean
 }
 
 export interface DriverInstallProgress {

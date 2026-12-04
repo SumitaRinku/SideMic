@@ -3,6 +3,7 @@ import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { downloadRatio } from './UpdateProgress'
 
 function LogoMark() {
   return (
@@ -33,6 +34,10 @@ export function TitleBar() {
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const updateReady = useVoxDeckStore((s) => (s.updateState.status === 'ready' ? s.updateState.newVersion : null))
+  const updateDownloadPercent = useVoxDeckStore((s) =>
+    s.updateState.status === 'downloading' ? Math.round(downloadRatio(s.updateState) * 100) : null
+  )
+  const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
   const t = useT(language)
 
   const selectedPair = devices.virtualPairs.find((p) => p.captureDevice.id === targetVirtualMicId)
@@ -95,6 +100,22 @@ export function TitleBar() {
       </div>
 
       <div className="flex items-center h-full">
+        {updateDownloadPercent !== null && (
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            title={t.updateDownloadingShort(updateDownloadPercent)}
+            className="h-7 pl-2 pr-2.5 mr-2 rounded-full text-[12px] text-secondary flex items-center gap-2 cursor-pointer hover-surface hover:text-primary"
+          >
+            <span className="w-14 h-1 rounded-full bg-[var(--border-strong)] overflow-hidden">
+              <span
+                className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-500"
+                style={{ width: `${Math.max(4, updateDownloadPercent)}%` }}
+              />
+            </span>
+            <span className="tnum">{updateDownloadPercent}%</span>
+          </button>
+        )}
         {updateReady && (
           <button
             type="button"

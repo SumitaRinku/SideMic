@@ -7,6 +7,7 @@ import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { CloseBehavior } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
+import { UpdateProgress, downloadRatio } from './UpdateProgress'
 
 export function SettingsModal() {
   const show = useVoxDeckStore((s) => s.showSettingsModal)
@@ -189,7 +190,7 @@ export function SettingsModal() {
               idle: undefined,
               checking: t.updateChecking,
               upToDate: t.updateUpToDate,
-              downloading: t.updateDownloading(updateState.newVersion ?? '', updateState.progress),
+              downloading: t.updateDownloading(updateState.newVersion ?? '', Math.round(downloadRatio(updateState) * 100)),
               ready: t.updateReady(updateState.newVersion ?? ''),
               error: updateState.error ? `${t.updateError}: ${updateState.error}` : t.updateError,
             }[updateState.status]
@@ -212,6 +213,7 @@ export function SettingsModal() {
             </button>
           )}
         </Row>
+        {updateState.status === 'downloading' && <UpdateProgress state={updateState} />}
       </Section>
 
       <Section title={t.backup}>

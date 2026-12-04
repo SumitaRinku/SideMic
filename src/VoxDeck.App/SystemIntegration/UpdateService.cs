@@ -12,6 +12,12 @@ public sealed class UpdateState
     public string? NewVersion { get; set; }
     public int Progress { get; set; }
     public string? Error { get; set; }
+    /// <summary>While downloading: bytes received so far and the size of what is being downloaded (0 when unknown).</summary>
+    public long DownloadedBytes { get; set; }
+    public long TotalBytes { get; set; }
+    public double BytesPerSecond { get; set; }
+    /// <summary>The download is complete and the package is being verified or assembled.</summary>
+    public bool Finishing { get; set; }
 }
 
 /// <summary>
@@ -33,7 +39,10 @@ public sealed class UpdateService
         _onStateChanged = onStateChanged;
         try
         {
-            var manager = new UpdateManager(new GithubSource(RepositoryUrl, accessToken: null, prerelease: false));
+            // Read the feed through the release download links, not GithubSource: that one calls api.github.com,
+            // whose anonymous limit (60 requests an hour per IP) is easily used up behind a shared proxy or NAT.
+            // Each release carries the whole feed (releases.win.json plus its full and delta packages).
+            var manager = new UpdateManager(new SimpleWebSource(RepositoryUrl + "/releases/latest/download/"));
             if (manager.IsInstalled)
             {
                 _manager = manager;
@@ -74,14 +83,44 @@ public sealed class UpdateService
             }
 
             string newVersion = info.TargetFullRelease.Version.ToString();
-            Publish("downloading", newVersion);
-            await _manager.DownloadUpdatesAsync(info, p => Publish("downloading", newVersion, p));
+            var deltas = info.DeltasToTarget ?? [];
+            long deltasSize = deltas.Sum(d => d.Size);
+            long fullSize = info.TargetFullRelease.Size;
+            // Mirrors Velopack's choice between the delta and the full package (it caps deltas at 10).
+            bool usesDeltas = info.BaseRelease?.FileName is not null && deltas.Length is > 0 and <= 10 && deltasSize <= fullSize;
+            var meter = new DownloadMeter(deltasSize, fullSize, usesDeltas);
+            var meterLock = new object();
+            int lastProgress = 0;
+            meter.Report(0, DateTime.UtcNow); // start of the speed window
+
+            void PublishProgress()
+            {
+                lock (meterLock)
+                {
+                    var now = DateTime.UtcNow;
+                    PublishDownload(newVersion, lastProgress, meter.DownloadedBytes, meter.TotalBytes, meter.BytesPerSecond(now), meter.Finishing);
+                }
+            }
+
+            PublishProgress();
+            // Progress only arrives every 2%, so refresh the speed on a clock too (it falls to 0 when stalled).
+            using var ticker = new System.Threading.Timer(_ => PublishProgress(), null, 1000, 1000);
+            await _manager.DownloadUpdatesAsync(info, p =>
+            {
+                lock (meterLock)
+                {
+                    lastProgress = p;
+                    meter.Report(p, DateTime.UtcNow);
+                }
+                PublishProgress();
+            });
+            await ticker.DisposeAsync();
             _pending = info;
             Publish("ready", newVersion, 100);
         }
         catch (Exception ex)
         {
-            Publish("error", _state.NewVersion, 0, ex.Message);
+            Publish("error", _state.NewVersion, 0, Describe(ex));
         }
         finally
         {
@@ -98,6 +137,34 @@ public sealed class UpdateService
         if (_manager is null || _pending is null) return false;
         _manager.WaitExitThenApplyUpdates(_pending.TargetFullRelease, silent: true, restart: true);
         return true;
+    }
+
+    private static string Describe(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
+            => "GitHub 暂时限制了访问频率，请稍后再试。",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
+            => "没有找到更新信息，可能新版本正在发布，请稍后再试。",
+        HttpRequestException or TaskCanceledException
+            => "无法连接 GitHub，请检查网络或代理后重试。",
+        _ => ex.Message
+    };
+
+    private void PublishDownload(string newVersion, int progress, long downloaded, long total, double speed, bool finishing)
+    {
+        if (_state.Status is not ("downloading" or "checking")) return;
+        _state = new UpdateState
+        {
+            Status = "downloading",
+            CurrentVersion = CurrentVersionText,
+            NewVersion = newVersion,
+            Progress = progress,
+            DownloadedBytes = downloaded,
+            TotalBytes = total,
+            BytesPerSecond = Math.Round(speed),
+            Finishing = finishing
+        };
+        _onStateChanged(_state);
     }
 
     private void Publish(string status, string? newVersion = null, int progress = 0, string? error = null)
