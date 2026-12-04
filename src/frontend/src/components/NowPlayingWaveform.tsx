@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatSec } from './SoundPadCard'
+import { formatSec } from '../lib/format'
 
 interface NowPlayingWaveformProps {
   peaks?: number[]
@@ -24,9 +24,10 @@ export function NowPlayingWaveform({
 }: NowPlayingWaveformProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const hoverLineRef = useRef<HTMLDivElement | null>(null)
+  const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [containerWidth, setContainerWidth] = useState(400)
   const [dragging, setDragging] = useState(false)
-  const [hoverX, setHoverX] = useState<number | null>(null)
 
   const span = Math.max(0.05, trimEndSec - trimStartSec)
   const progressRatio = isActive
@@ -110,14 +111,8 @@ export function NowPlayingWaveform({
     ctx.fillStyle = document.documentElement.classList.contains('light') ? '#18181b' : '#f4f4f5'
     ctx.fillRect(Math.max(0, Math.min(width - 1.5, playheadX - 0.75)), 0, 1.5, height)
 
-    // Hover seek preview cursor
-    if (hoverX !== null) {
-      ctx.fillStyle = 'rgba(140, 140, 150, 0.55)'
-      ctx.fillRect(hoverX, 0, 1, height)
-    }
-
     ctx.restore()
-  }, [containerWidth, isActive, visibleBars, progressRatio, accentColor, hoverX])
+  }, [containerWidth, isActive, visibleBars, progressRatio, accentColor])
 
   const seekFromClientX = (clientX: number) => {
     const el = containerRef.current
@@ -127,11 +122,32 @@ export function NowPlayingWaveform({
     onSeek(trimStartSec + ratio * span)
   }
 
-  const hoverTime = useMemo(() => {
-    if (hoverX === null || !isActive || containerWidth <= 0) return null
-    const ratio = Math.max(0, Math.min(1, hoverX / containerWidth))
-    return formatSec(trimStartSec + ratio * span)
-  }, [hoverX, isActive, containerWidth, trimStartSec, span])
+  // Driven straight through the DOM: routing hover through state would re-render the component
+  // and redraw the whole canvas on every pointermove.
+  const showHover = (clientX: number) => {
+    const el = containerRef.current
+    if (!el || !isActive) return
+    const rect = el.getBoundingClientRect()
+    const x = Math.max(0, Math.min(rect.width, clientX - rect.left))
+
+    const line = hoverLineRef.current
+    if (line) {
+      line.style.transform = `translateX(${x}px)`
+      line.style.opacity = '1'
+    }
+
+    const tip = tooltipRef.current
+    if (tip) {
+      tip.textContent = formatSec(trimStartSec + (x / rect.width) * span)
+      tip.style.transform = `translateX(${Math.max(16, Math.min(rect.width - 40, x - 14))}px)`
+      tip.style.opacity = '1'
+    }
+  }
+
+  const hideHover = () => {
+    if (hoverLineRef.current) hoverLineRef.current.style.opacity = '0'
+    if (tooltipRef.current) tooltipRef.current.style.opacity = '0'
+  }
 
   return (
     <div
@@ -143,13 +159,12 @@ export function NowPlayingWaveform({
         seekFromClientX(e.clientX)
       }}
       onPointerMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect()
-        setHoverX(Math.max(0, Math.min(rect.width, e.clientX - rect.left)))
+        showHover(e.clientX)
         if (dragging) seekFromClientX(e.clientX)
       }}
       onPointerUp={() => setDragging(false)}
       onPointerLeave={() => {
-        setHoverX(null)
+        hideHover()
         setDragging(false)
       }}
       className={`relative w-full h-8 rounded-md bg-inset overflow-hidden ${
@@ -157,14 +172,14 @@ export function NowPlayingWaveform({
       }`}
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
-      {hoverTime && hoverX !== null && (
-        <div
-          style={{ left: Math.max(16, Math.min(containerWidth - 40, hoverX - 14)) }}
-          className="pointer-events-none absolute top-0.5 px-1 rounded bg-black/80 text-[10px] tnum text-white"
-        >
-          {hoverTime}
-        </div>
-      )}
+      <div
+        ref={hoverLineRef}
+        className="pointer-events-none absolute inset-y-0 left-0 w-px bg-[rgba(140,140,150,0.55)] opacity-0"
+      />
+      <div
+        ref={tooltipRef}
+        className="pointer-events-none absolute top-0.5 left-0 px-1 rounded bg-black/80 text-[10px] tnum text-white opacity-0"
+      />
     </div>
   )
 }

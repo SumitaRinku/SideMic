@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { X } from 'lucide-react'
+import { StudioSlider } from './StudioSlider'
 
 export function Modal({
   title,
@@ -104,33 +105,42 @@ export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: 
 /** Slider with a right-aligned value readout. */
 export function SliderRow({
   label,
+  hint,
   value,
   min,
   max,
   step,
   format,
+  disabled = false,
   onChange,
+  onDoubleClick,
 }: {
   label: React.ReactNode
+  hint?: React.ReactNode
   value: number
   min: number
   max: number
   step: number
   format: (v: number) => string
+  disabled?: boolean
   onChange: (v: number) => void
+  onDoubleClick?: () => void
 }) {
   return (
-    <Row label={label}>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-40 studio-slider"
-      />
-      <span className="w-16 text-right text-[12px] tnum text-secondary">{format(value)}</span>
+    <Row label={label} hint={hint}>
+      <div className={`flex items-center gap-2 ${disabled ? 'opacity-45 pointer-events-none' : ''}`}>
+        <StudioSlider
+          value={value}
+          min={min}
+          max={max}
+          step={step}
+          disabled={disabled}
+          onChange={onChange}
+          onDoubleClick={onDoubleClick}
+          className="w-40"
+        />
+        <span className="w-16 text-right text-[12px] tnum text-secondary">{format(value)}</span>
+      </div>
     </Row>
   )
 }
@@ -154,7 +164,7 @@ export function Select({
 }
 
 export function StatusNote({ tone, children }: { tone: 'ok' | 'error' | 'warn'; children: React.ReactNode }) {
-  const dot = { ok: 'bg-emerald-400', error: 'bg-rose-500', warn: 'bg-amber-400' }[tone]
+  const dot = { ok: 'bg-success', error: 'bg-danger', warn: 'bg-warning' }[tone]
   return (
     <div className="flex items-start gap-2 text-[12px] text-secondary">
       <span className={`w-1.5 h-1.5 rounded-full mt-[6px] shrink-0 ${dot}`} />

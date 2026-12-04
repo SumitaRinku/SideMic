@@ -1,6 +1,7 @@
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import { DriverInstaller, InputDeviceHint, RouteTest, VirtualMicPicker, useActivePair } from './DevicePieces'
 import { Modal, Row, Section, Select, StatusNote, Toggle } from './ui'
@@ -27,11 +28,12 @@ export function RoutingSetupModal() {
 
   const handleFixHealth = async () => {
     if (!activePair) return
-    const res1 = await api.fixDeviceHealth(activePair.captureDevice.id)
+    const res1 = await callSafe(api.fixDeviceHealth(activePair.captureDevice.id))
+    if (!res1) return
     setDevices(res1.devices)
     if (activePair.renderDevice) {
-      const res2 = await api.fixDeviceHealth(activePair.renderDevice.id)
-      setDevices(res2.devices)
+      const res2 = await callSafe(api.fixDeviceHealth(activePair.renderDevice.id))
+      if (res2) setDevices(res2.devices)
     }
     showToast(t.fixed)
   }
@@ -46,7 +48,7 @@ export function RoutingSetupModal() {
       width={580}
       footer={
         <>
-          <button type="button" onClick={() => void api.openSoundSettings()} className="btn btn-ghost !px-2 -ml-2">
+          <button type="button" onClick={() => void callSafe(api.openSoundSettings())} className="btn btn-ghost !px-2 -ml-2">
             <ExternalLink className="w-3.5 h-3.5" />
             <span>{t.soundSettings}</span>
           </button>
@@ -93,6 +95,12 @@ export function RoutingSetupModal() {
                 {t.fix}
               </button>
             </Row>
+          </div>
+        )}
+
+        {activePair?.hasEnhancementsWarning && (
+          <div className="pt-2">
+            <StatusNote tone="warn">{t.enhancementsWarning}</StatusNote>
           </div>
         )}
 

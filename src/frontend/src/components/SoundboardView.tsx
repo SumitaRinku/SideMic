@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowUpDown,
+  AudioLines,
   ChevronDown,
   Copy,
   Headphones,
@@ -11,24 +12,29 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { ActiveVoiceState, SoundClip, SortMode } from '../types/voxdeck'
+import type { SoundClip, SortMode } from '../types/voxdeck'
 import { SoundPadCard } from './SoundPadCard'
 
 export function SoundboardView() {
   const language = useVoxDeckStore((s) => s.settings.language)
   const viewMode = useVoxDeckStore((s) => s.settings.viewMode)
+  const showPadWaveforms = useVoxDeckStore((s) => s.settings.showPadWaveforms)
   const clips = useVoxDeckStore((s) => s.clips)
   const categories = useVoxDeckStore((s) => s.categories)
   const devices = useVoxDeckStore((s) => s.devices)
-  const activeVoices = useVoxDeckStore((s) => s.activeVoices)
   const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
   const searchQuery = useVoxDeckStore((s) => s.searchQuery)
   const sortMode = useVoxDeckStore((s) => s.sortMode)
+  const modalOpen = useVoxDeckStore(
+    (s) => s.showRoutingModal || s.showSettingsModal || s.showMusicModal || s.showCloseModal || s.showOnboardingWizard
+  )
 
   const setSearchQuery = useVoxDeckStore((s) => s.setSearchQuery)
   const setSortMode = useVoxDeckStore((s) => s.setSortMode)
@@ -48,10 +54,11 @@ export function SoundboardView() {
 
   useEffect(() => {
     if (!ctxMenu) return
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && setCtxMenu(null)
+    // Esc is also handled by the modals and the clip editor; only the topmost layer should react.
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && !modalOpen && setCtxMenu(null)
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
-  }, [ctxMenu])
+  }, [ctxMenu, modalOpen])
 
   const filteredClips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -76,15 +83,6 @@ export function SoundboardView() {
     })
   }, [clips, selectedFilter, searchQuery, sortMode])
 
-  // One lookup map per tick instead of an O(n·m) find() for every pad.
-  const voiceByClip = useMemo(() => {
-    const map = new Map<string, ActiveVoiceState>()
-    for (const v of activeVoices) {
-      if (!v.isLocalPreviewOnly) map.set(v.clipId, v)
-    }
-    return map
-  }, [activeVoices])
-
   const handleContextMenu = useCallback((e: React.MouseEvent, clip: SoundClip) => {
     e.preventDefault()
     setCtxMenu({ x: e.clientX, y: e.clientY, clip })
@@ -97,6 +95,17 @@ export function SoundboardView() {
         ? t.favorites
         : (categories.find((c) => c.id === selectedFilter)?.name ?? t.allSounds)
 
+  // "No sounds yet" is only true for an empty library. An empty category or a search miss is a
+  // different situation and needs different copy and a different next action.
+  const emptyState: 'library' | 'search' | 'favorites' | 'category' =
+    clips.length === 0
+      ? 'library'
+      : searchQuery.trim() !== ''
+        ? 'search'
+        : selectedFilter === 'favorites'
+          ? 'favorites'
+          : 'category'
+
   const menuItem = 'w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-primary hover-surface cursor-pointer'
 
   return (
@@ -106,7 +115,7 @@ export function SoundboardView() {
         {!hasVirtualMic && (
           <div className="panel pl-3.5 pr-2 py-2 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
               <span className="text-[12.5px] text-primary truncate">{t.noVirtualBannerTitle}</span>
             </div>
             <button type="button" onClick={() => setShowRoutingModal(true)} className="btn btn-outline h-7 shrink-0">
@@ -156,7 +165,6 @@ export function SoundboardView() {
                 data-active={viewMode === 'grid'}
                 onClick={() => void updateSettings({ viewMode: 'grid' }, true)}
                 className="seg-item !px-2"
-                
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
               </button>
@@ -165,11 +173,20 @@ export function SoundboardView() {
                 data-active={viewMode === 'list'}
                 onClick={() => void updateSettings({ viewMode: 'list' }, true)}
                 className="seg-item !px-2"
-                
               >
                 <List className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            <button
+              type="button"
+              data-active={showPadWaveforms}
+              onClick={() => void updateSettings({ showPadWaveforms: !showPadWaveforms }, true)}
+              title={t.toggleWaveforms}
+              className="icon-btn w-[30px] h-[30px] border border-strong bg-surface"
+            >
+              <AudioLines className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
@@ -178,21 +195,60 @@ export function SoundboardView() {
       <div className="flex-1 overflow-y-auto px-4 lg:px-6 pb-6">
         {filteredClips.length === 0 ? (
           <div className="h-full min-h-[300px] flex flex-col items-center justify-center text-center max-w-sm mx-auto">
-            <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
-              <Upload className="w-5 h-5 text-secondary" />
-            </div>
-            <h3 className="text-[15px] font-semibold text-primary">{t.emptyTitle}</h3>
-            <p className="text-[12.5px] text-secondary mt-1.5 leading-relaxed">{t.emptySubtitle}</p>
-            <div className="mt-5 flex items-center gap-2">
-              <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary">
-                <Plus className="w-4 h-4" />
-                <span>{t.importAudio}</span>
-              </button>
-              <button type="button" onClick={() => void generateDemoClips()} className="btn btn-outline">
-                <Sparkles className="w-3.5 h-3.5 text-accent" />
-                <span>{t.generateDemos}</span>
-              </button>
-            </div>
+            {emptyState === 'search' ? (
+              <>
+                <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
+                  <Search className="w-5 h-5 text-secondary" />
+                </div>
+                <h3 className="text-[15px] font-semibold text-primary">{t.emptySearchTitle(searchQuery.trim())}</h3>
+                <div className="mt-5">
+                  <button type="button" onClick={() => setSearchQuery('')} className="btn btn-outline">
+                    <X className="w-3.5 h-3.5" />
+                    <span>{t.clearSearch}</span>
+                  </button>
+                </div>
+              </>
+            ) : emptyState === 'favorites' ? (
+              <>
+                <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
+                  <Star className="w-5 h-5 text-secondary" />
+                </div>
+                <h3 className="text-[15px] font-semibold text-primary">{t.emptyFavoritesTitle}</h3>
+                <p className="text-[12.5px] text-secondary mt-1.5 leading-relaxed">{t.emptyFavoritesSubtitle}</p>
+              </>
+            ) : emptyState === 'category' ? (
+              <>
+                <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
+                  <Upload className="w-5 h-5 text-secondary" />
+                </div>
+                <h3 className="text-[15px] font-semibold text-primary">{t.emptyCategoryTitle(title)}</h3>
+                <p className="text-[12.5px] text-secondary mt-1.5 leading-relaxed">{t.emptyCategorySubtitle}</p>
+                <div className="mt-5">
+                  <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary">
+                    <Plus className="w-4 h-4" />
+                    <span>{t.importHere}</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
+                  <Upload className="w-5 h-5 text-secondary" />
+                </div>
+                <h3 className="text-[15px] font-semibold text-primary">{t.emptyTitle}</h3>
+                <p className="text-[12.5px] text-secondary mt-1.5 leading-relaxed">{t.emptySubtitle}</p>
+                <div className="mt-5 flex items-center gap-2">
+                  <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary">
+                    <Plus className="w-4 h-4" />
+                    <span>{t.importAudio}</span>
+                  </button>
+                  <button type="button" onClick={() => void generateDemoClips()} className="btn btn-outline">
+                    <Sparkles className="w-3.5 h-3.5 text-accent" />
+                    <span>{t.generateDemos}</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3">
@@ -201,7 +257,7 @@ export function SoundboardView() {
                 key={clip.id}
                 clip={clip}
                 viewMode="grid"
-                activeVoice={voiceByClip.get(clip.id)}
+                showWaveform={showPadWaveforms}
                 onContextMenu={handleContextMenu}
               />
             ))}
@@ -213,7 +269,7 @@ export function SoundboardView() {
                 key={clip.id}
                 clip={clip}
                 viewMode="list"
-                activeVoice={voiceByClip.get(clip.id)}
+                showWaveform={showPadWaveforms}
                 onContextMenu={handleContextMenu}
               />
             ))}
@@ -284,7 +340,7 @@ export function SoundboardView() {
               void deleteClip(ctxMenu.clip.id)
               setCtxMenu(null)
             }}
-            className="w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+            className="w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-danger hover:bg-danger-soft cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{t.delete}</span>

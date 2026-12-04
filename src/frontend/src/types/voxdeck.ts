@@ -1,5 +1,7 @@
 export type PlayMode = 'Overlap' | 'Restart' | 'Exclusive' | 'Hold'
 export type TransitionMode = 'None' | 'FadeIn' | 'FadeOut' | 'FadeInOut'
+export type MusicProcessingPreset = 'Off' | 'VoiceChat' | 'Warm' | 'Clarity' | 'Custom'
+export type CloseBehavior = 'Ask' | 'MinimizeToTray' | 'Exit'
 export type AudioFlow = 'Render' | 'Capture'
 export type ThemeMode = 'dark' | 'light'
 export type LanguageCode = 'zh-CN' | 'en-US'
@@ -57,18 +59,34 @@ export interface AppSettings {
   duckingEnabled: boolean
   duckingAmountDb: number
   normalizeTargetDb: number
+  autoNormalizeOnImport: boolean
+  musicPreset: MusicProcessingPreset
+  musicHighPassHz: number
+  musicHighCutEnabled: boolean
+  musicBassDb: number
+  musicMidDb: number
+  musicTrebleDb: number
+  musicCompressorEnabled: boolean
+  musicCompressorStrength: number
+  musicLimiterEnabled: boolean
+  musicLimiterCeilingDb: number
   stopAllHotkey: string
   toggleMicMuteHotkey: string
   toggleSoundboardMuteHotkey: string
   theme: ThemeMode
   language: LanguageCode
   minimizeToTray: boolean
+  closeBehavior: CloseBehavior
+  showPadWaveforms: boolean
   launchOnStartup: boolean
   copyFilesToLibrary: boolean
   viewMode: ViewMode
   onboardingCompleted: boolean
   transitionMode: TransitionMode
   transitionDurationSec: number
+  browserMixEnabled: boolean
+  browserVolume: number
+  browserLastUrl: string
 }
 
 export interface AudioDeviceInfo {
@@ -83,6 +101,7 @@ export interface AudioDeviceInfo {
   isMuted: boolean
   sampleRate: number
   channels: number
+  hasAudioEnhancements?: boolean
 }
 
 export interface VirtualMicPair {
@@ -94,6 +113,7 @@ export interface VirtualMicPair {
   renderLowVolume: boolean
   captureMuted: boolean
   captureLowVolume: boolean
+  hasEnhancementsWarning?: boolean
 }
 
 export interface DeviceInventory {
@@ -126,8 +146,19 @@ export interface MeterSnapshot {
   virtualOutRms: number
   monitorPeak: number
   monitorRms: number
+  browserPeak: number
+  browserRms: number
   micGateOpen: boolean
   duckingActive: boolean
+}
+
+export interface BrowserState {
+  isOpen: boolean
+  isCapturing: boolean
+  captureSupported: boolean
+  currentUrl: string
+  title: string
+  captureError?: string | null
 }
 
 export interface DriverInstallProgress {
@@ -154,4 +185,5 @@ export interface InitialAppState {
   ffmpegAvailable: boolean
   dataDirectory: string
   appVersion: string
+  browser?: BrowserState
 }

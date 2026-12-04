@@ -1,20 +1,37 @@
-import { Headphones, Mic, MicOff, Pause, Play, Radio, Square, VolumeX } from 'lucide-react'
+import { memo, useCallback } from 'react'
+import { Globe, Headphones, Mic, MicOff, Pause, Play, Radio, SlidersHorizontal, Square, VolumeX } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { callSafe } from '../lib/bridgeCall'
+import { formatSec } from '../lib/format'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { TransitionMode } from '../types/voxdeck'
 import { LiveLevelPanel } from './LiveLevelPanel'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
-import { formatSec } from './SoundPadCard'
+import { PrecisionSlider } from './PrecisionSlider'
 
 const TRANSITION_MODES: TransitionMode[] = ['None', 'FadeIn', 'FadeOut', 'FadeInOut']
 const TRANSITION_DURATIONS = [0.5, 1.0, 1.5, 2.5, 4.0]
+
+const formatPercent = (v: number) => `${Math.round(v * 100)}%`
+const formatPercentEdit = (v: number) => String(Math.round(v * 100))
+const parsePercent = (raw: string) => {
+  const n = Number.parseFloat(raw.replace('%', '').trim())
+  return Number.isFinite(n) ? n / 100 : null
+}
+
+const formatGain = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`
+const formatGainEdit = (v: number) => v.toFixed(1)
+const parseGain = (raw: string) => {
+  const n = Number.parseFloat(raw.replace(/db/i, '').trim())
+  return Number.isFinite(n) ? n : null
+}
 
 function Divider() {
   return <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
 }
 
-function ChannelStrip({
+const ChannelStrip = memo(function ChannelStrip({
   icon,
   label,
   muted,
@@ -30,27 +47,308 @@ function ChannelStrip({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex items-center gap-2 shrink-0">
-      <button type="button" onClick={onToggleMute} title={`${label} · ${muteTitle}`} data-danger={muted} className="icon-btn">
+    <div className="flex items-center gap-2 min-w-0">
+      <button type="button" onClick={onToggleMute} title={`${label} · ${muteTitle}`} data-danger={muted} className="icon-btn shrink-0">
         {icon}
       </button>
       <span
-        className={`hidden xl:inline text-[12px] whitespace-nowrap ${muted ? 'text-muted line-through decoration-1' : 'text-secondary'}`}
+        className={`text-[12px] whitespace-nowrap shrink-0 ${muted ? 'text-muted line-through decoration-1' : 'text-secondary'}`}
       >
         {label}
       </span>
       {children}
     </div>
   )
-}
+})
+
+/**
+ * Split out of MixerDock so the ~16×/s playback ticks only re-render the transport row: this
+ * block subscribes to settings fields and browser state, never to activeVoices.
+ */
+const MixerControls = memo(function MixerControls() {
+  const language = useVoxDeckStore((s) => s.settings.language)
+  const transitionMode = useVoxDeckStore((s) => s.settings.transitionMode)
+  const transitionDurationSec = useVoxDeckStore((s) => s.settings.transitionDurationSec)
+  const musicPreset = useVoxDeckStore((s) => s.settings.musicPreset)
+  const browserMixEnabled = useVoxDeckStore((s) => s.settings.browserMixEnabled)
+  const browserVolume = useVoxDeckStore((s) => s.settings.browserVolume)
+  const soundboardMuted = useVoxDeckStore((s) => s.settings.soundboardMuted)
+  const virtualOutputVolume = useVoxDeckStore((s) => s.settings.virtualOutputVolume)
+  const monitorEnabled = useVoxDeckStore((s) => s.settings.monitorEnabled)
+  const monitorVolume = useVoxDeckStore((s) => s.settings.monitorVolume)
+  const micMuted = useVoxDeckStore((s) => s.settings.micMuted)
+  const micPassthroughEnabled = useVoxDeckStore((s) => s.settings.micPassthroughEnabled)
+  const noiseGateEnabled = useVoxDeckStore((s) => s.settings.noiseGateEnabled)
+  const micGainDb = useVoxDeckStore((s) => s.settings.micGainDb)
+  const stopAllHotkey = useVoxDeckStore((s) => s.settings.stopAllHotkey)
+  const browserIsOpen = useVoxDeckStore((s) => s.browserState.isOpen)
+  const activeVoiceCount = useVoxDeckStore((s) => s.activeVoices.length)
+  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const setShowMusicModal = useVoxDeckStore((s) => s.setShowMusicModal)
+  const openBrowser = useVoxDeckStore((s) => s.openBrowser)
+  const stopAll = useVoxDeckStore((s) => s.stopAll)
+  const t = useT(language)
+
+  const setBrowserVolume = useCallback(
+    (browserVolume: number) => void updateSettings({ browserVolume }),
+    [updateSettings]
+  )
+  const commitBrowserVolume = useCallback(
+    (browserVolume: number) => void updateSettings({ browserVolume }, true),
+    [updateSettings]
+  )
+  const setVirtualOutputVolume = useCallback(
+    (virtualOutputVolume: number) => void updateSettings({ virtualOutputVolume }),
+    [updateSettings]
+  )
+  const commitVirtualOutputVolume = useCallback(
+    (virtualOutputVolume: number) => void updateSettings({ virtualOutputVolume }, true),
+    [updateSettings]
+  )
+  const setMonitorVolume = useCallback(
+    (monitorVolume: number) => void updateSettings({ monitorVolume }),
+    [updateSettings]
+  )
+  const commitMonitorVolume = useCallback(
+    (monitorVolume: number) => void updateSettings({ monitorVolume }, true),
+    [updateSettings]
+  )
+  const setMicGainDb = useCallback((micGainDb: number) => void updateSettings({ micGainDb }), [updateSettings])
+  const commitMicGainDb = useCallback(
+    (micGainDb: number) => void updateSettings({ micGainDb }, true),
+    [updateSettings]
+  )
+
+  return (
+    <div className="flex flex-col gap-2 pt-2.5 border-t border-subtle">
+      {/* Row 1: transport & transition on the left, sources & DSP on the right */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => void stopAll()}
+            title={stopAllHotkey ? `${t.stopAll} · ${stopAllHotkey}` : t.stopAll}
+            className={`btn h-7 ${activeVoiceCount > 0 ? 'btn-danger' : 'btn-danger-soft'}`}
+          >
+            <Square className="w-2.5 h-2.5 fill-current" />
+            <span>{t.stopAll}</span>
+            {stopAllHotkey && <span className="keycap">{stopAllHotkey}</span>}
+          </button>
+
+          <Divider />
+
+          <span className="hidden sm:inline text-[12px] text-muted whitespace-nowrap">{t.transitionLabel}</span>
+          <div className="seg">
+            {TRANSITION_MODES.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                data-active={transitionMode === mode}
+                onClick={() => void updateSettings({ transitionMode: mode }, true)}
+                className="seg-item"
+              >
+                {t.transitionModes[mode]}
+              </button>
+            ))}
+          </div>
+
+          {transitionMode !== 'None' && (
+            <select
+              value={transitionDurationSec}
+              onChange={(e) => void updateSettings({ transitionDurationSec: Number(e.target.value) }, true)}
+              className="field h-7 !px-2 text-[12px] tnum cursor-pointer"
+            >
+              {!TRANSITION_DURATIONS.includes(transitionDurationSec) && (
+                <option value={transitionDurationSec}>{transitionDurationSec.toFixed(1)}s</option>
+              )}
+              {TRANSITION_DURATIONS.map((sec) => (
+                <option key={sec} value={sec}>
+                  {sec.toFixed(1)}s
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShowMusicModal(true)}
+            title={t.musicProcessing}
+            className={`btn h-7 !px-2.5 text-[12px] ${
+              musicPreset !== 'Off'
+                ? 'bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-accent hover:bg-[var(--accent-soft)]'
+                : 'btn-outline'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{musicPreset !== 'Off' ? t.musicPresets[musicPreset] : t.musicProcessing}</span>
+          </button>
+
+          <Divider />
+
+          <button
+            type="button"
+            onClick={() => void openBrowser()}
+            title={t.browserOpenHint}
+            className={`btn h-7 !px-2.5 text-[12px] ${
+              browserIsOpen && browserMixEnabled
+                ? 'bg-success-soft border border-success/40 text-success hover:bg-success-soft'
+                : browserIsOpen
+                  ? 'bg-[var(--bg-hover)] border border-[var(--border-strong)] text-primary'
+                  : 'btn-outline'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>{t.webBrowser}</span>
+          </button>
+
+          {browserIsOpen && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void updateSettings({ browserMixEnabled: !browserMixEnabled }, true)}
+                className={`h-7 px-2 rounded-md text-[11.5px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                  browserMixEnabled ? 'bg-success-soft border-success/30 text-success' : 'bg-[var(--bg-hover)] border-subtle text-muted'
+                }`}
+              >
+                {browserMixEnabled ? t.browserMixOn : t.browserMixOff}
+              </button>
+              <div className="w-[196px]">
+                <PrecisionSlider
+                  value={browserVolume}
+                  min={0}
+                  max={1.5}
+                  step={0.01}
+                  fineStep={0.01}
+                  coarseStep={0.05}
+                  defaultValue={0.85}
+                  format={formatPercent}
+                  formatEdit={formatPercentEdit}
+                  parseEdit={parsePercent}
+                  readoutWidthClass="w-10"
+                  decreaseTitle={t.decrease}
+                  increaseTitle={t.increase}
+                  readoutTitle={t.clickToEditValue}
+                  onChange={setBrowserVolume}
+                  onCommit={commitBrowserVolume}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2: 3-Channel Precision Mixer */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-5 gap-y-2 pt-2 border-t border-subtle">
+        <ChannelStrip
+          icon={soundboardMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Radio className="w-3.5 h-3.5" />}
+          label={t.micOutChannel}
+          muted={soundboardMuted}
+          muteTitle={t.muted}
+          onToggleMute={() => void updateSettings({ soundboardMuted: !soundboardMuted }, true)}
+        >
+          <PrecisionSlider
+            value={virtualOutputVolume}
+            min={0}
+            max={1.5}
+            step={0.01}
+            fineStep={0.01}
+            coarseStep={0.05}
+            defaultValue={1}
+            format={formatPercent}
+            formatEdit={formatPercentEdit}
+            parseEdit={parsePercent}
+            readoutWidthClass="w-11"
+            decreaseTitle={t.decrease}
+            increaseTitle={t.increase}
+            readoutTitle={t.clickToEditValue}
+            onChange={setVirtualOutputVolume}
+            onCommit={commitVirtualOutputVolume}
+          />
+        </ChannelStrip>
+
+        <ChannelStrip
+          icon={monitorEnabled ? <Headphones className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          label={t.monitorChannel}
+          muted={!monitorEnabled}
+          muteTitle={t.monitorChannel}
+          onToggleMute={() => void updateSettings({ monitorEnabled: !monitorEnabled }, true)}
+        >
+          <PrecisionSlider
+            value={monitorVolume}
+            min={0}
+            max={1.5}
+            step={0.01}
+            fineStep={0.01}
+            coarseStep={0.05}
+            defaultValue={0.85}
+            format={formatPercent}
+            formatEdit={formatPercentEdit}
+            parseEdit={parsePercent}
+            readoutWidthClass="w-11"
+            decreaseTitle={t.decrease}
+            increaseTitle={t.increase}
+            readoutTitle={t.clickToEditValue}
+            onChange={setMonitorVolume}
+            onCommit={commitMonitorVolume}
+          />
+        </ChannelStrip>
+
+        <ChannelStrip
+          icon={micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          label={t.micChannel}
+          muted={micMuted || !micPassthroughEnabled}
+          muteTitle={t.hkMicMute}
+          onToggleMute={() => void updateSettings({ micMuted: !micMuted }, true)}
+        >
+          <div className="seg shrink-0">
+            <button
+              type="button"
+              data-active={micPassthroughEnabled}
+              onClick={() => void updateSettings({ micPassthroughEnabled: !micPassthroughEnabled }, true)}
+              className="seg-item !h-[22px] !px-2 !text-[11px]"
+            >
+              {t.mix}
+            </button>
+            <button
+              type="button"
+              data-active={noiseGateEnabled}
+              onClick={() => void updateSettings({ noiseGateEnabled: !noiseGateEnabled }, true)}
+              className="seg-item !h-[22px] !px-2 !text-[11px]"
+            >
+              {t.noiseGate}
+            </button>
+          </div>
+          <PrecisionSlider
+            value={micGainDb}
+            min={-18}
+            max={18}
+            step={0.5}
+            fineStep={0.5}
+            coarseStep={2}
+            defaultValue={0}
+            format={formatGain}
+            formatEdit={formatGainEdit}
+            parseEdit={parseGain}
+            readoutWidthClass="w-[54px]"
+            decreaseTitle={t.decrease}
+            increaseTitle={t.increase}
+            readoutTitle={t.clickToEditValue}
+            onChange={setMicGainDb}
+            onCommit={commitMicGainDb}
+          />
+        </ChannelStrip>
+      </div>
+    </div>
+  )
+})
 
 export function MixerDock() {
-  const settings = useVoxDeckStore((s) => s.settings)
+  const language = useVoxDeckStore((s) => s.settings.language)
   const clips = useVoxDeckStore((s) => s.clips)
   const activeVoices = useVoxDeckStore((s) => s.activeVoices)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const stopAll = useVoxDeckStore((s) => s.stopAll)
-  const t = useT(settings.language)
+  const t = useT(language)
 
   // Prefer the newest incoming / non-fading-out voice over an outgoing fading-out voice
   const nonFadingVoices = activeVoices.filter((v) => !v.isFadingOut)
@@ -69,7 +367,7 @@ export function MixerDock() {
               <button
                 type="button"
                 disabled={!primaryVoice}
-                onClick={() => primaryVoice && void api.pauseToggle(primaryVoice.voiceId)}
+                onClick={() => primaryVoice && void callSafe(api.pauseToggle(primaryVoice.voiceId))}
                 className="icon-btn w-6 h-6 disabled:opacity-30 disabled:cursor-default"
                 title={primaryVoice?.isPaused ? t.resume : t.pause}
               >
@@ -92,16 +390,7 @@ export function MixerDock() {
                   )}
                 </div>
               ) : (
-                <span className="text-[12px] text-muted truncate flex items-center gap-2">
-                  {t.idle}
-                  {settings.stopAllHotkey && (
-                    <>
-                      <span className="opacity-50">·</span>
-                      <span>{t.stopAll}</span>
-                      <span className="keycap">{settings.stopAllHotkey}</span>
-                    </>
-                  )}
-                </span>
+                <span className="text-[12px] text-muted truncate">{t.idle}</span>
               )}
             </div>
 
@@ -123,7 +412,7 @@ export function MixerDock() {
             accentColor={primaryVoice?.color ?? '#F2702A'}
             isActive={Boolean(primaryVoice)}
             onSeek={(targetSec) => {
-              if (primaryVoice) void api.seekVoice(primaryVoice.voiceId, targetSec)
+              if (primaryVoice) void callSafe(api.seekVoice(primaryVoice.voiceId, targetSec))
             }}
           />
         </div>
@@ -131,143 +420,7 @@ export function MixerDock() {
         <LiveLevelPanel />
       </div>
 
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2.5 border-t border-subtle">
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => void stopAll()}
-            className={`btn h-7 ${activeVoices.length > 0 ? 'btn-danger' : 'btn-danger-soft'}`}
-          >
-            <Square className="w-2.5 h-2.5 fill-current" />
-            <span>{t.stopAll}</span>
-          </button>
-
-          <Divider />
-
-          <span className="hidden xl:inline text-[12px] text-muted whitespace-nowrap">{t.transitionLabel}</span>
-          <div className="seg">
-            {TRANSITION_MODES.map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                data-active={settings.transitionMode === mode}
-                onClick={() => void updateSettings({ transitionMode: mode }, true)}
-                className="seg-item"
-              >
-                {t.transitionModes[mode]}
-              </button>
-            ))}
-          </div>
-
-          {settings.transitionMode !== 'None' && (
-            <select
-              value={settings.transitionDurationSec}
-              onChange={(e) => void updateSettings({ transitionDurationSec: Number(e.target.value) }, true)}
-              className="field h-7 !px-2 text-[12px] tnum cursor-pointer"
-            >
-              {!TRANSITION_DURATIONS.includes(settings.transitionDurationSec) && (
-                <option value={settings.transitionDurationSec}>{settings.transitionDurationSec.toFixed(1)}s</option>
-              )}
-              {TRANSITION_DURATIONS.map((sec) => (
-                <option key={sec} value={sec}>
-                  {sec.toFixed(1)}s
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 xl:gap-4 shrink-0 ml-auto">
-          <ChannelStrip
-            icon={settings.soundboardMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Radio className="w-3.5 h-3.5" />}
-            label={t.micOutChannel}
-            muted={settings.soundboardMuted}
-            muteTitle={t.muted}
-            onToggleMute={() => void updateSettings({ soundboardMuted: !settings.soundboardMuted }, true)}
-          >
-            <input
-              type="range"
-              min={0}
-              max={1.5}
-              step={0.02}
-              value={settings.virtualOutputVolume}
-              onChange={(e) => void updateSettings({ virtualOutputVolume: Number(e.target.value) })}
-              onDoubleClick={() => void updateSettings({ virtualOutputVolume: 1 }, true)}
-              className="w-16 lg:w-24 studio-slider"
-            />
-            <span className="text-[11px] tnum text-muted w-9 text-right">
-              {Math.round(settings.virtualOutputVolume * 100)}%
-            </span>
-          </ChannelStrip>
-
-          <Divider />
-
-          <ChannelStrip
-            icon={settings.monitorEnabled ? <Headphones className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            label={t.monitorChannel}
-            muted={!settings.monitorEnabled}
-            muteTitle={t.monitorChannel}
-            onToggleMute={() => void updateSettings({ monitorEnabled: !settings.monitorEnabled }, true)}
-          >
-            <input
-              type="range"
-              min={0}
-              max={1.5}
-              step={0.02}
-              value={settings.monitorVolume}
-              onChange={(e) => void updateSettings({ monitorVolume: Number(e.target.value) })}
-              onDoubleClick={() => void updateSettings({ monitorVolume: 0.85 }, true)}
-              className="w-16 lg:w-24 studio-slider"
-            />
-            <span className="text-[11px] tnum text-muted w-9 text-right">{Math.round(settings.monitorVolume * 100)}%</span>
-          </ChannelStrip>
-
-          <Divider />
-
-          <ChannelStrip
-            icon={settings.micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-            label={t.micChannel}
-            muted={settings.micMuted || !settings.micPassthroughEnabled}
-            muteTitle={t.hkMicMute}
-            onToggleMute={() => void updateSettings({ micMuted: !settings.micMuted }, true)}
-          >
-            <div className="seg">
-              <button
-                type="button"
-                data-active={settings.micPassthroughEnabled}
-                onClick={() => void updateSettings({ micPassthroughEnabled: !settings.micPassthroughEnabled }, true)}
-                className="seg-item !h-[22px] !px-2 !text-[11px]"
-                
-              >
-                {t.mix}
-              </button>
-              <button
-                type="button"
-                data-active={settings.noiseGateEnabled}
-                onClick={() => void updateSettings({ noiseGateEnabled: !settings.noiseGateEnabled }, true)}
-                className="seg-item !h-[22px] !px-2 !text-[11px]"
-              >
-                {t.noiseGate}
-              </button>
-            </div>
-            <input
-              type="range"
-              min={-18}
-              max={18}
-              step={0.5}
-              value={settings.micGainDb}
-              onChange={(e) => void updateSettings({ micGainDb: Number(e.target.value) })}
-              onDoubleClick={() => void updateSettings({ micGainDb: 0 }, true)}
-              className="w-14 lg:w-20 studio-slider"
-            />
-            <span className="text-[11px] tnum text-muted w-11 text-right">
-              {settings.micGainDb > 0 ? '+' : ''}
-              {settings.micGainDb.toFixed(1)} dB
-            </span>
-          </ChannelStrip>
-        </div>
-      </div>
+      <MixerControls />
     </footer>
   )
 }

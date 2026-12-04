@@ -1,25 +1,33 @@
-import { memo, useMemo } from 'react'
+import { memo, useId, useMemo, useRef } from 'react'
 import { Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
 import { useT } from '../i18n/translations'
+import { formatSec } from '../lib/format'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { ActiveVoiceState, SoundClip } from '../types/voxdeck'
 
 interface SoundPadCardProps {
   clip: SoundClip
-  activeVoice?: ActiveVoiceState
   viewMode: 'grid' | 'list'
+  showWaveform: boolean
   onContextMenu: (e: React.MouseEvent, clip: SoundClip) => void
 }
 
-export function formatSec(sec: number): string {
-  if (!Number.isFinite(sec) || sec <= 0) return '0:00'
-  const m = Math.floor(sec / 60)
-  const s = Math.floor(sec % 60)
-  if (m > 0) return `${m}:${s.toString().padStart(2, '0')}`
-  return sec < 10 ? `${sec.toFixed(1)}s` : `0:${s.toString().padStart(2, '0')}`
-}
-
 const MINI_BARS = 44
+
+/**
+ * Subscribes to just this clip's voice so the grid never re-renders on playback ticks.
+ * Returns the voice object itself (or undefined) to keep the reference stable.
+ */
+function useClipVoice(clipId: string): ActiveVoiceState | undefined {
+  return useVoxDeckStore((s) => {
+    let found: ActiveVoiceState | undefined
+    for (const v of s.activeVoices) {
+      if (v.clipId !== clipId || v.isLocalPreviewOnly) continue
+      if (!found || (found.isFadingOut && !v.isFadingOut)) found = v
+    }
+    return found
+  })
+}
 
 /** Downsamples the clip's 240 stored peaks to the trimmed region as a compact bar strip. */
 function MiniWave({
@@ -33,6 +41,8 @@ function MiniWave({
   playing: boolean
   height?: number
 }) {
+  const clipPathId = useId()
+
   const bars = useMemo(() => {
     const peaks = clip.waveformPeaks
     const out = new Array<number>(MINI_BARS).fill(0.18)
@@ -54,12 +64,15 @@ function MiniWave({
 
   const step = 3
   const w = MINI_BARS * step
-  const clipId = `mw-${clip.id}`
 
-  const rects = bars.map((v, i) => {
-    const h = Math.max(1.5, v * (height - 2))
-    return <rect key={i} x={i * step} y={(height - h) / 2} width={1.8} height={h} rx={0.9} />
-  })
+  const rects = useMemo(
+    () =>
+      bars.map((v, i) => {
+        const h = Math.max(1.5, v * (height - 2))
+        return <rect key={i} x={i * step} y={(height - h) / 2} width={1.8} height={h} rx={0.9} />
+      }),
+    [bars, height]
+  )
 
   return (
     <svg viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" className="w-full block" style={{ height }} aria-hidden>
@@ -69,11 +82,11 @@ function MiniWave({
       {playing && (
         <>
           <defs>
-            <clipPath id={clipId}>
+            <clipPath id={clipPathId}>
               <rect x={0} y={0} width={w * progress} height={height} />
             </clipPath>
           </defs>
-          <g fill={clip.color} clipPath={`url(#${clipId})`}>
+          <g fill={clip.color} clipPath={`url(#${clipPathId})`}>
             {rects}
           </g>
         </>
@@ -82,7 +95,7 @@ function MiniWave({
   )
 }
 
-function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundPadCardProps) {
+function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: SoundPadCardProps) {
   const language = useVoxDeckStore((s) => s.settings.language)
   const playClip = useVoxDeckStore((s) => s.playClip)
   const releaseHoldClip = useVoxDeckStore((s) => s.releaseHoldClip)
@@ -91,7 +104,14 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
   const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
   const t = useT(language)
 
+  const activeVoice = useClipVoice(clip.id)
+  // Only set when this pointer actually started a hold, so pressing a nested button or the pad
+  // re-rendering under a stationary pointer cannot trigger a release.
+  const holdActiveRef = useRef(false)
+
   const isPlaying = Boolean(activeVoice)
+  const isFadingOut = Boolean(activeVoice?.isFadingOut)
+  const isActivelyPlaying = isPlaying && !isFadingOut
   const effectiveStart = clip.trimStartSec || 0
   const effectiveEnd = clip.trimEndSec > 0 ? clip.trimEndSec : clip.durationSec
   const effectiveDur = Math.max(0.05, effectiveEnd - effectiveStart)
@@ -106,11 +126,16 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     if ((e.target as HTMLElement).closest('button')) return
-    if (clip.playMode === 'Hold') void playClip(clip.id, false)
+    if (clip.playMode === 'Hold') {
+      holdActiveRef.current = true
+      void playClip(clip.id, false)
+    }
   }
 
-  const handlePointerUp = () => {
-    if (clip.playMode === 'Hold') void releaseHoldClip(clip.id)
+  const releaseHold = () => {
+    if (!holdActiveRef.current) return
+    holdActiveRef.current = false
+    void releaseHoldClip(clip.id)
   }
 
   const handleClick = (e: React.MouseEvent) => {
@@ -122,21 +147,23 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
     draggable: true,
     onDragStart: (e: React.DragEvent) => e.dataTransfer.setData('application/x-voxdeck-clip-id', clip.id),
     onPointerDown: handlePointerDown,
-    onPointerUp: handlePointerUp,
-    onPointerLeave: () => {
-      if (clip.playMode === 'Hold' && isPlaying) void releaseHoldClip(clip.id)
-    },
+    onPointerUp: releaseHold,
+    onPointerLeave: releaseHold,
     onClick: handleClick,
     onContextMenu: (e: React.MouseEvent) => onContextMenu(e, clip),
   }
 
-  const playingStyle: React.CSSProperties | undefined = isPlaying
+  const playingStyle: React.CSSProperties | undefined = isActivelyPlaying
     ? {
         borderColor: `color-mix(in srgb, ${clip.color} 55%, transparent)`,
         backgroundImage: `linear-gradient(180deg, color-mix(in srgb, ${clip.color} 11%, transparent), transparent 70%)`,
         boxShadow: `0 0 0 1px color-mix(in srgb, ${clip.color} 18%, transparent), 0 8px 24px -12px color-mix(in srgb, ${clip.color} 60%, transparent)`,
       }
-    : undefined
+    : isFadingOut
+      ? {
+          borderColor: `color-mix(in srgb, ${clip.color} 28%, transparent)`,
+        }
+      : undefined
 
   const meta = (
     <span className="flex items-center gap-1.5 text-[11px] text-muted tnum whitespace-nowrap">
@@ -153,7 +180,7 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
         type="button"
         onClick={() => void playClip(clip.id, true)}
         title={t.preview}
-        className="icon-btn w-6 h-6 opacity-0 group-hover:opacity-100"
+        className="icon-btn w-6 h-6 opacity-40 group-hover:opacity-100 focus-visible:opacity-100"
       >
         <Headphones className="w-3.5 h-3.5" />
       </button>
@@ -161,7 +188,7 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
         type="button"
         onClick={() => setEditingClipId(clip.id)}
         title={t.edit}
-        className="icon-btn w-6 h-6 opacity-0 group-hover:opacity-100"
+        className="icon-btn w-6 h-6 opacity-40 group-hover:opacity-100 focus-visible:opacity-100"
       >
         <SlidersHorizontal className="w-3.5 h-3.5" />
       </button>
@@ -191,16 +218,18 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
           className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
           style={{ backgroundColor: `color-mix(in srgb, ${clip.color} 16%, transparent)`, color: clip.color }}
         >
-          {isPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-3 h-3 fill-current ml-px" />}
+          {isActivelyPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-3 h-3 fill-current ml-px" />}
         </span>
 
-        <div className="w-[180px] min-w-0 shrink-0">
+        <div className={showWaveform ? 'w-[180px] min-w-0 shrink-0' : 'flex-1 min-w-0'}>
           <div className="text-[13px] font-medium text-primary truncate">{clip.name}</div>
         </div>
 
-        <div className="flex-1 min-w-0 hidden md:block">
-          <MiniWave clip={clip} progress={progress} playing={isPlaying} height={22} />
-        </div>
+        {showWaveform && (
+          <div className="flex-1 min-w-0 hidden md:block">
+            <MiniWave clip={clip} progress={progress} playing={isActivelyPlaying} height={22} />
+          </div>
+        )}
 
         <div className="flex items-center gap-3 shrink-0">
           {meta}
@@ -211,13 +240,19 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
             <button
               type="button"
               onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
-              className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-amber-400' : 'opacity-0 group-hover:opacity-100'}`}
+              className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : 'opacity-40 group-hover:opacity-100 focus-visible:opacity-100'}`}
             >
               <Star className={`w-3.5 h-3.5 ${clip.favorite ? 'fill-current' : ''}`} />
             </button>
-            {isPlaying ? stopButton : hoverActions}
+            {isActivelyPlaying ? stopButton : hoverActions}
           </div>
         </div>
+
+        {!showWaveform && isPlaying && (
+          <div className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--border-subtle)] pointer-events-none">
+            <div className="h-full transition-[width] duration-75" style={{ width: `${progress * 100}%`, backgroundColor: clip.color }} />
+          </div>
+        )}
       </div>
     )
   }
@@ -226,19 +261,21 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
     <div
       {...common}
       style={playingStyle}
-      className="pad group relative h-[122px] p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden"
+      className={`pad group relative p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
+        showWaveform ? 'h-[122px]' : 'h-[78px] justify-between'
+      }`}
     >
       <div className="flex items-start justify-between gap-2 h-6">
         <div className="min-w-0 flex items-center gap-2 pt-0.5">
           <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${isPlaying ? 'animate-vox-pulse' : ''}`}
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActivelyPlaying ? 'animate-vox-pulse' : ''}`}
             style={{ backgroundColor: clip.color }}
           />
           <span className="text-[13px] font-medium text-primary truncate leading-5">{clip.name}</span>
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0 -mr-1 -mt-0.5">
-          {isPlaying ? (
+          {isActivelyPlaying ? (
             stopButton
           ) : (
             <>
@@ -246,7 +283,7 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
               <button
                 type="button"
                 onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
-                className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-amber-400' : 'opacity-0 group-hover:opacity-100'}`}
+                className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : 'opacity-40 group-hover:opacity-100 focus-visible:opacity-100'}`}
               >
                 <Star className={`w-3.5 h-3.5 ${clip.favorite ? 'fill-current' : ''}`} />
               </button>
@@ -255,9 +292,11 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
         </div>
       </div>
 
-      <div className="flex-1 flex items-center py-1.5">
-        <MiniWave clip={clip} progress={progress} playing={isPlaying} />
-      </div>
+      {showWaveform && (
+        <div className="flex-1 flex items-center py-1.5">
+          <MiniWave clip={clip} progress={progress} playing={isActivelyPlaying} />
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2 h-5">
         {clip.hotkey ? (
@@ -269,12 +308,18 @@ function SoundPadCardImpl({ clip, activeVoice, viewMode, onContextMenu }: SoundP
         )}
         {meta}
       </div>
+
+      {!showWaveform && isPlaying && (
+        <div className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--border-subtle)] pointer-events-none">
+          <div className="h-full transition-[width] duration-75" style={{ width: `${progress * 100}%`, backgroundColor: clip.color }} />
+        </div>
+      )}
     </div>
   )
 }
 
 /**
- * Memoized: playback state arrives ~16×/s while anything plays. With a stable onContextMenu and
- * per-clip voice lookup, only the pads that are actually playing re-render on each tick.
+ * Memoized: playback state arrives ~16×/s while anything plays. Each card subscribes to its own
+ * voice, so the grid keeps a stable element list and only the playing pads re-render per tick.
  */
 export const SoundPadCard = memo(SoundPadCardImpl)

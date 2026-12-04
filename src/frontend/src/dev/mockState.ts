@@ -17,6 +17,8 @@ export const mockCategories: Category[] = [
   { id: 'default', name: '默认', color: '#F97316', order: 0 },
   { id: 'memes', name: '梗 / 整活', color: '#38BDF8', order: 1 },
   { id: 'music', name: '背景音乐', color: '#A78BFA', order: 2 },
+  // Deliberately empty so the empty-category state is reachable in dev.
+  { id: 'empty', name: '游戏语音', color: '#3FB68B', order: 3 },
 ]
 
 const names: Array<[string, string, string, number, SoundClip['playMode'], string]> = [

@@ -1,6 +1,7 @@
 import { ChevronRight, Languages, Minus, Moon, Square, Sun, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 function LogoMark() {
@@ -14,6 +15,12 @@ function LogoMark() {
       </svg>
     </div>
   )
+}
+
+/** Device names carry the driver in parentheses, which is redundant next to the health dot. */
+function shortDeviceName(name: string | undefined): string | undefined {
+  const short = name?.replace(/\s*\([^)]*\)\s*$/, '').trim()
+  return short || undefined
 }
 
 export function TitleBar() {
@@ -32,10 +39,10 @@ export function TitleBar() {
   const isHealthy = selectedPair ? selectedPair.isHealthy : false
 
   const status = hasVirtualMic && isHealthy ? 'ok' : hasVirtualMic ? 'warn' : 'error'
-  const statusDot = { ok: 'bg-emerald-400', warn: 'bg-amber-400', error: 'bg-rose-500' }[status]
+  const statusDot = { ok: 'bg-success', warn: 'bg-warning', error: 'bg-danger' }[status]
   const statusText =
     status === 'ok'
-      ? (selectedPair?.captureDevice.friendlyName ?? t.virtualMicReady)
+      ? (shortDeviceName(selectedPair?.captureDevice.friendlyName) ?? t.virtualMicReady)
       : status === 'warn'
         ? t.virtualMicIssue
         : t.virtualMicMissing
@@ -44,11 +51,11 @@ export function TitleBar() {
     <header
       onMouseDown={(e) => {
         if ((e.target as HTMLElement).closest('button')) return
-        if (e.button === 0) void api.startWindowDrag()
+        if (e.button === 0) void callSafe(api.startWindowDrag())
       }}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest('button')) return
-        void api.toggleMaximizeWindow()
+        void callSafe(api.toggleMaximizeWindow())
       }}
       className="relative h-11 pl-4 flex items-center justify-between border-b border-subtle bg-surface shrink-0 select-none"
     >
@@ -58,7 +65,7 @@ export function TitleBar() {
         onMouseDown={(e) => {
           if (e.button !== 0) return
           e.stopPropagation()
-          void api.startWindowResizeTop()
+          void callSafe(api.startWindowResizeTop())
         }}
         onDoubleClick={(e) => e.stopPropagation()}
       />
@@ -72,7 +79,7 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => setShowRoutingModal(true)}
-          title={t.audioDevices}
+          title={selectedPair?.captureDevice.friendlyName ?? t.audioDevices}
           className="group h-7 pl-2.5 pr-1.5 rounded-full flex items-center gap-2 text-[12px] text-secondary hover:text-primary hover-surface border border-transparent hover:border-[var(--border-subtle)] transition-colors cursor-pointer min-w-0"
         >
           <span className="relative flex w-2 h-2 shrink-0">
@@ -90,7 +97,7 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => void updateSettings({ language: language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)}
-          title="切换语言 / Switch Language"
+          title={t.switchLanguage}
           className="h-7 px-2 mr-0.5 rounded-md text-[12px] font-medium text-secondary hover-surface hover:text-primary flex items-center gap-1.5 cursor-pointer"
         >
           <Languages className="w-3.5 h-3.5" />
@@ -100,7 +107,7 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => void updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' }, true)}
-          title={language === 'en-US' ? 'Toggle theme' : '切换深浅主题'}
+          title={t.toggleTheme}
           className="icon-btn mr-2"
         >
           {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -108,22 +115,22 @@ export function TitleBar() {
 
         <button
           type="button"
-          onClick={() => void api.minimizeWindow()}
+          onClick={() => void callSafe(api.minimizeWindow())}
           className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
         >
           <Minus className="w-4 h-4" strokeWidth={1.5} />
         </button>
         <button
           type="button"
-          onClick={() => void api.toggleMaximizeWindow()}
+          onClick={() => void callSafe(api.toggleMaximizeWindow())}
           className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
         >
           <Square className="w-3 h-3" strokeWidth={1.5} />
         </button>
         <button
           type="button"
-          onClick={() => void api.closeWindow()}
-          className="w-11 h-full flex items-center justify-center text-secondary hover:bg-[#c42b1c] hover:text-white cursor-pointer"
+          onClick={() => void callSafe(api.closeWindow())}
+          className="w-11 h-full flex items-center justify-center text-secondary hover:bg-[var(--close-hover)] hover:text-white cursor-pointer"
         >
           <X className="w-4 h-4" strokeWidth={1.5} />
         </button>

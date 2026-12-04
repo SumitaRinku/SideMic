@@ -1,6 +1,7 @@
 import type {
   ActiveVoiceState,
   AppSettings,
+  BrowserState,
   Category,
   DeviceInventory,
   DriverInstallProgress,
@@ -108,6 +109,8 @@ export const api = {
   minimizeWindow: () => bridge.call<boolean>('window.minimize'),
   toggleMaximizeWindow: () => bridge.call<boolean>('window.toggleMaximize'),
   closeWindow: () => bridge.call<boolean>('window.close'),
+  minimizeToTray: () => bridge.call<boolean>('window.minimizeToTray'),
+  exitApp: () => bridge.call<boolean>('window.exit'),
   startWindowDrag: () => bridge.call<boolean>('window.startDrag'),
   startWindowResizeTop: () => bridge.call<boolean>('window.startResizeTop'),
 
@@ -130,6 +133,7 @@ export const api = {
   deleteClip: (clipId: string) => bridge.call<boolean>('clips.delete', { clipId }),
   duplicateClip: (clipId: string) => bridge.call<SoundClip>('clips.duplicate', { clipId }),
   normalizeClip: (clipId: string) => bridge.call<SoundClip>('clips.normalize', { clipId }),
+  normalizeAllClips: () => bridge.call<{ count: number; clips: SoundClip[] }>('clips.normalizeAll'),
   getClipWaveform: (clipId: string) => bridge.call<SoundClip>('clips.getWaveform', { clipId }),
 
   createCategory: (name: string, color: string) =>
@@ -158,6 +162,16 @@ export const api = {
     bridge.call<{ exported: boolean; path?: string }>('backup.exportDialog', { includeAudio }),
   importBackupDialog: () =>
     bridge.call<{ imported: boolean }>('backup.importDialog'),
+
+  openBrowser: (url?: string) => bridge.call<boolean>('browser.open', url ? { url } : {}),
+  closeBrowser: () => bridge.call<boolean>('browser.close'),
+}
+
+/** Bridge rejections are not guaranteed to be Error instances; never let a toast render blank. */
+export function errorMessage(e: unknown): string {
+  if (e instanceof Error && e.message) return e.message
+  if (typeof e === 'string' && e) return e
+  return 'Unknown error'
 }
 
 export type BridgeEventTypes = {
@@ -168,4 +182,6 @@ export type BridgeEventTypes = {
   settingsUpdated: AppSettings
   hotkeyRecorded: { hotkey: string }
   driverInstallProgress: DriverInstallProgress
+  browserState: BrowserState
+  closeRequested: null
 }

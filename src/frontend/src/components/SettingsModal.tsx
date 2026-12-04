@@ -2,33 +2,39 @@ import { useState } from 'react'
 import { Download, FolderUp } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import type { CloseBehavior } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
-import { Modal, Row, Section, SliderRow, Toggle } from './ui'
+import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 
 export function SettingsModal() {
   const show = useVoxDeckStore((s) => s.showSettingsModal)
   const setShow = useVoxDeckStore((s) => s.setShowSettingsModal)
+  const setShowMusicModal = useVoxDeckStore((s) => s.setShowMusicModal)
   const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
   const settings = useVoxDeckStore((s) => s.settings)
+  const clips = useVoxDeckStore((s) => s.clips)
   const ffmpegAvailable = useVoxDeckStore((s) => s.ffmpegAvailable)
   const dataDirectory = useVoxDeckStore((s) => s.dataDirectory)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const normalizeAllClips = useVoxDeckStore((s) => s.normalizeAllClips)
   const showToast = useVoxDeckStore((s) => s.showToast)
   const t = useT(settings.language)
 
   const [includeAudioInBackup, setIncludeAudioInBackup] = useState(true)
+  const [normalizingAll, setNormalizingAll] = useState(false)
 
   if (!show) return null
 
   const handleExport = async () => {
-    const res = await api.exportBackupDialog(includeAudioInBackup)
-    if (res.exported) showToast(t.backupExported)
+    const res = await callSafe(api.exportBackupDialog(includeAudioInBackup))
+    if (res?.exported) showToast(t.backupExported)
   }
 
   const handleImport = async () => {
-    const res = await api.importBackupDialog()
-    if (res.imported) showToast(t.backupImported)
+    const res = await callSafe(api.importBackupDialog())
+    if (res?.imported) showToast(t.backupImported)
   }
 
   return (
@@ -52,6 +58,18 @@ export function SettingsModal() {
       </Section>
 
       <Section title={t.audio}>
+        <Row label={t.musicProcessing} hint={t.musicPresets[settings.musicPreset]}>
+          <button
+            type="button"
+            onClick={() => {
+              setShow(false)
+              setShowMusicModal(true)
+            }}
+            className="btn btn-outline h-7"
+          >
+            {t.configure}
+          </button>
+        </Row>
         <SliderRow
           label={t.gateThreshold}
           value={settings.noiseGateThresholdDb}
@@ -84,11 +102,47 @@ export function SettingsModal() {
           format={(v) => `${v} dB`}
           onChange={(normalizeTargetDb) => void updateSettings({ normalizeTargetDb })}
         />
+        <Row label={t.autoNormalizeOnImport}>
+          <Toggle
+            checked={settings.autoNormalizeOnImport}
+            onChange={(autoNormalizeOnImport) => void updateSettings({ autoNormalizeOnImport }, true)}
+          />
+        </Row>
+        <div className="pt-1 flex justify-end">
+          <button
+            type="button"
+            disabled={normalizingAll || clips.length === 0}
+            onClick={() => {
+              setNormalizingAll(true)
+              void normalizeAllClips().finally(() => setNormalizingAll(false))
+            }}
+            className="btn btn-outline h-7"
+          >
+            {normalizingAll ? t.normalizingAll : t.normalizeAll}
+          </button>
+        </div>
       </Section>
 
       <Section title={t.general}>
-        <Row label={t.minimizeToTray}>
-          <Toggle checked={settings.minimizeToTray} onChange={(minimizeToTray) => void updateSettings({ minimizeToTray }, true)} />
+        <Row label={t.closeBehaviorLabel}>
+          <Select
+            value={settings.closeBehavior}
+            onChange={(v) => {
+              const closeBehavior = v as CloseBehavior
+              void updateSettings({ closeBehavior, minimizeToTray: closeBehavior === 'MinimizeToTray' }, true)
+            }}
+            className="w-[150px]"
+          >
+            <option value="Ask">{t.closeBehaviors.Ask}</option>
+            <option value="MinimizeToTray">{t.closeBehaviors.MinimizeToTray}</option>
+            <option value="Exit">{t.closeBehaviors.Exit}</option>
+          </Select>
+        </Row>
+        <Row label={t.showPadWaveforms}>
+          <Toggle
+            checked={settings.showPadWaveforms}
+            onChange={(showPadWaveforms) => void updateSettings({ showPadWaveforms }, true)}
+          />
         </Row>
         <Row label={t.launchOnStartup}>
           <Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => void updateSettings({ launchOnStartup }, true)} />

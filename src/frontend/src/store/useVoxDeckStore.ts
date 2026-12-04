@@ -1,12 +1,14 @@
 import { create } from 'zustand'
-import { api, bridge } from '../api/bridge'
+import { api, bridge, errorMessage } from '../api/bridge'
 import { tFor } from '../i18n/translations'
 import type {
   ActiveVoiceState,
   AppSettings,
+  BrowserState,
   Category,
   DeviceInventory,
   DriverInstallProgress,
+  LanguageCode,
   MeterSnapshot,
   SoundClip,
   SortMode,
@@ -20,6 +22,7 @@ interface VoxDeckStore {
   devices: DeviceInventory
   activeVoices: ActiveVoiceState[]
   meters: MeterSnapshot
+  browserState: BrowserState
   ffmpegAvailable: boolean
   dataDirectory: string
 
@@ -29,6 +32,8 @@ interface VoxDeckStore {
   editingClipId: string | null
   showRoutingModal: boolean
   showSettingsModal: boolean
+  showMusicModal: boolean
+  showCloseModal: boolean
   showOnboardingWizard: boolean
   driverProgress: DriverInstallProgress | null
   toastMessage: string | null
@@ -40,6 +45,8 @@ interface VoxDeckStore {
   setEditingClipId: (id: string | null) => void
   setShowRoutingModal: (open: boolean) => void
   setShowSettingsModal: (open: boolean) => void
+  setShowMusicModal: (open: boolean) => void
+  setShowCloseModal: (open: boolean) => void
   setShowOnboardingWizard: (open: boolean) => void
   showToast: (msg: string) => void
   refreshDevices: () => Promise<void>
@@ -52,12 +59,14 @@ interface VoxDeckStore {
   deleteClip: (clipId: string) => Promise<void>
   duplicateClip: (clipId: string) => Promise<void>
   normalizeClip: (clipId: string) => Promise<void>
+  normalizeAllClips: () => Promise<number>
   createCategory: (name: string, color: string) => Promise<void>
   deleteCategory: (categoryId: string) => Promise<void>
   playClip: (clipId: string, localPreviewOnly?: boolean) => Promise<void>
   releaseHoldClip: (clipId: string) => Promise<void>
   stopClip: (id: string) => Promise<void>
   stopAll: () => Promise<void>
+  openBrowser: (url?: string) => Promise<void>
 }
 
 const defaultSettings: AppSettings = {
@@ -78,18 +87,34 @@ const defaultSettings: AppSettings = {
   duckingEnabled: false,
   duckingAmountDb: -12,
   normalizeTargetDb: -14,
+  autoNormalizeOnImport: false,
+  musicPreset: 'Off',
+  musicHighPassHz: 80,
+  musicHighCutEnabled: true,
+  musicBassDb: -1.5,
+  musicMidDb: 1.0,
+  musicTrebleDb: -1.0,
+  musicCompressorEnabled: true,
+  musicCompressorStrength: 0.45,
+  musicLimiterEnabled: true,
+  musicLimiterCeilingDb: -1.5,
   stopAllHotkey: 'Ctrl+Shift+S',
   toggleMicMuteHotkey: '',
   toggleSoundboardMuteHotkey: '',
   theme: 'dark',
   language: 'zh-CN',
   minimizeToTray: true,
+  closeBehavior: 'Ask',
+  showPadWaveforms: true,
   launchOnStartup: false,
   copyFilesToLibrary: false,
   viewMode: 'grid',
   onboardingCompleted: false,
   transitionMode: 'None',
   transitionDurationSec: 1.2,
+  browserMixEnabled: true,
+  browserVolume: 0.85,
+  browserLastUrl: 'https://www.bilibili.com',
 }
 
 const defaultMeters: MeterSnapshot = {
@@ -101,15 +126,26 @@ const defaultMeters: MeterSnapshot = {
   virtualOutRms: 0,
   monitorPeak: 0,
   monitorRms: 0,
+  browserPeak: 0,
+  browserRms: 0,
   micGateOpen: false,
   duckingActive: false,
+}
+
+const defaultBrowserState: BrowserState = {
+  isOpen: false,
+  isCapturing: false,
+  captureSupported: true,
+  currentUrl: '',
+  title: '',
 }
 
 let toastTimer: number | undefined
 let settingsFlushTimer: number | undefined
 let pendingSettingsSnapshot: AppSettings | null = null
+let initStarted = false
 
-function applyThemeToDom(theme: 'dark' | 'light') {
+function applyAppearanceToDom(theme: 'dark' | 'light', language?: LanguageCode) {
   const root = document.documentElement
   if (theme === 'light') {
     root.classList.remove('dark')
@@ -117,6 +153,18 @@ function applyThemeToDom(theme: 'dark' | 'light') {
   } else {
     root.classList.remove('light')
     root.classList.add('dark')
+  }
+  if (language) root.lang = language
+}
+
+/** Skips the call outside the native host and turns failures into a toast. */
+async function guard<T>(get: () => VoxDeckStore, fn: () => Promise<T>, fallback: T): Promise<T> {
+  if (!bridge.isNativeHost) return fallback
+  try {
+    return await fn()
+  } catch (e) {
+    get().showToast(errorMessage(e))
+    return fallback
   }
 }
 
@@ -128,6 +176,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   devices: { renderDevices: [], captureDevices: [], virtualPairs: [] },
   activeVoices: [],
   meters: defaultMeters,
+  browserState: defaultBrowserState,
   ffmpegAvailable: false,
   dataDirectory: '',
 
@@ -137,22 +186,32 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   editingClipId: null,
   showRoutingModal: false,
   showSettingsModal: false,
+  showMusicModal: false,
+  showCloseModal: false,
   showOnboardingWizard: false,
   driverProgress: null,
   toastMessage: null,
 
   init: async () => {
+    // Guarded so React StrictMode's double effect invocation (and any remount) cannot register
+    // the bridge listeners twice or fire a second getInitialState().
+    if (initStarted) return
+    initStarted = true
+
     bridge.on<MeterSnapshot>('meters', (meters) => set({ meters }))
     bridge.on<ActiveVoiceState[]>('playbackState', (activeVoices) => set({ activeVoices }))
     bridge.on<DeviceInventory>('devicesChanged', (devices) => set({ devices }))
     bridge.on<{ categories: Category[]; clips: SoundClip[] }>('libraryUpdated', (lib) =>
       set({ categories: lib.categories, clips: lib.clips })
     )
-    bridge.on<AppSettings>('settingsUpdated', (settings) => {
-      applyThemeToDom(settings.theme)
+    bridge.on<AppSettings>('settingsUpdated', (incoming) => {
+      const settings = { ...defaultSettings, ...incoming }
+      applyAppearanceToDom(settings.theme, settings.language)
       set({ settings })
     })
     bridge.on<DriverInstallProgress>('driverInstallProgress', (driverProgress) => set({ driverProgress }))
+    bridge.on<BrowserState>('browserState', (browserState) => set({ browserState }))
+    bridge.on('closeRequested', () => set({ showCloseModal: true }))
 
     if (!bridge.isNativeHost) {
       if (import.meta.env.MODE !== 'production') {
@@ -160,13 +219,14 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         const q = new URLSearchParams(window.location.search)
         const onboarding = q.has('onboarding')
         const theme = q.get('theme') === 'light' ? 'light' : 'dark'
-        applyThemeToDom(theme)
+        const language = q.get('lang') === 'en' ? 'en-US' : 'zh-CN'
+        applyAppearanceToDom(theme, language)
         set({
           initialized: true,
           settings: {
             ...defaultSettings,
             theme,
-            language: q.get('lang') === 'en' ? 'en-US' : 'zh-CN',
+            language,
             viewMode: q.get('view') === 'list' ? 'list' : 'grid',
             onboardingCompleted: !onboarding,
           },
@@ -200,19 +260,27 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
       return
     }
 
-    const state = await api.getInitialState()
-    applyThemeToDom(state.settings.theme)
-    set({
-      initialized: true,
-      settings: state.settings,
-      categories: state.categories,
-      clips: state.clips,
-      devices: state.devices,
-      activeVoices: state.activeVoices,
-      ffmpegAvailable: state.ffmpegAvailable,
-      dataDirectory: state.dataDirectory,
-      showOnboardingWizard: !state.settings.onboardingCompleted,
-    })
+    try {
+      const state = await api.getInitialState()
+      const mergedSettings = { ...defaultSettings, ...state.settings }
+      applyAppearanceToDom(mergedSettings.theme, mergedSettings.language)
+      set({
+        initialized: true,
+        settings: mergedSettings,
+        categories: state.categories,
+        clips: state.clips,
+        devices: state.devices,
+        activeVoices: state.activeVoices,
+        browserState: state.browser ?? defaultBrowserState,
+        ffmpegAvailable: state.ffmpegAvailable,
+        dataDirectory: state.dataDirectory,
+        showOnboardingWizard: !mergedSettings.onboardingCompleted,
+      })
+    } catch (e) {
+      // Without initial state the app would stay blank with no explanation.
+      set({ initialized: true })
+      get().showToast(errorMessage(e))
+    }
   },
 
   setSelectedFilter: (selectedFilter) => set({ selectedFilter }),
@@ -221,6 +289,8 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   setEditingClipId: (editingClipId) => set({ editingClipId }),
   setShowRoutingModal: (showRoutingModal) => set({ showRoutingModal }),
   setShowSettingsModal: (showSettingsModal) => set({ showSettingsModal }),
+  setShowMusicModal: (showMusicModal) => set({ showMusicModal }),
+  setShowCloseModal: (showCloseModal) => set({ showCloseModal }),
   setShowOnboardingWizard: (showOnboardingWizard) => set({ showOnboardingWizard }),
 
   showToast: (toastMessage) => {
@@ -230,16 +300,21 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   refreshDevices: async () => {
-    if (!bridge.isNativeHost) return
-    const devices = await api.listDevices()
-    set({ devices })
+    await guard(
+      get,
+      async () => {
+        const devices = await api.listDevices()
+        set({ devices })
+      },
+      undefined
+    )
   },
 
   setDevices: (devices) => set({ devices }),
 
   updateSettings: async (partial, immediate = false) => {
     const next = { ...get().settings, ...partial }
-    applyThemeToDom(next.theme)
+    if (partial.theme || partial.language) applyAppearanceToDom(next.theme, next.language)
     set({ settings: next })
 
     if (!bridge.isNativeHost) return
@@ -250,7 +325,13 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
       settingsFlushTimer = undefined
       const snap = pendingSettingsSnapshot
       pendingSettingsSnapshot = null
-      if (snap) await api.updateSettings(snap)
+      if (snap) {
+        try {
+          await api.updateSettings(snap)
+        } catch (e) {
+          get().showToast(errorMessage(e))
+        }
+      }
       return
     }
 
@@ -259,15 +340,19 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         settingsFlushTimer = undefined
         const snap = pendingSettingsSnapshot
         pendingSettingsSnapshot = null
-        if (snap) void api.updateSettings(snap)
+        if (snap) void api.updateSettings(snap).catch((e: unknown) => get().showToast(errorMessage(e)))
       }, 45)
     }
   },
 
   importClipsDialog: async () => {
     const f = get().selectedFilter
-    const catId = f !== 'all' && f !== 'favorites' ? f : 'default'
-    const added = await api.importClipsDialog(catId)
+    const categories = get().categories
+    const catId =
+      f !== 'all' && f !== 'favorites'
+        ? f
+        : (categories.find((c) => c.id === 'default')?.id ?? categories[0]?.id ?? 'default')
+    const added = await guard(get, () => api.importClipsDialog(catId), [])
     if (added.length > 0) {
       set((s) => ({ clips: [...s.clips, ...added] }))
       get().showToast(tFor(get().settings.language).imported(added.length))
@@ -275,9 +360,10 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   generateDemoClips: async () => {
-    const added = await api.generateDemoClips()
+    // The host emits `libraryUpdated` before returning, so the library already holds these clips;
+    // appending locally would duplicate every generated one.
+    const added = await guard(get, () => api.generateDemoClips(), [])
     if (added.length > 0) {
-      set((s) => ({ clips: [...s.clips, ...added] }))
       get().showToast(tFor(get().settings.language).demosAdded(added.length))
     } else {
       get().showToast(tFor(get().settings.language).demosExist)
@@ -288,8 +374,8 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     set((s) => ({
       clips: s.clips.map((c) => (c.id === clip.id ? clip : c)),
     }))
-    if (bridge.isNativeHost) {
-      const saved = await api.updateClip(clip)
+    const saved = await guard(get, () => api.updateClip(clip), null)
+    if (saved) {
       set((s) => ({
         clips: s.clips.map((c) => (c.id === saved.id ? saved : c)),
       }))
@@ -297,7 +383,8 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   deleteClip: async (clipId) => {
-    await api.deleteClip(clipId)
+    const ok = await guard(get, () => api.deleteClip(clipId), false)
+    if (!ok) return
     set((s) => ({
       clips: s.clips.filter((c) => c.id !== clipId),
       editingClipId: s.editingClipId === clipId ? null : s.editingClipId,
@@ -305,25 +392,35 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   duplicateClip: async (clipId) => {
-    const copy = await api.duplicateClip(clipId)
-    set((s) => ({ clips: [...s.clips, copy] }))
+    const copy = await guard(get, () => api.duplicateClip(clipId), null)
+    if (copy) set((s) => ({ clips: [...s.clips, copy] }))
   },
 
   normalizeClip: async (clipId) => {
-    const updated = await api.normalizeClip(clipId)
+    const updated = await guard(get, () => api.normalizeClip(clipId), null)
+    if (!updated) return
     set((s) => ({
       clips: s.clips.map((c) => (c.id === updated.id ? updated : c)),
     }))
     get().showToast(tFor(get().settings.language).normalized(`${updated.gainDb >= 0 ? '+' : ''}${updated.gainDb.toFixed(1)}`))
   },
 
+  normalizeAllClips: async () => {
+    const res = await guard(get, () => api.normalizeAllClips(), null)
+    if (!res) return 0
+    set({ clips: res.clips })
+    get().showToast(tFor(get().settings.language).normalizedAll(res.count))
+    return res.count
+  },
+
   createCategory: async (name, color) => {
-    const cat = await api.createCategory(name, color)
-    set((s) => ({ categories: [...s.categories, cat] }))
+    const cat = await guard(get, () => api.createCategory(name, color), null)
+    if (cat) set((s) => ({ categories: [...s.categories, cat] }))
   },
 
   deleteCategory: async (categoryId) => {
-    await api.deleteCategory(categoryId)
+    const ok = await guard(get, () => api.deleteCategory(categoryId), false)
+    if (!ok) return
     set((s) => ({
       categories: s.categories.filter((c) => c.id !== categoryId),
       clips: s.clips.map((clip) => (clip.categoryId === categoryId ? { ...clip, categoryId: 'default' } : clip)),
@@ -340,19 +437,23 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         }))
       }
     } catch (e) {
-      get().showToast((e as Error).message)
+      get().showToast(errorMessage(e))
     }
   },
 
   releaseHoldClip: async (clipId) => {
-    await api.releaseHoldClip(clipId)
+    await guard(get, () => api.releaseHoldClip(clipId), false)
   },
 
   stopClip: async (id) => {
-    await api.stopClip(id)
+    await guard(get, () => api.stopClip(id), false)
   },
 
   stopAll: async () => {
-    await api.stopAll()
+    await guard(get, () => api.stopAll(), false)
+  },
+
+  openBrowser: async (url) => {
+    await guard(get, () => api.openBrowser(url), false)
   },
 }))

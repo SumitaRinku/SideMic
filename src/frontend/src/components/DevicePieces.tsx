@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Activity, Check, Copy, Download, FolderArchive } from 'lucide-react'
-import { api } from '../api/bridge'
+import { api, errorMessage } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { LoopbackTestResult, VirtualMicPair } from '../types/voxdeck'
 import { StatusNote } from './ui'
@@ -57,7 +58,7 @@ export function VirtualMicPicker() {
               {pair.family && <span className="block text-[11px] text-muted truncate">{pair.family}</span>}
             </span>
             <span className="flex items-center gap-1.5 text-[11.5px] text-muted shrink-0">
-              <span className={`w-1.5 h-1.5 rounded-full ${pair.isHealthy ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${pair.isHealthy ? 'bg-success' : 'bg-warning'}`} />
               {pair.isHealthy ? t.healthy : t.needsAttention}
             </span>
           </button>
@@ -76,11 +77,11 @@ export function DriverInstaller() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => void api.installDriverOnline()} className="btn btn-primary">
+        <button type="button" onClick={() => void callSafe(api.installDriverOnline())} className="btn btn-primary">
           <Download className="w-3.5 h-3.5" />
           <span>{t.installOnline}</span>
         </button>
-        <button type="button" onClick={() => void api.installDriverFromZip()} className="btn btn-outline">
+        <button type="button" onClick={() => void callSafe(api.installDriverFromZip())} className="btn btn-outline">
           <FolderArchive className="w-3.5 h-3.5" />
           <span>{t.installFromZip}</span>
         </button>
@@ -89,12 +90,12 @@ export function DriverInstaller() {
       {driverProgress && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[12px]">
-            <span className={failed ? 'text-rose-400' : 'text-secondary'}>{driverProgress.message}</span>
+            <span className={failed ? 'text-danger' : 'text-secondary'}>{driverProgress.message}</span>
             <span className="tnum text-muted">{driverProgress.percent}%</span>
           </div>
           <div className="h-1 rounded-full bg-[var(--border-subtle)] overflow-hidden">
             <div
-              className={`h-full transition-all ${failed ? 'bg-rose-500' : 'bg-[var(--accent)]'}`}
+              className={`h-full transition-all ${failed ? 'bg-danger' : 'bg-[var(--accent)]'}`}
               style={{ width: `${driverProgress.percent}%` }}
             />
           </div>
@@ -120,7 +121,7 @@ export function RouteTest() {
         : (active?.renderDevice?.id ?? settings.targetVirtualRenderId)
       setResult(await api.verifyLoopback(renderId, active?.captureDevice.id ?? settings.targetVirtualMicId))
     } catch (e) {
-      setResult({ passed: false, peakDb: -120, rmsDb: -120, message: (e as Error).message })
+      setResult({ passed: false, peakDb: -120, rmsDb: -120, message: errorMessage(e) })
     } finally {
       setTesting(false)
     }
@@ -140,15 +141,26 @@ export function RouteTest() {
 /** "Set your voice app's input to X" with a copy button. */
 export function InputDeviceHint() {
   const language = useVoxDeckStore((s) => s.settings.language)
+  const showToast = useVoxDeckStore((s) => s.showToast)
   const active = useActivePair()
   const t = useT(language)
   const [copied, setCopied] = useState(false)
+  const resetTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => () => window.clearTimeout(resetTimer.current), [])
+
   if (!active) return null
 
-  const copy = () => {
-    void navigator.clipboard.writeText(active.captureDevice.friendlyName)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(active.captureDevice.friendlyName)
+    } catch (e) {
+      showToast(errorMessage(e))
+      return
+    }
     setCopied(true)
-    window.setTimeout(() => setCopied(false), 1500)
+    window.clearTimeout(resetTimer.current)
+    resetTimer.current = window.setTimeout(() => setCopied(false), 1500)
   }
 
   return (
@@ -156,7 +168,7 @@ export function InputDeviceHint() {
       <span className="text-[12px] text-secondary truncate">
         {t.setInputDevice} <span className="text-primary font-medium">{active.captureDevice.friendlyName}</span>
       </span>
-      <button type="button" onClick={copy} className="btn btn-ghost h-7 !px-2 shrink-0">
+      <button type="button" onClick={() => void copy()} className="btn btn-ghost h-7 !px-2 shrink-0">
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
         <span>{copied ? t.copied : t.copy}</span>
       </button>

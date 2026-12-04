@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react'
-import { Cable, FolderPlus, Layers, Plus, Settings, Sparkles, Star, Trash2 } from 'lucide-react'
+import { Cable, FolderPlus, Globe, Layers, Plus, Settings, Sparkles, Star, Trash2 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 const CAT_COLORS = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
 
 const navItem = (active: boolean) =>
-  `w-full h-8 px-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer ${
-    active ? 'bg-[var(--bg-hover)] text-primary font-medium' : 'text-secondary hover-surface hover:text-primary'
+  `w-full h-8 pl-2 pr-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer border-l-2 ${
+    active
+      ? 'bg-[var(--bg-hover)] text-primary font-medium border-accent'
+      : 'text-secondary hover-surface hover:text-primary border-transparent'
   }`
 
 export function Sidebar() {
@@ -23,6 +25,9 @@ export function Sidebar() {
   const updateClip = useVoxDeckStore((s) => s.updateClip)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
+  const openBrowser = useVoxDeckStore((s) => s.openBrowser)
+  const browserState = useVoxDeckStore((s) => s.browserState)
+  const browserMixEnabled = useVoxDeckStore((s) => s.settings.browserMixEnabled)
 
   const [addingCat, setAddingCat] = useState(false)
   const [newCatName, setNewCatName] = useState('')
@@ -91,7 +96,7 @@ export function Sidebar() {
             className={navItem(selectedFilter === 'favorites')}
           >
             <span className="flex items-center gap-2.5">
-              <Star className={`w-4 h-4 ${selectedFilter === 'favorites' ? 'text-amber-400' : 'text-muted'}`} />
+              <Star className={`w-4 h-4 ${selectedFilter === 'favorites' ? 'text-warning' : 'text-muted'}`} />
               <span>{t.favorites}</span>
             </span>
             <span className="text-[11px] text-muted tnum">{favoriteCount}</span>
@@ -156,7 +161,7 @@ export function Sidebar() {
                     <span className="truncate">{cat.name}</span>
                   </span>
 
-                  <span className="flex items-center shrink-0">
+                  <span className="flex items-center gap-1 shrink-0">
                     {cat.id !== 'default' && (
                       <button
                         type="button"
@@ -164,14 +169,12 @@ export function Sidebar() {
                           e.stopPropagation()
                           void deleteCategory(cat.id)
                         }}
-                        className="hidden group-hover:flex w-5 h-5 items-center justify-center rounded text-muted hover:text-rose-400 cursor-pointer"
+                        className="flex w-5 h-5 items-center justify-center rounded text-muted opacity-40 group-hover:opacity-100 focus-visible:opacity-100 hover:text-danger cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
                     )}
-                    <span className={`text-[11px] text-muted tnum ${cat.id !== 'default' ? 'group-hover:hidden' : ''}`}>
-                      {count}
-                    </span>
+                    <span className="text-[11px] text-muted tnum">{count}</span>
                   </span>
                 </div>
               )
@@ -181,6 +184,22 @@ export function Sidebar() {
       </div>
 
       <div className="p-3 border-t border-subtle space-y-0.5">
+        <button
+          type="button"
+          onClick={() => void openBrowser()}
+          title={t.browserOpenHint}
+          className={navItem(browserState.isOpen)}
+        >
+          <span className="flex items-center gap-2.5">
+            <Globe className={`w-4 h-4 ${browserState.isOpen ? 'text-accent' : 'text-muted'}`} />
+            <span>{t.webBrowser}</span>
+          </span>
+          {browserState.isOpen && (
+            <span
+              className={`w-2 h-2 rounded-full ${browserMixEnabled ? 'bg-success' : 'bg-warning'}`}
+            />
+          )}
+        </button>
         <button type="button" onClick={() => setShowRoutingModal(true)} className={navItem(false)}>
           <span className="flex items-center gap-2.5">
             <Cable className="w-4 h-4 text-muted" />

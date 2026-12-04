@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { api, bridge } from '../api/bridge'
+import { api, bridge, errorMessage } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
@@ -13,15 +13,21 @@ interface HotkeyInputProps {
 
 export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: HotkeyInputProps) {
   const language = useVoxDeckStore((s) => s.settings.language)
+  const showToast = useVoxDeckStore((s) => s.showToast)
   const t = useT(language)
   const [recording, setRecording] = useState(false)
+
+  // Callers pass an inline arrow, so keeping it out of the effect deps stops the subscription
+  // (and the host cancel below) from re-running on every parent render.
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
 
   useEffect(() => {
     if (!recording) return
 
     const unsub = bridge.on<{ hotkey: string }>('hotkeyRecorded', (payload) => {
       setRecording(false)
-      if (payload?.hotkey) onChange(payload.hotkey === 'Esc' ? '' : payload.hotkey)
+      if (payload?.hotkey) onChangeRef.current(payload.hotkey === 'Esc' ? '' : payload.hotkey)
     })
 
     const onKeyDownFallback = (e: KeyboardEvent) => {
@@ -38,23 +44,39 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: Hot
       if (e.shiftKey) parts.push('Shift')
       parts.push(e.key.length === 1 ? e.key.toUpperCase() : e.key)
       setRecording(false)
-      onChange(parts.join('+'))
+      onChangeRef.current(parts.join('+'))
     }
 
     window.addEventListener('keydown', onKeyDownFallback)
     return () => {
       unsub()
       window.removeEventListener('keydown', onKeyDownFallback)
+      // Unmounting mid-recording would otherwise leave the host capturing keys globally.
+      if (bridge.isNativeHost) {
+        api.cancelHotkeyRecord().catch(() => {})
+      }
     }
-  }, [recording, onChange])
+  }, [recording])
 
   const toggleRecording = async () => {
     if (recording) {
       setRecording(false)
-      if (bridge.isNativeHost) await api.cancelHotkeyRecord()
-    } else {
-      setRecording(true)
-      if (bridge.isNativeHost) await api.startHotkeyRecord()
+      if (!bridge.isNativeHost) return
+      try {
+        await api.cancelHotkeyRecord()
+      } catch (e) {
+        showToast(errorMessage(e))
+      }
+      return
+    }
+
+    setRecording(true)
+    if (!bridge.isNativeHost) return
+    try {
+      await api.startHotkeyRecord()
+    } catch (e) {
+      setRecording(false)
+      showToast(errorMessage(e))
     }
   }
 
@@ -87,7 +109,7 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: Hot
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-      {conflictLabel && <p className="text-[11.5px] text-amber-400">{t.hotkeyConflict(conflictLabel)}</p>}
+      {conflictLabel && <p className="text-[11.5px] text-warning">{t.hotkeyConflict(conflictLabel)}</p>}
     </div>
   )
 }

@@ -4,13 +4,14 @@ import type { MeterSnapshot } from '../types/voxdeck'
 
 export const METER_FLOOR_DB = -54
 
-export type MeterChannel = 'soundboard' | 'mic' | 'virtualOut' | 'monitor'
+export type MeterChannel = 'soundboard' | 'mic' | 'virtualOut' | 'monitor' | 'browser'
 
 const pick: Record<MeterChannel, (m: MeterSnapshot) => [number, number]> = {
   soundboard: (m) => [m.soundboardPeak, m.soundboardRms],
   mic: (m) => [m.micPeak, m.micRms],
   virtualOut: (m) => [m.virtualOutPeak, m.virtualOutRms],
   monitor: (m) => [m.monitorPeak, m.monitorRms],
+  browser: (m) => [m.browserPeak, m.browserRms],
 }
 
 /** Position (0..1) of a dBFS value on the meter scale. */
@@ -74,7 +75,6 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
     let holdUntil = 0
     let last = performance.now()
     let raf = 0
-    let lastReadout = ''
 
     const draw = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -103,13 +103,14 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
         ctx.fillRect(hx, 0, 2, height)
       }
 
-      if (readoutRef?.current) {
+      // Compared against the live DOM rather than a cached string: React can remount the readout
+      // span, which would leave a cache believing the text is still up to date.
+      const readout = readoutRef?.current
+      if (readout) {
         const text = formatDb(holdDb)
-        if (text !== lastReadout) {
-          lastReadout = text
-          readoutRef.current.textContent = text
-          readoutRef.current.dataset.level = holdDb > -3 ? 'hot' : holdDb > -60 ? 'live' : 'idle'
-        }
+        if (readout.textContent !== text) readout.textContent = text
+        const level = holdDb > -3 ? 'hot' : holdDb > -60 ? 'live' : 'idle'
+        if (readout.dataset.level !== level) readout.dataset.level = level
       }
     }
 
@@ -161,7 +162,7 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
 export function MeterScale({ width = 184 }: { width?: number }) {
   const marks = [-48, -36, -24, -12, -6, 0]
   return (
-    <div className="relative h-3 text-[9.5px] text-muted tnum leading-none" style={{ width }}>
+    <div className="relative h-3 text-[10.5px] text-muted tnum leading-none" style={{ width }}>
       {marks.map((db) => {
         const x = dbToMeterX(db) * width
         return (

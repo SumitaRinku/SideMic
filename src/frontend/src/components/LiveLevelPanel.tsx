@@ -24,7 +24,7 @@ function MeterRow({
         {badge && (
           <span
             className={`text-[10px] leading-4 px-1 rounded shrink-0 ${
-              badgeTone === 'danger' ? 'bg-rose-500/12 text-rose-400' : 'bg-[var(--bg-hover)] text-muted'
+              badgeTone === 'danger' ? 'bg-danger-soft text-danger' : 'bg-[var(--bg-hover)] text-muted'
             }`}
           >
             {badge}
@@ -34,7 +34,7 @@ function MeterRow({
       <VuMeterCanvas channel={channel} width={METER_W} height={6} readoutRef={readoutRef} />
       <span
         ref={readoutRef}
-        className="w-[38px] shrink-0 text-right text-[11px] tnum text-muted data-[level=live]:text-secondary data-[level=hot]:text-rose-400"
+        className="w-[38px] shrink-0 text-right text-[11px] tnum text-muted data-[level=live]:text-secondary data-[level=hot]:text-danger"
       >
         -∞
       </span>
@@ -48,6 +48,8 @@ export function LiveLevelPanel() {
   const micPassthroughEnabled = useVoxDeckStore((s) => s.settings.micPassthroughEnabled)
   const micMuted = useVoxDeckStore((s) => s.settings.micMuted)
   const soundboardMuted = useVoxDeckStore((s) => s.settings.soundboardMuted)
+  const browserMixEnabled = useVoxDeckStore((s) => s.settings.browserMixEnabled)
+  const browserIsOpen = useVoxDeckStore((s) => s.browserState.isOpen)
   const t = useT(language)
 
   const micBadge = !micPassthroughEnabled ? t.bypass : micMuted ? t.muted : undefined
@@ -66,10 +68,18 @@ export function LiveLevelPanel() {
         badge={micBadge}
         badgeTone={micMuted ? 'danger' : 'muted'}
       />
+      {browserIsOpen && (
+        <MeterRow
+          label={t.levelBrowser}
+          channel="browser"
+          badge={!browserMixEnabled ? t.localOnly : undefined}
+          badgeTone="muted"
+        />
+      )}
       <div className="flex items-center gap-3">
         <div className="w-[78px] shrink-0" />
         <MeterScale width={METER_W} />
-        <div className="w-[38px] shrink-0 text-right text-[9.5px] text-muted">dBFS</div>
+        <div className="w-[38px] shrink-0 text-right text-[10.5px] text-muted">dBFS</div>
       </div>
     </div>
   )

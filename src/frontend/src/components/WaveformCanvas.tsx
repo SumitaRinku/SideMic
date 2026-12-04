@@ -28,16 +28,30 @@ export function WaveformCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [dragging, setDragging] = useState<'start' | 'end' | null>(null)
+  const [size, setSize] = useState({ width: 420, height: 104 })
 
   const effectiveEnd = trimEndSec > 0 ? Math.min(durationSec, trimEndSec) : durationSec
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    const container = containerRef.current
-    if (!canvas || !container) return
+    const el = containerRef.current
+    if (!el) return
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const width = Math.floor(entry.contentRect.width)
+        const height = Math.floor(entry.contentRect.height)
+        if (width > 0 && height > 0) setSize({ width, height })
+      }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
-    const width = container.clientWidth || 420
-    const height = 112
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const width = size.width
+    const height = size.height
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
@@ -134,7 +148,7 @@ export function WaveformCanvas({
     }
 
     ctx.restore()
-  }, [peaks, durationSec, trimStartSec, effectiveEnd, fadeInSec, fadeOutSec, playheadSec, accentColor])
+  }, [peaks, durationSec, trimStartSec, effectiveEnd, fadeInSec, fadeOutSec, playheadSec, accentColor, size])
 
   const clientXToSec = (clientX: number) => {
     const el = containerRef.current
