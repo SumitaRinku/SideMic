@@ -28,7 +28,7 @@ public sealed class ActiveVoiceState
     public string VoiceId { get; set; } = string.Empty;
     public string ClipId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public string Color { get; set; } = "#F97316";
+    public string Color { get; set; } = "#8E9AAF";
     public double PositionSec { get; set; }
     public double TrimStartSec { get; set; }
     public double TrimEndSec { get; set; }

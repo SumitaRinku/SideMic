@@ -927,9 +927,17 @@ public sealed class WebBridgeHandler
         }
     }
 
+    private const string NeutralClipColor = "#8E9AAF";
+
     private async Task<List<SoundClip>> ImportPathsAsync(IEnumerable<string> paths, string categoryId)
     {
-        var palette = new[] { "#F97316", "#38BDF8", "#F59E0B", "#E11D48", "#3B82F6", "#94A3B8" };
+        // New sounds take their category's color, so color means "which group" instead of a rainbow
+        // that changes with every import. Users can still recolor a sound in its editor.
+        string clipColor;
+        lock (_stateLock)
+        {
+            clipColor = _library.Categories.FirstOrDefault(c => c.Id == categoryId)?.Color ?? NeutralClipColor;
+        }
         var imported = new List<SoundClip>();
         var current = CurrentSettings;
         bool copyFiles = current.CopyFilesToLibrary;
@@ -949,7 +957,7 @@ public sealed class WebBridgeHandler
                 Name = Path.GetFileNameWithoutExtension(rawPath),
                 FilePath = finalPath,
                 CategoryId = categoryId,
-                Color = palette[(imported.Count + _library.Clips.Count) % palette.Length],
+                Color = clipColor,
                 GainDb = autoNormalize
                     ? AudioClipDecoder.CalculateNormalizedGainDb(analysis.PeakDb, analysis.RmsDb, normalizeTargetDb)
                     : 0f,

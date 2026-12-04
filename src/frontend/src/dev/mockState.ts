@@ -14,22 +14,23 @@ function peaks(seed: number): number[] {
 }
 
 export const mockCategories: Category[] = [
-  { id: 'default', name: '默认', color: '#F97316', order: 0 },
-  { id: 'memes', name: '梗 / 整活', color: '#38BDF8', order: 1 },
-  { id: 'music', name: '背景音乐', color: '#A78BFA', order: 2 },
+  { id: 'default', name: '默认', color: '#8E9AAF', order: 0 },
+  { id: 'memes', name: '梗 / 整活', color: '#4F97C8', order: 1 },
+  { id: 'music', name: '背景音乐', color: '#D9A43A', order: 2 },
   // Deliberately empty so the empty-category state is reachable in dev.
   { id: 'empty', name: '游戏语音', color: '#3FB68B', order: 3 },
 ]
 
+// Imports take their category's color, so the mock does too.
 const names: Array<[string, string, string, number, SoundClip['playMode'], string]> = [
-  ['空气炮', 'default', '#F97316', 1.4, 'Overlap', 'F1'],
-  ['掌声雷动', 'default', '#22C55E', 4.2, 'Restart', 'F2'],
-  ['欢呼', 'memes', '#38BDF8', 2.8, 'Overlap', 'Ctrl+1'],
-  ['悬疑 BGM', 'music', '#A78BFA', 92, 'Exclusive', 'Ctrl+2'],
-  ['失败号角', 'memes', '#E11D48', 3.1, 'Restart', ''],
-  ['Rimshot', 'memes', '#F59E0B', 1.1, 'Overlap', 'MouseX1'],
-  ['Lo-fi Loop', 'music', '#14B8A6', 48, 'Hold', ''],
-  ['计时器提示', 'default', '#94A3B8', 0.6, 'Overlap', 'Ctrl+Shift+T'],
+  ['空气炮', 'default', '#8E9AAF', 1.4, 'Overlap', 'F1'],
+  ['掌声雷动', 'default', '#8E9AAF', 4.2, 'Restart', 'F2'],
+  ['欢呼', 'memes', '#4F97C8', 2.8, 'Overlap', 'Ctrl+1'],
+  ['悬疑 BGM', 'music', '#D9A43A', 92, 'Exclusive', 'Ctrl+2'],
+  ['失败号角', 'memes', '#4F97C8', 3.1, 'Restart', ''],
+  ['Rimshot', 'memes', '#4F97C8', 1.1, 'Overlap', 'MouseX1'],
+  ['Lo-fi Loop', 'music', '#D9A43A', 48, 'Hold', ''],
+  ['计时器提示', 'default', '#8E9AAF', 0.6, 'Overlap', 'Ctrl+Shift+T'],
 ]
 
 export const mockClips: SoundClip[] = names.map(([name, categoryId, color, dur, playMode, hotkey], i) => ({

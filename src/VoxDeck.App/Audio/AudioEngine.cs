@@ -396,7 +396,7 @@ public sealed class AudioEngine : IDisposable
         {
             Id = "__monitor_test__",
             Name = "耳机测试音",
-            Color = "#38BDF8",
+            Color = "#4F97C8",
             DurationSec = dur,
             TrimStartSec = 0,
             TrimEndSec = dur

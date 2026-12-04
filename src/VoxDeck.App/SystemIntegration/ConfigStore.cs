@@ -241,9 +241,9 @@ public sealed class ConfigStore
     {
         Categories =
         [
-            new Category { Id = "default", Name = "常用音效", Color = "#F97316", Order = 0 },
-            new Category { Id = "gaming", Name = "游戏语音", Color = "#38BDF8", Order = 1 },
-            new Category { Id = "bgm", Name = "氛围背景", Color = "#F59E0B", Order = 2 }
+            new Category { Id = "default", Name = "常用音效", Color = "#8E9AAF", Order = 0 },
+            new Category { Id = "gaming", Name = "游戏语音", Color = "#4F97C8", Order = 1 },
+            new Category { Id = "bgm", Name = "氛围背景", Color = "#D9A43A", Order = 2 }
         ],
         Clips = []
     };
@@ -252,7 +252,7 @@ public sealed class ConfigStore
     {
         if (data.Categories.Count == 0)
         {
-            data.Categories.Add(new Category { Id = "default", Name = "常用音效", Color = "#F97316", Order = 0 });
+            data.Categories.Add(new Category { Id = "default", Name = "常用音效", Color = "#8E9AAF", Order = 0 });
         }
     }
 }

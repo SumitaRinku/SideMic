@@ -76,7 +76,8 @@ function MiniWave({
 
   return (
     <svg viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" className="w-full block" style={{ height }} aria-hidden>
-      <g fill={clip.color} style={{ opacity: playing ? 'var(--wave-dim)' : 'var(--wave-idle)' }}>
+      {/* Idle waveforms stay neutral; a sound's color only shows while it plays. */}
+      <g fill="var(--text-muted)" style={{ opacity: playing ? 'var(--wave-dim)' : 'var(--wave-idle)' }}>
         {rects}
       </g>
       {playing && (
@@ -153,16 +154,11 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
     onContextMenu: (e: React.MouseEvent) => onContextMenu(e, clip),
   }
 
+  // A plain colored edge marks what is playing; no glow or tinted gradient.
   const playingStyle: React.CSSProperties | undefined = isActivelyPlaying
-    ? {
-        borderColor: `color-mix(in srgb, ${clip.color} 55%, transparent)`,
-        backgroundImage: `linear-gradient(180deg, color-mix(in srgb, ${clip.color} 11%, transparent), transparent 70%)`,
-        boxShadow: `0 0 0 1px color-mix(in srgb, ${clip.color} 18%, transparent), 0 8px 24px -12px color-mix(in srgb, ${clip.color} 60%, transparent)`,
-      }
+    ? { borderColor: `color-mix(in srgb, ${clip.color} 70%, transparent)` }
     : isFadingOut
-      ? {
-          borderColor: `color-mix(in srgb, ${clip.color} 28%, transparent)`,
-        }
+      ? { borderColor: `color-mix(in srgb, ${clip.color} 30%, transparent)` }
       : undefined
 
   // Overlap is the default, so only the other play modes earn a label.
