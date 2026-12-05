@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useRef } from 'react'
+import { memo, useId, useMemo, useRef, useState } from 'react'
 import { Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { formatSec } from '../lib/format'
@@ -10,6 +10,7 @@ interface SoundPadCardProps {
   viewMode: 'grid' | 'list'
   showWaveform: boolean
   onContextMenu: (e: React.MouseEvent, clip: SoundClip) => void
+  onReorderDrop?: (draggedClipId: string, targetClipId: string) => void
 }
 
 const MINI_BARS = 44
@@ -96,7 +97,7 @@ function MiniWave({
   )
 }
 
-function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: SoundPadCardProps) {
+function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReorderDrop }: SoundPadCardProps) {
   const language = useVoxDeckStore((s) => s.settings.language)
   const playClip = useVoxDeckStore((s) => s.playClip)
   const releaseHoldClip = useVoxDeckStore((s) => s.releaseHoldClip)
@@ -109,6 +110,7 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
   // Only set when this pointer actually started a hold, so pressing a nested button or the pad
   // re-rendering under a stationary pointer cannot trigger a release.
   const holdActiveRef = useRef(false)
+  const [dragOver, setDragOver] = useState(false)
 
   const isPlaying = Boolean(activeVoice)
   const isFadingOut = Boolean(activeVoice?.isFadingOut)
@@ -147,6 +149,23 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
   const common = {
     draggable: true,
     onDragStart: (e: React.DragEvent) => e.dataTransfer.setData('application/x-voxdeck-clip-id', clip.id),
+    onDragOver: (e: React.DragEvent) => {
+      if (!onReorderDrop || !e.dataTransfer.types.includes('application/x-voxdeck-clip-id')) return
+      e.preventDefault()
+      if (!dragOver) setDragOver(true)
+    },
+    onDragLeave: () => {
+      if (dragOver) setDragOver(false)
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!onReorderDrop) return
+      const draggedId = e.dataTransfer.getData('application/x-voxdeck-clip-id')
+      if (!draggedId) return
+      e.preventDefault()
+      e.stopPropagation()
+      setDragOver(false)
+      if (draggedId !== clip.id) onReorderDrop(draggedId, clip.id)
+    },
     onPointerDown: handlePointerDown,
     onPointerUp: releaseHold,
     onPointerLeave: releaseHold,
@@ -224,7 +243,9 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
       <div
         {...common}
         style={playingStyle}
-        className="pad group relative h-12 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden"
+        className={`pad group relative h-12 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden ${
+          dragOver ? 'ring-2 ring-[var(--accent)]' : ''
+        }`}
       >
         <span
           className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
@@ -279,7 +300,7 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu }: Sound
       style={playingStyle}
       className={`pad group relative p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
         showWaveform ? 'h-[122px]' : 'h-[78px] justify-between'
-      }`}
+      } ${dragOver ? 'ring-2 ring-[var(--accent)]' : ''}`}
     >
       {/* The name gets the full width; actions only appear on hover, over the end of the name. */}
       <div className={`flex items-center gap-2 h-6 min-w-0 ${isActivelyPlaying ? 'pr-7' : ''}`}>

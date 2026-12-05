@@ -47,7 +47,9 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
     const named: Array<[string, string]> = [
       [settings.stopAllHotkey, t.hkStopAll],
       [settings.toggleMicMuteHotkey, t.hkMicMute],
+      [settings.micPushToTalkHotkey, t.hkMicPtt],
       [settings.toggleSoundboardMuteHotkey, t.hkSoundboardMute],
+      [settings.playRandomHotkey, t.hkPlayRandom],
       [settings.nextCategoryHotkey, t.hkNextPage],
       [settings.previousCategoryHotkey, t.hkPreviousPage],
     ]

@@ -36,6 +36,7 @@ public sealed class SoundClip
     public float[] WaveformPeaks { get; set; } = Array.Empty<float>();
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public int PlayCount { get; set; } = 0;
+    public int SortOrder { get; set; } = 0;
 
     public SoundClip Clone() => new()
     {
@@ -61,6 +62,7 @@ public sealed class SoundClip
         RmsDb = RmsDb,
         WaveformPeaks = (float[])WaveformPeaks.Clone(),
         CreatedAtUtc = CreatedAtUtc,
-        PlayCount = PlayCount
+        PlayCount = PlayCount,
+        SortOrder = SortOrder
     };
 }

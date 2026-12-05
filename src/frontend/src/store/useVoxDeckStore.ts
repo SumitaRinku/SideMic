@@ -76,6 +76,7 @@ interface VoxDeckStore {
   updateClip: (clip: SoundClip) => Promise<void>
   deleteClip: (clipId: string) => Promise<void>
   duplicateClip: (clipId: string) => Promise<void>
+  reorderClips: (clipIds: string[]) => Promise<void>
   normalizeClip: (clipId: string) => Promise<void>
   normalizeAllClips: () => Promise<number>
   createCategory: (name: string, color: string) => Promise<void>
@@ -104,6 +105,7 @@ interface VoxDeckStore {
   remoteDeviceAction: (call: () => Promise<RemoteDevicesState>) => Promise<void>
   /** Bumped when the TTS hotkey brings the window up; the text box focuses on change. */
   ttsFocusTick: number
+  pttActive: boolean
   neuralPacks: NeuralPackState[]
   loadNeuralPacks: () => Promise<void>
   customTts: CustomTtsState
@@ -122,6 +124,10 @@ const defaultSettings: AppSettings = {
   micPassthroughEnabled: true,
   micGainDb: 0,
   micMuted: false,
+  micInputMode: 'Open',
+  micPushToTalkHotkey: '',
+  micPushToTalkReleaseMs: 200,
+  micPushToTalkCueEnabled: true,
   noiseGateEnabled: true,
   noiseGateThresholdDb: -45,
   virtualOutputVolume: 1.0,
@@ -147,6 +153,10 @@ const defaultSettings: AppSettings = {
   stopAllHotkey: 'Ctrl+Shift+S',
   toggleMicMuteHotkey: '',
   toggleSoundboardMuteHotkey: '',
+  playRandomHotkey: '',
+  randomizeSharedHotkeys: true,
+  hotkeyOverlayEnabled: true,
+  hotkeyCueEnabled: true,
   theme: 'dark',
   language: 'zh-CN',
   minimizeToTray: true,
@@ -265,6 +275,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   showOnboardingWizard: false,
   driverProgress: null,
   toastMessage: null,
+  pttActive: false,
 
   init: async () => {
     // Guarded so React StrictMode's double effect invocation (and any remount) cannot register
@@ -292,6 +303,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<RemoteDevicesState>('remoteDevices', (remoteDevices) => set({ remoteDevices }))
     bridge.on<NeuralPackState[]>('neuralTtsState', (neuralPacks) => set({ neuralPacks }))
     bridge.on<CustomTtsState>('customTtsState', (state) => get().setCustomTts(state))
+    bridge.on<{ active: boolean }>('pttState', (payload) => set({ pttActive: Boolean(payload?.active) }))
     bridge.on('ttsFocus', () => {
       set((s) => ({ ttsFocusTick: s.ttsFocusTick + 1 }))
       if (!get().settings.ttsBarOpen) void get().updateSettings({ ttsBarOpen: true }, true)
@@ -516,6 +528,30 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   duplicateClip: async (clipId) => {
     const copy = await guard(get, () => api.duplicateClip(clipId), null)
     if (copy) set((s) => ({ clips: [...s.clips, copy] }))
+  },
+
+  reorderClips: async (clipIds) => {
+    const prev = get().clips
+    const byId = new Map(prev.map((c) => [c.id, c]))
+    const next: SoundClip[] = []
+    const seen = new Set<string>()
+    for (const id of clipIds) {
+      const c = byId.get(id)
+      if (c && !seen.has(id)) {
+        seen.add(id)
+        next.push({ ...c, sortOrder: next.length })
+      }
+    }
+    for (const c of prev) {
+      if (!seen.has(c.id)) {
+        seen.add(c.id)
+        next.push({ ...c, sortOrder: next.length })
+      }
+    }
+    set({ clips: next })
+    if (!bridge.isNativeHost) return
+    const saved = await guard(get, () => api.reorderClips(next.map((c) => c.id)), null)
+    if (saved) set({ clips: saved })
   },
 
   normalizeClip: async (clipId) => {

@@ -18,6 +18,7 @@ public interface IWindowHost
     void ReturnFocus();
     /// <summary>Tells the user about something that needs them while the window is hidden or minimized.</summary>
     void NotifyIfHidden(string title, string text);
+    void ShowHotkeyOverlay(string text, string accent = "accent");
     void ExitApplication();
     void StartWindowDrag();
     void StartWindowResizeTop();
@@ -70,6 +71,10 @@ public sealed class WebBridgeHandler
     private readonly RemoteControlServer _remote;
     private readonly TtsService _tts;
     private string _remoteAppliedKey = string.Empty;
+    private readonly object _pttLock = new();
+    private readonly HashSet<string> _pttHeldKeys = new(StringComparer.OrdinalIgnoreCase);
+    private System.Threading.Timer? _pttReleaseTimer;
+    private readonly RandomPoolPicker _randomPool = new();
 
     /// <summary>What the phone remote may call. Everything else (files, devices, settings) stays desktop-only.</summary>
     private static readonly HashSet<string> RemoteMethods = new(StringComparer.Ordinal)
@@ -331,6 +336,12 @@ public sealed class WebBridgeHandler
     {
         _playlistTicker.Dispose();
         _remoteDeviceTicker.Dispose();
+        lock (_pttLock)
+        {
+            _pttReleaseTimer?.Dispose();
+            _pttReleaseTimer = null;
+            _pttHeldKeys.Clear();
+        }
         RememberRemoteLastSeen();
         _playlist.Stop(stopAudio: false);
         _remote.Dispose();
@@ -408,6 +419,10 @@ public sealed class WebBridgeHandler
             MutateSettings(s => s.HotkeyCategoryId = categoryId);
         }
         _windowHost.EmitBridgeEvent("activeCategoryChanged", new { categoryId, name = cat.Name, source });
+        if (source == "hotkey")
+        {
+            NotifyHotkeyFeedback($"分类：{cat.Name}", $"Category: {cat.Name}", MonitorCue.PageSwitch, "accent");
+        }
     }
 
     private void StepCategory(int step)
@@ -1306,6 +1321,16 @@ public sealed class WebBridgeHandler
                 VirtualDriverInstaller.OpenOfficialPage();
                 return true;
 
+            case "system.openExternalUrl":
+            {
+                var uri = ValidateExternalHttpUrl(GetRequiredString(p, "url"));
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri)
+                {
+                    UseShellExecute = true
+                });
+                return true;
+            }
+
             case "clips.importDialog":
             {
                 var categoryId = GetOptionalString(p, "categoryId") ?? "default";
@@ -1420,10 +1445,43 @@ public sealed class WebBridgeHandler
                     copy.Hotkey = string.Empty;
                     copy.CreatedAtUtc = DateTime.UtcNow;
                     copy.PlayCount = 0;
+                    copy.SortOrder = _library.Clips.Count == 0 ? 0 : _library.Clips.Max(c => c.SortOrder) + 1;
                     _library.Clips.Add(copy);
                     _configStore.SaveLibrary(_library);
                 }
                 return copy;
+            }
+
+            case "clips.reorder":
+            {
+                var orderedIds = DeserializeRequired<List<string>>(p, "clipIds");
+                List<SoundClip> updated;
+                lock (_stateLock)
+                {
+                    var byId = _library.Clips.ToDictionary(c => c.Id);
+                    var next = new List<SoundClip>(_library.Clips.Count);
+                    var seen = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var id in orderedIds)
+                    {
+                        if (byId.TryGetValue(id, out var clip) && seen.Add(id))
+                        {
+                            clip.SortOrder = next.Count;
+                            next.Add(clip);
+                        }
+                    }
+                    foreach (var clip in _library.Clips)
+                    {
+                        if (seen.Add(clip.Id))
+                        {
+                            clip.SortOrder = next.Count;
+                            next.Add(clip);
+                        }
+                    }
+                    _library.Clips = next;
+                    _configStore.SaveLibrary(_library);
+                    updated = [.. next];
+                }
+                return updated;
             }
 
             case "clips.normalize":
@@ -1667,6 +1725,7 @@ public sealed class WebBridgeHandler
                 bool startupChanged;
                 bool trayRelevantChanged;
                 bool remoteChanged;
+                bool resetPtt;
                 lock (_stateLock)
                 {
                     startupChanged = _settings.LaunchOnStartup != incoming.LaunchOnStartup;
@@ -1674,6 +1733,8 @@ public sealed class WebBridgeHandler
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
                         _settings.SoundboardMuted != incoming.SoundboardMuted;
+                    resetPtt = incoming.MicInputMode != MicInputMode.PushToTalk ||
+                               !string.Equals(_settings.MicPushToTalkHotkey, incoming.MicPushToTalkHotkey, StringComparison.OrdinalIgnoreCase);
                     // The native side owns these; the page's copy may be stale.
                     incoming.BrowserLastUrl = _settings.BrowserLastUrl;
                     incoming.HotkeyCategoryId = _settings.HotkeyCategoryId;
@@ -1685,6 +1746,10 @@ public sealed class WebBridgeHandler
                     _settings = incoming;
                 }
                 ScheduleSettingsSave();
+                if (resetPtt)
+                {
+                    ResetPushToTalk();
+                }
                 if (startupChanged)
                 {
                     StartupManager.SetStartupEnabled(incoming.LaunchOnStartup);
@@ -1705,6 +1770,7 @@ public sealed class WebBridgeHandler
             }
 
             case "hotkeys.startRecord":
+                ResetPushToTalk();
                 _hotkeyService.StartRecording();
                 return true;
 
@@ -1813,6 +1879,11 @@ public sealed class WebBridgeHandler
         {
             lock (_stateLock)
             {
+                int nextOrder = _library.Clips.Count == 0 ? 0 : _library.Clips.Max(c => c.SortOrder) + 1;
+                foreach (var c in imported)
+                {
+                    c.SortOrder = nextOrder++;
+                }
                 _library.Clips.AddRange(imported);
                 _configStore.SaveLibrary(_library);
             }
@@ -1949,6 +2020,7 @@ public sealed class WebBridgeHandler
         if (string.Equals(settings.StopAllHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
             StopAllSounds();
+            NotifyHotkeyFeedback("已停止全部音效", "Stopped all sounds", MonitorCue.StopAll, "warning");
             return;
         }
         if (string.Equals(settings.TtsHotkey, combo, StringComparison.OrdinalIgnoreCase))
@@ -1958,6 +2030,11 @@ public sealed class WebBridgeHandler
                 _windowHost.ShowForTyping();
                 _windowHost.EmitBridgeEvent("ttsFocus", null);
             });
+            return;
+        }
+        if (string.Equals(settings.PlayRandomHotkey, combo, StringComparison.OrdinalIgnoreCase))
+        {
+            PlayRandomFromActiveCategory();
             return;
         }
         if (string.Equals(settings.NextCategoryHotkey, combo, StringComparison.OrdinalIgnoreCase))
@@ -1982,15 +2059,42 @@ public sealed class WebBridgeHandler
             var onPage = matchingClips.Where(c => c.CategoryId == settings.HotkeyCategoryId).ToList();
             if (onPage.Count > 0) matchingClips = onPage;
         }
+        if (settings.MicInputMode == MicInputMode.PushToTalk &&
+            MatchesPushToTalkHotkey(settings.MicPushToTalkHotkey, combo))
+        {
+            ActivatePushToTalk(settings.MicPushToTalkHotkey, combo);
+            return;
+        }
         if (string.Equals(settings.ToggleMicMuteHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
             ToggleMicMute();
+            bool muted = CurrentSettings.MicMuted;
+            NotifyHotkeyFeedback(
+                muted ? "麦克风已静音" : "麦克风已开启",
+                muted ? "Mic muted" : "Mic on",
+                muted ? MonitorCue.ToggleOff : MonitorCue.ToggleOn,
+                muted ? "danger" : "success");
             return;
         }
         if (string.Equals(settings.ToggleSoundboardMuteHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
             ToggleSoundboardMute();
+            bool muted = CurrentSettings.SoundboardMuted;
+            NotifyHotkeyFeedback(
+                muted ? "音效已静音" : "音效已开启",
+                muted ? "Sounds muted" : "Sounds on",
+                muted ? MonitorCue.ToggleOff : MonitorCue.ToggleOn,
+                muted ? "danger" : "success");
             return;
+        }
+
+        if (matchingClips.Count > 1 && settings.RandomizeSharedHotkeys)
+        {
+            var picked = _randomPool.Pick($"hk:{combo.ToLowerInvariant()}", matchingClips);
+            if (picked is not null)
+            {
+                matchingClips = [picked];
+            }
         }
 
         foreach (var clip in matchingClips)
@@ -2009,6 +2113,13 @@ public sealed class WebBridgeHandler
 
     private void OnHotkeyUp(string combo)
     {
+        var s = CurrentSettings;
+        if (s.MicInputMode == MicInputMode.PushToTalk &&
+            MatchesPushToTalkHotkey(s.MicPushToTalkHotkey, combo))
+        {
+            DeactivatePushToTalk(s.MicPushToTalkHotkey, combo);
+        }
+
         List<string> holdClipIds;
         lock (_stateLock)
         {
@@ -2023,6 +2134,163 @@ public sealed class WebBridgeHandler
         {
             _audioEngine.ReleaseHoldClip(id);
         }
+    }
+
+    internal static bool MatchesPushToTalkHotkey(string? configuredHotkey, string? incomingCombo)
+    {
+        if (string.IsNullOrWhiteSpace(configuredHotkey) || string.IsNullOrWhiteSpace(incomingCombo))
+            return false;
+
+        string target = configuredHotkey.Trim();
+        string combo = incomingCombo.Trim();
+        if (target.Contains('+'))
+            return string.Equals(target, combo, StringComparison.OrdinalIgnoreCase);
+
+        int plus = combo.LastIndexOf('+');
+        string baseKey = plus >= 0 ? combo[(plus + 1)..] : combo;
+        return string.Equals(target, baseKey, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string PttTrackKey(string configuredHotkey, string combo)
+    {
+        if (configuredHotkey.Contains('+')) return combo.Trim();
+        int plus = combo.LastIndexOf('+');
+        return (plus >= 0 ? combo[(plus + 1)..] : combo).Trim();
+    }
+
+    private void ActivatePushToTalk(string configuredHotkey, string combo)
+    {
+        bool emit;
+        lock (_pttLock)
+        {
+            _pttReleaseTimer?.Dispose();
+            _pttReleaseTimer = null;
+            _pttHeldKeys.Add(PttTrackKey(configuredHotkey, combo));
+            emit = !_audioEngine.IsPushToTalkActive;
+            _audioEngine.SetPushToTalkActive(true);
+        }
+        if (emit)
+        {
+            _windowHost.EmitBridgeEvent("pttState", new { active = true });
+            if (CurrentSettings.MicPushToTalkCueEnabled)
+            {
+                _audioEngine.PlayMonitorCue(MonitorCue.PttOn);
+            }
+        }
+    }
+
+    private void DeactivatePushToTalk(string configuredHotkey, string combo)
+    {
+        bool immediate = false;
+        lock (_pttLock)
+        {
+            _pttHeldKeys.Remove(PttTrackKey(configuredHotkey, combo));
+            if (_pttHeldKeys.Count > 0) return;
+
+            int releaseMs = Math.Clamp(CurrentSettings.MicPushToTalkReleaseMs, 0, 1000);
+            if (releaseMs <= 0)
+            {
+                immediate = SetPttInactiveLocked();
+            }
+            else
+            {
+                _pttReleaseTimer?.Dispose();
+                _pttReleaseTimer = new System.Threading.Timer(_ => OnPttReleaseElapsed(), null, releaseMs, Timeout.Infinite);
+            }
+        }
+        if (immediate)
+        {
+            _windowHost.EmitBridgeEvent("pttState", new { active = false });
+            if (CurrentSettings.MicPushToTalkCueEnabled)
+            {
+                _audioEngine.PlayMonitorCue(MonitorCue.PttOff);
+            }
+        }
+    }
+
+    private void OnPttReleaseElapsed()
+    {
+        bool emit;
+        lock (_pttLock)
+        {
+            if (_pttHeldKeys.Count > 0) return;
+            _pttReleaseTimer?.Dispose();
+            _pttReleaseTimer = null;
+            emit = SetPttInactiveLocked();
+        }
+        if (emit)
+        {
+            _windowHost.EmitBridgeEvent("pttState", new { active = false });
+            if (CurrentSettings.MicPushToTalkCueEnabled)
+            {
+                _audioEngine.PlayMonitorCue(MonitorCue.PttOff);
+            }
+        }
+    }
+
+    private void NotifyHotkeyFeedback(string zhText, string enText, MonitorCue? cue, string accent = "accent")
+    {
+        var s = CurrentSettings;
+        if (cue.HasValue && s.HotkeyCueEnabled)
+        {
+            _audioEngine.PlayMonitorCue(cue.Value);
+        }
+        if (s.HotkeyOverlayEnabled)
+        {
+            bool isEn = s.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+            _windowHost.ShowHotkeyOverlay(isEn ? enText : zhText, accent);
+        }
+    }
+
+    private void PlayRandomFromActiveCategory()
+    {
+        var s = CurrentSettings;
+        List<SoundClip> pool;
+        string catId = s.HotkeyCategoryId;
+        lock (_stateLock)
+        {
+            pool = _library.Clips
+                .Where(c => c.CategoryId == catId)
+                .Select(c => c.Clone())
+                .ToList();
+            if (pool.Count == 0)
+            {
+                catId = "all";
+                pool = _library.Clips.Select(c => c.Clone()).ToList();
+            }
+        }
+        var picked = _randomPool.Pick($"cat:{catId}", pool);
+        if (picked is null) return;
+        try
+        {
+            var voiceId = _audioEngine.PlayClip(picked, localPreviewOnly: false);
+            if (!string.IsNullOrEmpty(voiceId)) CountPlay(picked.Id);
+            NotifyHotkeyFeedback($"随机：{picked.Name}", $"Random: {picked.Name}", cue: null, accent: "accent");
+        }
+        catch
+        {
+            // Ignore missing file during hotkey trigger
+        }
+    }
+
+    private void ResetPushToTalk()
+    {
+        bool emit;
+        lock (_pttLock)
+        {
+            _pttReleaseTimer?.Dispose();
+            _pttReleaseTimer = null;
+            _pttHeldKeys.Clear();
+            emit = SetPttInactiveLocked();
+        }
+        if (emit) _windowHost.EmitBridgeEvent("pttState", new { active = false });
+    }
+
+    private bool SetPttInactiveLocked()
+    {
+        bool wasActive = _audioEngine.IsPushToTalkActive;
+        _audioEngine.SetPushToTalkActive(false);
+        return wasActive;
     }
 
     private void SyncTrayState()
@@ -2064,5 +2332,15 @@ public sealed class WebBridgeHandler
         if (p is null || !p.Value.TryGetProperty(prop, out var el))
             throw new ArgumentException($"缺少参数: {prop}");
         return el.Deserialize<T>(JsonOptions) ?? throw new ArgumentException($"无法解析参数: {prop}");
+    }
+
+    internal static Uri ValidateExternalHttpUrl(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException("仅支持打开 http 或 https 链接。");
+        }
+        return uri;
     }
 }

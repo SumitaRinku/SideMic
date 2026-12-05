@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpDown,
   AudioLines,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
+  Dices,
+  FolderInput,
   Headphones,
   LayoutGrid,
   List,
   ListMusic,
   Play,
   Plus,
+  Repeat,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -43,13 +49,17 @@ export function SoundboardView() {
   const importClipsDialog = useVoxDeckStore((s) => s.importClipsDialog)
   const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
   const playClip = useVoxDeckStore((s) => s.playClip)
+  const updateClip = useVoxDeckStore((s) => s.updateClip)
   const duplicateClip = useVoxDeckStore((s) => s.duplicateClip)
+  const reorderClips = useVoxDeckStore((s) => s.reorderClips)
   const deleteClip = useVoxDeckStore((s) => s.deleteClip)
   const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const startPlaylist = useVoxDeckStore((s) => s.startPlaylist)
 
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; clip: SoundClip } | null>(null)
+  const [showMoveMenu, setShowMoveMenu] = useState(false)
+  const lastRandomIdRef = useRef<string | null>(null)
   const t = useT(language)
 
   const hasVirtualMic = devices.virtualPairs.some((p) => p.renderDevice !== null)
@@ -73,6 +83,8 @@ export function SoundboardView() {
 
     return list.sort((a, b) => {
       switch (sortMode) {
+        case 'manual':
+          return (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
         case 'name':
           return a.name.localeCompare(b.name, 'zh-CN')
         case 'plays':
@@ -93,8 +105,37 @@ export function SoundboardView() {
       startClipId
     )
 
+  const playRandom = () => {
+    if (filteredClips.length === 0) return
+    const candidates =
+      filteredClips.length > 1
+        ? filteredClips.filter((c) => c.id !== lastRandomIdRef.current)
+        : filteredClips
+    const picked = candidates[Math.floor(Math.random() * candidates.length)]
+    if (!picked) return
+    lastRandomIdRef.current = picked.id
+    void playClip(picked.id, false)
+  }
+
+  const handleReorderDrop = useCallback(
+    (draggedId: string, targetId: string) => {
+      const visibleIds = filteredClips.map((c) => c.id)
+      const from = visibleIds.indexOf(draggedId)
+      const to = visibleIds.indexOf(targetId)
+      if (from < 0 || to < 0 || from === to) return
+      visibleIds.splice(from, 1)
+      visibleIds.splice(to, 0, draggedId)
+      const visibleSet = new Set(visibleIds)
+      const restIds = clips.filter((c) => !visibleSet.has(c.id)).map((c) => c.id)
+      if (sortMode !== 'manual') setSortMode('manual')
+      void reorderClips([...visibleIds, ...restIds])
+    },
+    [filteredClips, clips, sortMode, setSortMode, reorderClips],
+  )
+
   const handleContextMenu = useCallback((e: React.MouseEvent, clip: SoundClip) => {
     e.preventDefault()
+    setShowMoveMenu(false)
     setCtxMenu({ x: e.clientX, y: e.clientY, clip })
   }, [])
 
@@ -141,15 +182,26 @@ export function SoundboardView() {
               {t.soundsCount(filteredClips.length)}
             </span>
             {filteredClips.length > 1 && (
-              <button
-                type="button"
-                onClick={() => playAll()}
-                title={t.playAllHint}
-                className="self-center ml-1 h-7 px-2.5 rounded-md flex items-center gap-1.5 text-[12px] text-secondary hover:text-primary hover-surface cursor-pointer"
-              >
-                <ListMusic className="w-3.5 h-3.5" />
-                <span>{t.playAll}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => playAll()}
+                  title={t.playAllHint}
+                  className="self-center ml-1 h-7 px-2.5 rounded-md flex items-center gap-1.5 text-[12px] text-secondary hover:text-primary hover-surface cursor-pointer"
+                >
+                  <ListMusic className="w-3.5 h-3.5" />
+                  <span>{t.playAll}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={playRandom}
+                  title={t.playRandomHint}
+                  className="self-center h-7 px-2.5 rounded-md flex items-center gap-1.5 text-[12px] text-secondary hover:text-primary hover-surface cursor-pointer"
+                >
+                  <Dices className="w-3.5 h-3.5" />
+                  <span>{t.playRandom}</span>
+                </button>
+              </>
             )}
           </div>
 
@@ -172,6 +224,7 @@ export function SoundboardView() {
               className="w-[132px]"
             >
               <option value="recent">{t.sortRecent}</option>
+              <option value="manual">{t.sortManual}</option>
               <option value="name">{t.sortName}</option>
               <option value="plays">{t.sortPlays}</option>
               <option value="duration">{t.sortDuration}</option>
@@ -277,6 +330,7 @@ export function SoundboardView() {
                 viewMode="grid"
                 showWaveform={showPadWaveforms}
                 onContextMenu={handleContextMenu}
+                onReorderDrop={handleReorderDrop}
               />
             ))}
           </div>
@@ -289,6 +343,7 @@ export function SoundboardView() {
                 viewMode="list"
                 showWaveform={showPadWaveforms}
                 onContextMenu={handleContextMenu}
+                onReorderDrop={handleReorderDrop}
               />
             ))}
           </div>
@@ -299,11 +354,11 @@ export function SoundboardView() {
       {ctxMenu && (
         <div
           style={{
-            left: Math.min(ctxMenu.x, window.innerWidth - 212),
-            top: Math.min(ctxMenu.y, window.innerHeight - 262),
+            left: Math.max(8, Math.min(ctxMenu.x, window.innerWidth - 220)),
+            top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - (showMoveMenu ? 420 : 350))),
             boxShadow: 'var(--shadow-pop)',
           }}
-          className="fixed z-50 w-[200px] p-1 rounded-[10px] bg-elevated"
+          className="fixed z-50 w-[208px] p-1 rounded-[10px] bg-elevated"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted truncate">{ctxMenu.clip.name}</div>
@@ -342,6 +397,68 @@ export function SoundboardView() {
               <span>{t.playFromHere}</span>
             </button>
           )}
+          <div className="my-1 mx-1 border-t border-subtle" />
+          <button
+            type="button"
+            onClick={() => {
+              void updateClip({ ...ctxMenu.clip, favorite: !ctxMenu.clip.favorite })
+              setCtxMenu(null)
+            }}
+            className={menuItem}
+          >
+            <Star className={`w-3.5 h-3.5 ${ctxMenu.clip.favorite ? 'text-warning fill-current' : 'text-secondary'}`} />
+            <span>{ctxMenu.clip.favorite ? t.favoriteRemove : t.favoriteAdd}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void updateClip({ ...ctxMenu.clip, loop: !ctxMenu.clip.loop })
+              setCtxMenu(null)
+            }}
+            className={menuItem}
+          >
+            <Repeat className={`w-3.5 h-3.5 ${ctxMenu.clip.loop ? 'text-accent' : 'text-secondary'}`} />
+            <span className="flex-1 text-left">{ctxMenu.clip.loop ? t.loopOff : t.loopOn}</span>
+            {ctxMenu.clip.loop && <Check className="w-3.5 h-3.5 text-accent" />}
+          </button>
+          {categories.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowMoveMenu((v) => !v)}
+                className={menuItem}
+              >
+                <FolderInput className="w-3.5 h-3.5 text-secondary" />
+                <span className="flex-1 text-left">{t.moveToCategory}</span>
+                {showMoveMenu ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
+              </button>
+              {showMoveMenu && (
+                <div className="pl-2 pr-0.5 py-0.5 max-h-[140px] overflow-y-auto flex flex-col gap-0.5">
+                  {categories.map((cat) => {
+                    const current = ctxMenu.clip.categoryId === cat.id
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          if (!current) {
+                            void updateClip({ ...ctxMenu.clip, categoryId: cat.id, color: cat.color })
+                          }
+                          setCtxMenu(null)
+                        }}
+                        className="w-full h-7 px-2 rounded-md flex items-center gap-2 text-[12px] text-primary hover-surface cursor-pointer"
+                      >
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                        <span className="flex-1 text-left truncate">{cat.name}</span>
+                        {current && <Check className="w-3 h-3 text-accent shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </>
+          )}
+          <div className="my-1 mx-1 border-t border-subtle" />
           <button
             type="button"
             onClick={() => {

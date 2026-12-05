@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Download, FolderOpen, Loader2, Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Download, FolderOpen, Loader2, Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { api, bridge } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
 import { useT } from '../i18n/translations'
@@ -7,7 +7,7 @@ import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { AppSettings, CustomModelInfo, GsvImportRequest, GsvStatus, NeuralPackState, TtsRole, TtsVoice } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { Row, Section, Select, SliderRow } from './ui'
-import { engineLabel, formatMb, roleSummary, useTtsVoices, voiceDisplayName, voiceLanguage } from './tts'
+import { engineLabel, formatMb, roleSummary, splitVoices, useTtsVoices, voiceDisplayName, voiceLanguage } from './tts'
 
 type T = ReturnType<typeof useT>
 type Tab = 'voice' | 'roles' | 'sources'
@@ -26,6 +26,7 @@ export function TtsSettings() {
   const [previewing, setPreviewing] = useState<string | null>(null)
   const [engine, setEngine] = useState('all')
   const [gender, setGender] = useState('all')
+  const [showAllVoices, setShowAllVoices] = useState(false)
   const [tab, setTabState] = useState<Tab>(lastTab)
   const setTab = (next: Tab) => {
     lastTab = next
@@ -57,13 +58,51 @@ export function TtsSettings() {
   }
 
   const engines = useMemo(() => [...new Set(voices.map((v) => v.engine))], [voices])
-  const shown = voices.filter((v) => (engine === 'all' || v.engine === engine) && (gender === 'all' || v.gender === gender))
+  const shown = useMemo(
+    () => voices.filter((v) => (engine === 'all' || v.engine === engine) && (gender === 'all' || v.gender === gender)),
+    [voices, engine, gender],
+  )
+  const { featured, more } = useMemo(() => splitVoices(shown, effectiveId), [shown, effectiveId])
   const genderLabel = (g: string) => (g === 'Female' ? t.ttsFemale : g === 'Male' ? t.ttsMale : '')
   const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
   const anyNeural = packs.some((p) => p.installed) || customCount > 0
   // An imported model with one voice is named after the model: say where it came from instead.
   const source = (v: TtsVoice) =>
     v.engine === 'custom' ? (v.name === v.model ? t.ttsImportedEngine : (v.model ?? '')) : engineLabel(v.engine)
+  const renderVoiceRow = (v: TtsVoice) => {
+    const selected = v.id === effectiveId
+    return (
+      <div
+        key={v.id}
+        role="radio"
+        aria-checked={selected}
+        tabIndex={0}
+        onClick={() => tune({ ttsVoiceId: v.id }, true)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tune({ ttsVoiceId: v.id }, true)}
+        className={`flex items-center gap-3 min-h-9 px-2 -mx-2 rounded-md cursor-pointer ${
+          selected ? 'bg-[var(--bg-hover)]' : 'hover-surface'
+        }`}
+      >
+        <span className="w-4 shrink-0 text-accent">{selected && <Check className="w-3.5 h-3.5" />}</span>
+        <span className="text-[13px] text-primary">{voiceDisplayName(v, t)}</span>
+        <span className="text-[12px] text-muted truncate">
+          {[source(v), genderLabel(v.gender), voiceLanguage(v, settings.language)].filter(Boolean).join(' · ')}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            void preview(v.id)
+          }}
+          disabled={previewing !== null}
+          title={`${t.ttsPreview} · ${t.ttsPreviewHint}`}
+          className="ml-auto icon-btn"
+        >
+          {previewing === v.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+    )
+  }
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'voice', label: t.ttsTabVoice },
@@ -125,7 +164,16 @@ export function TtsSettings() {
                   {engines.length > 1 && (
                     <div className="seg">
                       {['all', ...engines].map((e) => (
-                        <button key={e} type="button" className="seg-item" data-active={engine === e} onClick={() => setEngine(e)}>
+                        <button
+                          key={e}
+                          type="button"
+                          className="seg-item"
+                          data-active={engine === e}
+                          onClick={() => {
+                            setEngine(e)
+                            setShowAllVoices(false)
+                          }}
+                        >
                           {e === 'all' ? t.ttsAllEngines : engineLabel(e, t.ttsImportedEngine)}
                         </button>
                       ))}
@@ -138,43 +186,24 @@ export function TtsSettings() {
                       </button>
                     ))}
                   </div>
-                  <span className="ml-auto text-[12px] text-muted tnum">{t.ttsVoiceCount(shown.length)}</span>
+                  <span className="ml-auto text-[12px] text-muted tnum">
+                    {!showAllVoices && more.length > 0 ? t.ttsVoiceCountCollapsed(featured.length, shown.length) : t.ttsVoiceCount(shown.length)}
+                  </span>
                 </div>
                 <div className="max-h-[280px] overflow-y-auto -mx-2 px-2 flex flex-col" role="radiogroup" aria-label={t.ttsVoice}>
-                  {shown.map((v) => {
-                    const selected = v.id === effectiveId
-                    return (
-                      <div
-                        key={v.id}
-                        role="radio"
-                        aria-checked={selected}
-                        tabIndex={0}
-                        onClick={() => tune({ ttsVoiceId: v.id }, true)}
-                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tune({ ttsVoiceId: v.id }, true)}
-                        className={`flex items-center gap-3 min-h-9 px-2 -mx-2 rounded-md cursor-pointer ${
-                          selected ? 'bg-[var(--bg-hover)]' : 'hover-surface'
-                        }`}
-                      >
-                        <span className="w-4 shrink-0 text-accent">{selected && <Check className="w-3.5 h-3.5" />}</span>
-                        <span className="text-[13px] text-primary">{voiceDisplayName(v, t)}</span>
-                        <span className="text-[12px] text-muted truncate">
-                          {[source(v), genderLabel(v.gender), voiceLanguage(v, settings.language)].filter(Boolean).join(' · ')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void preview(v.id)
-                          }}
-                          disabled={previewing !== null}
-                          title={`${t.ttsPreview} · ${t.ttsPreviewHint}`}
-                          className="ml-auto icon-btn"
-                        >
-                          {previewing === v.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    )
-                  })}
+                  {featured.map(renderVoiceRow)}
+                  {more.length > 0 && (
+                    <button
+                      type="button"
+                      aria-expanded={showAllVoices}
+                      onClick={() => setShowAllVoices((v) => !v)}
+                      className="flex items-center gap-2 min-h-8 px-2 -mx-2 mt-1 rounded-md text-[12px] text-secondary hover:text-primary hover-surface cursor-pointer"
+                    >
+                      {showAllVoices ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
+                      <span>{showAllVoices ? t.ttsFewerVoices : t.ttsMoreVoices(more.length)}</span>
+                    </button>
+                  )}
+                  {showAllVoices && more.map(renderVoiceRow)}
                 </div>
               </>
             )}

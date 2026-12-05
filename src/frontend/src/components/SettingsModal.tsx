@@ -1,15 +1,21 @@
 import { useState } from 'react'
 import {
   AudioLines,
+  Bug,
+  Check,
+  Copy,
   Download,
+  ExternalLink,
   FolderUp,
   Info,
   Keyboard,
   MessageSquareText,
   RefreshCw,
   RotateCcw,
+  Scale,
   Settings2,
   Smartphone,
+  Tag,
 } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
@@ -21,6 +27,28 @@ import { RemoteSettings } from './RemoteSettings'
 import { TtsSettings } from './TtsSettings'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
+import { VoxDeckLogo } from './VoxDeckLogo'
+
+const REPO_URL = 'https://github.com/SumitaRinku/VoxDeck'
+const RELEASES_URL = `${REPO_URL}/releases`
+const ISSUES_URL = `${REPO_URL}/issues`
+const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`
+
+function GitHubIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" />
+    </svg>
+  )
+}
+
+function openExternal(url: string) {
+  if (typeof window !== 'undefined' && (window as { chrome?: { webview?: unknown } }).chrome?.webview) {
+    void callSafe(api.openExternalUrl(url))
+    return
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
 
 type Page = 'general' | 'hotkeys' | 'audio' | 'tts' | 'remote' | 'about'
 
@@ -44,10 +72,22 @@ export function SettingsModal() {
 
   const [includeAudioInBackup, setIncludeAudioInBackup] = useState(true)
   const [normalizingAll, setNormalizingAll] = useState(false)
+  const [copiedRepo, setCopiedRepo] = useState(false)
   const [page, setPageState] = useState<Page>(lastPage)
   const setPage = (p: Page) => {
     lastPage = p
     setPageState(p)
+  }
+
+  const handleCopyRepo = async () => {
+    try {
+      await navigator.clipboard.writeText(REPO_URL)
+      setCopiedRepo(true)
+      showToast(t.copiedLink)
+      window.setTimeout(() => setCopiedRepo(false), 1800)
+    } catch {
+      openExternal(REPO_URL)
+    }
   }
 
   if (!show) return null
@@ -167,6 +207,52 @@ export function SettingsModal() {
                   onChange={(toggleMicMuteHotkey) => void updateSettings({ toggleMicMuteHotkey }, true)}
                 />
               </Row>
+              <Row label={t.micMode}>
+                <div className="seg">
+                  <button
+                    type="button"
+                    data-active={settings.micInputMode !== 'PushToTalk'}
+                    onClick={() => void updateSettings({ micInputMode: 'Open' }, true)}
+                    className="seg-item"
+                  >
+                    {t.micModeOpen}
+                  </button>
+                  <button
+                    type="button"
+                    data-active={settings.micInputMode === 'PushToTalk'}
+                    onClick={() => void updateSettings({ micInputMode: 'PushToTalk' }, true)}
+                    className="seg-item"
+                  >
+                    {t.micModePtt}
+                  </button>
+                </div>
+              </Row>
+              <Row label={t.hkMicPtt} hint={t.hkMicPttHint}>
+                <HotkeyInput
+                  value={settings.micPushToTalkHotkey}
+                  onChange={(micPushToTalkHotkey) => void updateSettings({ micPushToTalkHotkey }, true)}
+                />
+              </Row>
+              {settings.micInputMode === 'PushToTalk' && (
+                <>
+                  <SliderRow
+                    label={t.micPttRelease}
+                    hint={t.micPttReleaseHint}
+                    value={settings.micPushToTalkReleaseMs}
+                    min={0}
+                    max={500}
+                    step={25}
+                    format={(v) => `${v} ms`}
+                    onChange={(micPushToTalkReleaseMs) => void updateSettings({ micPushToTalkReleaseMs }, true)}
+                  />
+                  <Row label={t.micPttCue} hint={t.micPttCueHint}>
+                    <Toggle
+                      checked={settings.micPushToTalkCueEnabled}
+                      onChange={(micPushToTalkCueEnabled) => void updateSettings({ micPushToTalkCueEnabled }, true)}
+                    />
+                  </Row>
+                </>
+              )}
               <Row label={t.hkSoundboardMute}>
                 <HotkeyInput
                   value={settings.toggleSoundboardMuteHotkey}
@@ -185,10 +271,34 @@ export function SettingsModal() {
                   onChange={(previousCategoryHotkey) => void updateSettings({ previousCategoryHotkey }, true)}
                 />
               </Row>
+              <Row label={t.hkPlayRandom} hint={t.hkPlayRandomHint}>
+                <HotkeyInput
+                  value={settings.playRandomHotkey}
+                  onChange={(playRandomHotkey) => void updateSettings({ playRandomHotkey }, true)}
+                />
+              </Row>
               <Row label={t.scopeHotkeys} hint={t.scopeHotkeysHint}>
                 <Toggle
                   checked={settings.scopeHotkeysToCategory}
                   onChange={(scopeHotkeysToCategory) => void updateSettings({ scopeHotkeysToCategory }, true)}
+                />
+              </Row>
+              <Row label={t.randomizeSharedHotkeys} hint={t.randomizeSharedHotkeysHint}>
+                <Toggle
+                  checked={settings.randomizeSharedHotkeys}
+                  onChange={(randomizeSharedHotkeys) => void updateSettings({ randomizeSharedHotkeys }, true)}
+                />
+              </Row>
+              <Row label={t.hotkeyOverlay} hint={t.hotkeyOverlayHint}>
+                <Toggle
+                  checked={settings.hotkeyOverlayEnabled}
+                  onChange={(hotkeyOverlayEnabled) => void updateSettings({ hotkeyOverlayEnabled }, true)}
+                />
+              </Row>
+              <Row label={t.hotkeyCue} hint={t.hotkeyCueHint}>
+                <Toggle
+                  checked={settings.hotkeyCueEnabled}
+                  onChange={(hotkeyCueEnabled) => void updateSettings({ hotkeyCueEnabled }, true)}
                 />
               </Row>
             </Section>
@@ -267,7 +377,37 @@ export function SettingsModal() {
         {page === 'remote' && <RemoteSettings />}
         {page === 'about' && (
           <>
-            <Section title={t.aboutUpdates}>
+            <div className="px-5 py-5 border-b border-subtle bg-[linear-gradient(180deg,var(--accent-soft)_0%,transparent_100%)]">
+              <div className="flex items-start gap-4">
+                <VoxDeckLogo className="w-14 h-14 shrink-0 drop-shadow-[0_6px_14px_rgba(234,88,12,0.28)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-[18px] font-semibold tracking-tight text-primary leading-none">VoxDeck</h3>
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-elevated border border-strong text-secondary tnum">
+                      {updateState.currentVersion ? `v${updateState.currentVersion}` : 'dev'}
+                    </span>
+                  </div>
+                  <p className="text-[12.5px] text-secondary mt-1.5 leading-snug">{t.aboutTagline}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => openExternal(REPO_URL)} className="btn btn-outline h-7 px-2.5 text-[12px]">
+                      <GitHubIcon className="w-3.5 h-3.5" />
+                      <span>{t.openGithub}</span>
+                      <ExternalLink className="w-3 h-3 text-muted" />
+                    </button>
+                    <button type="button" onClick={() => openExternal(RELEASES_URL)} className="btn btn-outline h-7 px-2.5 text-[12px]">
+                      <Tag className="w-3.5 h-3.5 text-secondary" />
+                      <span>{t.releaseNotes}</span>
+                    </button>
+                    <button type="button" onClick={() => openExternal(ISSUES_URL)} className="btn btn-ghost h-7 px-2.5 text-[12px]">
+                      <Bug className="w-3.5 h-3.5" />
+                      <span>{t.reportIssue}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <Section title={t.updates}>
               <Row
                 label={`${t.version} ${updateState.currentVersion || '—'}`}
                 hint={
@@ -317,6 +457,48 @@ export function SettingsModal() {
                   <FolderUp className="w-3.5 h-3.5" />
                   <span>{t.importBackup}</span>
                 </button>
+              </div>
+            </Section>
+
+            <Section title={t.legalAndLinks}>
+              <Row label={t.repositoryLabel}>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openExternal(REPO_URL)}
+                    className="inline-flex items-center gap-1 font-mono text-[12px] text-accent hover:underline cursor-pointer"
+                  >
+                    <span>github.com/SumitaRinku/VoxDeck</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyRepo()}
+                    title={REPO_URL}
+                    className="icon-btn w-7 h-7"
+                  >
+                    {copiedRepo ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </Row>
+              <Row label={t.licenseLabel} hint={t.licenseValue}>
+                <button
+                  type="button"
+                  onClick={() => openExternal(LICENSE_URL)}
+                  className="inline-flex items-center gap-1 text-[12px] text-secondary hover:text-primary hover:underline cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  <span>{t.viewLicense}</span>
+                </button>
+              </Row>
+              <Row label={t.builtWith}>
+                <span className="text-[11.5px] text-muted text-right">
+                  .NET 10 · WebView2 · React · NAudio · SoundTouch · Velopack · sherpa-onnx
+                </span>
+              </Row>
+              <div className="pt-2.5 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-[11.5px] text-muted">
+                <span>Copyright © 2026 SumitaRinku</span>
+                <span className="font-mono">GPL-2.0-only + LICENSE.EXCEPTION</span>
               </div>
             </Section>
           </>

@@ -7,17 +7,44 @@ type VoiceList = { voices: TtsVoice[]; effectiveVoiceId: string }
 let cache: VoiceList | null = null
 let loading: Promise<VoiceList> | null = null
 
+const RECOMMENDED_KOKORO = new Set(['zf_001', 'zf_002', 'zf_086', 'zm_009', 'zm_010', 'zm_029', 'af_maple'])
+const RECOMMENDED_AISHELL3 = new Set(['SSB0009', 'SSB0033', 'SSB0057', 'SSB0073', 'SSB0139', 'SSB0241'])
+
+/** Built-in neural packs ship 100+ speakers; keep a balanced handful up front and tuck the rest away. */
+export function isRecommendedVoice(v: TtsVoice) {
+  if (v.engine === 'kokoro') return RECOMMENDED_KOKORO.has(v.name)
+  if (v.engine === 'aishell3') return RECOMMENDED_AISHELL3.has(v.name)
+  return true
+}
+
+export function splitVoices(voices: TtsVoice[], selectedId: string) {
+  const featured: TtsVoice[] = []
+  const more: TtsVoice[] = []
+  for (const v of voices) {
+    if (isRecommendedVoice(v) || v.id === selectedId) featured.push(v)
+    else more.push(v)
+  }
+  return { featured, more }
+}
+
 const devVoices: TtsVoice[] = [
   { id: 'dev-huihui', name: 'Microsoft Huihui', language: 'zh-CN', gender: 'Female', engine: 'windows' },
   { id: 'dev-kangkang', name: 'Microsoft Kangkang', language: 'zh-CN', gender: 'Male', engine: 'windows' },
   { id: 'dev-yaoyao', name: 'Microsoft Yaoyao', language: 'zh-CN', gender: 'Female', engine: 'windows' },
   { id: 'dev-zira', name: 'Microsoft Zira Desktop', language: 'en-US', gender: 'Female', engine: 'windows' },
-  ...['af_maple', 'af_sol', 'bf_vale', 'zf_001', 'zf_002', 'zf_086', 'zm_009', 'zm_010', 'zm_100'].map((name, i) => ({
+  ...['af_maple', 'af_sol', 'bf_vale', 'zf_001', 'zf_002', 'zf_086', 'zm_009', 'zm_010', 'zm_029', 'zm_100'].map((name, i) => ({
     id: `neural:kokoro:${i}`,
     name,
     language: name.startsWith('z') ? 'zh-CN' : 'en-US',
     gender: name[1] === 'm' ? 'Male' : 'Female',
     engine: 'kokoro',
+  })),
+  ...['SSB0005', 'SSB0009', 'SSB0073'].map((name, i) => ({
+    id: `neural:aishell3:${i}`,
+    name,
+    language: 'zh-CN',
+    gender: '',
+    engine: 'aishell3',
   })),
   { id: 'neural:custom-dev1:0', name: 'zh_CN-xiao_ya-medium-int8', language: '', gender: '', engine: 'custom', model: 'zh_CN-xiao_ya-medium-int8' },
 ]

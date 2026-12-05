@@ -5,7 +5,7 @@ import { callSafe } from '../lib/bridgeCall'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import { Select } from './ui'
-import { useTtsVoices, voiceDisplayName, voiceSource } from './tts'
+import { splitVoices, useTtsVoices, voiceDisplayName, voiceSource } from './tts'
 
 /**
  * Type a line, the other side hears it: a strip above the mixer dock. The TTS hotkey brings the window
@@ -26,6 +26,7 @@ export function TtsBar() {
   const t = useT(language)
   const { voices, effectiveId } = useTtsVoices(voiceId)
   const currentVoice = voices.find((v) => v.id === effectiveId)
+  const quickVoices = splitVoices(voices, effectiveId).featured
 
   const [text, setText] = useState('')
   const [busy, setBusy] = useState<'speak' | 'save' | null>(null)
@@ -100,7 +101,7 @@ export function TtsBar() {
             )}
           </Select>
         ) : (
-          voices.length > 1 && (
+          quickVoices.length > 1 && (
             <Select
               size="sm"
               value={effectiveId}
@@ -108,7 +109,7 @@ export function TtsBar() {
               title={t.ttsVoice}
               className="w-[140px] shrink-0"
             >
-              {voices.map((v) => (
+              {quickVoices.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.engine === 'windows' || (v.engine === 'custom' && v.name === v.model)
                     ? voiceDisplayName(v, t)

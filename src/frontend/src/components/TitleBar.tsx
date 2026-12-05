@@ -4,19 +4,7 @@ import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import { downloadRatio } from './UpdateProgress'
-
-function LogoMark() {
-  return (
-    <div className="w-6 h-6 rounded-[7px] bg-[var(--accent)] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
-      <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 text-white" fill="currentColor" aria-hidden>
-        <rect x="2" y="6" width="2" height="4" rx="1" />
-        <rect x="5.5" y="3.5" width="2" height="9" rx="1" />
-        <rect x="9" y="5" width="2" height="6" rx="1" />
-        <rect x="12.5" y="7" width="1.6" height="2" rx="0.8" />
-      </svg>
-    </div>
-  )
-}
+import { VoxDeckLogo } from './VoxDeckLogo'
 
 /** Device names carry the driver in parentheses, which is redundant next to the health dot. */
 function shortDeviceName(name: string | undefined): string | undefined {
@@ -78,7 +66,7 @@ export function TitleBar() {
       />
 
       <div className="flex items-center gap-3 min-w-0">
-        <LogoMark />
+        <VoxDeckLogo className="w-6 h-6 shrink-0" />
         <span className="font-semibold tracking-tight text-[13.5px] text-primary">VoxDeck</span>
 
         <div className="w-px h-4 bg-[var(--border-strong)] mx-1" />

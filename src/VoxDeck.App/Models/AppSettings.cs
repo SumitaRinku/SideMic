@@ -29,6 +29,13 @@ public enum CloseBehavior
     Exit
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum MicInputMode
+{
+    Open,
+    PushToTalk
+}
+
 public sealed class AppSettings
 {
     public string? TargetVirtualMicId { get; set; }
@@ -39,6 +46,10 @@ public sealed class AppSettings
     public bool MicPassthroughEnabled { get; set; } = true;
     public float MicGainDb { get; set; } = 0f;
     public bool MicMuted { get; set; } = false;
+    public MicInputMode MicInputMode { get; set; } = MicInputMode.Open;
+    public string MicPushToTalkHotkey { get; set; } = string.Empty;
+    public int MicPushToTalkReleaseMs { get; set; } = 200;
+    public bool MicPushToTalkCueEnabled { get; set; } = true;
 
     public bool NoiseGateEnabled { get; set; } = true;
     public float NoiseGateThresholdDb { get; set; } = -45f;
@@ -76,6 +87,10 @@ public sealed class AppSettings
     public string StopAllHotkey { get; set; } = "Ctrl+Shift+S";
     public string ToggleMicMuteHotkey { get; set; } = string.Empty;
     public string ToggleSoundboardMuteHotkey { get; set; } = string.Empty;
+    public string PlayRandomHotkey { get; set; } = string.Empty;
+    public bool RandomizeSharedHotkeys { get; set; } = true;
+    public bool HotkeyOverlayEnabled { get; set; } = true;
+    public bool HotkeyCueEnabled { get; set; } = true;
 
     /// <summary>Hotkeys that step through categories ("pages"), like flipping pages of a key layout.</summary>
     public string NextCategoryHotkey { get; set; } = string.Empty;

@@ -28,6 +28,7 @@ import { formatSec } from '../lib/format'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { TransitionMode } from '../types/voxdeck'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
+import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
 import { PrecisionSlider } from './PrecisionSlider'
 import { Select } from './Select'
@@ -188,6 +189,7 @@ const percentSlider = {
  */
 const MixerChannels = memo(function MixerChannels() {
   const s = useVoxDeckStore((st) => st.settings)
+  const pttActive = useVoxDeckStore((st) => st.pttActive)
   const browserIsOpen = useVoxDeckStore((st) => st.browserState.isOpen)
   const updateSettings = useVoxDeckStore((st) => st.updateSettings)
   const setShowMusicModal = useVoxDeckStore((st) => st.setShowMusicModal)
@@ -208,9 +210,10 @@ const MixerChannels = memo(function MixerChannels() {
   )
 
   const sliderTitles = { decreaseTitle: t.decrease, increaseTitle: t.increase, readoutTitle: t.clickToEditValue }
+  const isPtt = s.micInputMode === 'PushToTalk'
   const micOn = !s.micMuted && s.micPassthroughEnabled
   const soundOptionsActive = s.transitionMode !== 'None' || s.musicPreset !== 'Off' || s.duckingEnabled
-  const micOptionsActive = !s.micPassthroughEnabled
+  const micOptionsActive = !s.micPassthroughEnabled || isPtt
 
   const MicTrigger = OptionsButton({ title: t.micOptions, active: micOptionsActive })
   const SoundTrigger = OptionsButton({ title: t.soundOptions, active: soundOptionsActive })
@@ -220,7 +223,15 @@ const MixerChannels = memo(function MixerChannels() {
       <section className="min-w-0">
         <div className="grid grid-cols-3 gap-2">
           <Channel
-            icon={micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+            icon={
+              !micOn ? (
+                <MicOff className="w-3.5 h-3.5" />
+              ) : isPtt ? (
+                <Mic className={`w-3.5 h-3.5 ${pttActive ? 'text-accent' : 'text-muted'}`} />
+              ) : (
+                <Mic className="w-3.5 h-3.5" />
+              )
+            }
             label={t.micChannel}
             on={micOn}
             toggleTitle={micOn ? t.clickToMute : t.clickToUnmute}
@@ -232,34 +243,95 @@ const MixerChannels = memo(function MixerChannels() {
             }
             meter="mic"
             options={
-              <Popover width={280} trigger={MicTrigger}>
-                <div className="section-label mb-1">{t.micOptions}</div>
-                <OptionRow label={t.micMixLabel}>
-                  <Toggle
-                    checked={s.micPassthroughEnabled}
-                    onChange={(micPassthroughEnabled) => void updateSettings({ micPassthroughEnabled }, true)}
-                  />
-                </OptionRow>
-                <OptionRow label={t.noiseGate}>
-                  <Toggle
-                    checked={s.noiseGateEnabled}
-                    onChange={(noiseGateEnabled) => void updateSettings({ noiseGateEnabled }, true)}
-                  />
-                </OptionRow>
-                {s.noiseGateEnabled && (
-                  <>
-                    <div className="text-[11.5px] text-muted mt-1">{t.gateThreshold}</div>
-                    <OptionSlider
-                      value={s.noiseGateThresholdDb}
-                      min={-70}
-                      max={-20}
-                      step={1}
-                      format={(v) => `${v} dB`}
-                      onChange={live('noiseGateThresholdDb')}
-                    />
-                  </>
+              <div className="flex items-center gap-1 shrink-0">
+                {isPtt && micOn && (
+                  <span
+                    title={t.micPttLiveTitle(s.micPushToTalkHotkey)}
+                    className={`h-5 px-1.5 rounded text-[10.5px] font-medium inline-flex items-center gap-1 border ${
+                      pttActive
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-accent'
+                        : 'border-subtle text-muted'
+                    }`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${pttActive ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`} />
+                    {t.micPttBadge}
+                  </span>
                 )}
-              </Popover>
+                <Popover width={296} trigger={MicTrigger}>
+                  <div className="section-label mb-1">{t.micOptions}</div>
+                  <OptionRow label={t.micMixLabel}>
+                    <Toggle
+                      checked={s.micPassthroughEnabled}
+                      onChange={(micPassthroughEnabled) => void updateSettings({ micPassthroughEnabled }, true)}
+                    />
+                  </OptionRow>
+                  <OptionRow label={t.micMode}>
+                    <div className="seg">
+                      <button
+                        type="button"
+                        data-active={!isPtt}
+                        onClick={() => void updateSettings({ micInputMode: 'Open' }, true)}
+                        className="seg-item whitespace-nowrap"
+                      >
+                        {t.micModeOpen}
+                      </button>
+                      <button
+                        type="button"
+                        data-active={isPtt}
+                        onClick={() => void updateSettings({ micInputMode: 'PushToTalk' }, true)}
+                        className="seg-item whitespace-nowrap"
+                      >
+                        {t.micModePtt}
+                      </button>
+                    </div>
+                  </OptionRow>
+                  {isPtt && (
+                    <>
+                      <OptionRow label={t.hkMicPtt}>
+                        <HotkeyInput
+                          width={128}
+                          value={s.micPushToTalkHotkey}
+                          onChange={(micPushToTalkHotkey) => void updateSettings({ micPushToTalkHotkey }, true)}
+                        />
+                      </OptionRow>
+                      <div className="text-[11.5px] text-muted mt-1">{t.micPttRelease}</div>
+                      <OptionSlider
+                        value={s.micPushToTalkReleaseMs}
+                        min={0}
+                        max={500}
+                        step={25}
+                        format={(v) => `${v} ms`}
+                        onChange={(micPushToTalkReleaseMs) => void updateSettings({ micPushToTalkReleaseMs }, true)}
+                      />
+                      <OptionRow label={t.micPttCue}>
+                        <Toggle
+                          checked={s.micPushToTalkCueEnabled}
+                          onChange={(micPushToTalkCueEnabled) => void updateSettings({ micPushToTalkCueEnabled }, true)}
+                        />
+                      </OptionRow>
+                    </>
+                  )}
+                  <OptionRow label={t.noiseGate}>
+                    <Toggle
+                      checked={s.noiseGateEnabled}
+                      onChange={(noiseGateEnabled) => void updateSettings({ noiseGateEnabled }, true)}
+                    />
+                  </OptionRow>
+                  {s.noiseGateEnabled && (
+                    <>
+                      <div className="text-[11.5px] text-muted mt-1">{t.gateThreshold}</div>
+                      <OptionSlider
+                        value={s.noiseGateThresholdDb}
+                        min={-70}
+                        max={-20}
+                        step={1}
+                        format={(v) => `${v} dB`}
+                        onChange={live('noiseGateThresholdDb')}
+                      />
+                    </>
+                  )}
+                </Popover>
+              </div>
             }
           >
             <PrecisionSlider

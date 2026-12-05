@@ -34,7 +34,10 @@ export function ClipEditorDrawer() {
   const language = useVoxDeckStore((s) => s.settings.language)
   const stopAllHotkey = useVoxDeckStore((s) => s.settings.stopAllHotkey)
   const toggleMicMuteHotkey = useVoxDeckStore((s) => s.settings.toggleMicMuteHotkey)
+  const micPushToTalkHotkey = useVoxDeckStore((s) => s.settings.micPushToTalkHotkey)
   const toggleSoundboardMuteHotkey = useVoxDeckStore((s) => s.settings.toggleSoundboardMuteHotkey)
+  const playRandomHotkey = useVoxDeckStore((s) => s.settings.playRandomHotkey)
+  const randomizeSharedHotkeys = useVoxDeckStore((s) => s.settings.randomizeSharedHotkeys)
   const nextCategoryHotkey = useVoxDeckStore((s) => s.settings.nextCategoryHotkey)
   const previousCategoryHotkey = useVoxDeckStore((s) => s.settings.previousCategoryHotkey)
   const scopeHotkeysToCategory = useVoxDeckStore((s) => s.settings.scopeHotkeysToCategory)
@@ -113,35 +116,42 @@ export function ClipEditorDrawer() {
 
   const activeVoice = useMemo(() => activeVoices.find((v) => v.clipId === draft?.id), [activeVoices, draft?.id])
 
-  const hotkeyConflict = useMemo(() => {
-    if (!draft?.hotkey) return null
+  const sharedClips = useMemo(() => {
+    if (!draft?.hotkey) return []
     const lower = draft.hotkey.toLowerCase()
-    // With hotkeys following the category, the same key in another category is intended, not a clash.
-    const other = clips.find(
+    return clips.filter(
       (c) =>
         c.id !== draft.id &&
         c.hotkey.toLowerCase() === lower &&
         (!scopeHotkeysToCategory || c.categoryId === draft.categoryId)
     )
-    if (other) return other.name
+  }, [draft?.hotkey, draft?.id, draft?.categoryId, clips, scopeHotkeysToCategory])
+
+  const hotkeyConflict = useMemo(() => {
+    if (!draft?.hotkey) return null
+    const lower = draft.hotkey.toLowerCase()
+    // With hotkeys following the category, the same key in another category is intended, not a clash.
+    if (!randomizeSharedHotkeys && sharedClips.length > 0) return sharedClips[0].name
     const category = categories.find((c) => (c.hotkey ?? '').toLowerCase() === lower)
     if (category) return category.name
     if (stopAllHotkey.toLowerCase() === lower) return t.hkStopAll
     if (toggleMicMuteHotkey.toLowerCase() === lower) return t.hkMicMute
+    if (micPushToTalkHotkey.toLowerCase() === lower) return t.hkMicPtt
     if (toggleSoundboardMuteHotkey.toLowerCase() === lower) return t.hkSoundboardMute
+    if (playRandomHotkey.toLowerCase() === lower) return t.hkPlayRandom
     if (nextCategoryHotkey.toLowerCase() === lower) return t.hkNextPage
     if (previousCategoryHotkey.toLowerCase() === lower) return t.hkPreviousPage
     return null
   }, [
     draft?.hotkey,
-    draft?.id,
-    draft?.categoryId,
-    clips,
+    sharedClips,
+    randomizeSharedHotkeys,
     categories,
-    scopeHotkeysToCategory,
     stopAllHotkey,
     toggleMicMuteHotkey,
+    micPushToTalkHotkey,
     toggleSoundboardMuteHotkey,
+    playRandomHotkey,
     nextCategoryHotkey,
     previousCategoryHotkey,
     t,
@@ -370,14 +380,19 @@ export function ClipEditorDrawer() {
             </div>
           </Field>
 
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[12px] text-secondary">{t.hotkey}</span>
-            <HotkeyInput
-              value={draft.hotkey}
-              onChange={(hotkey) => patchDraft({ hotkey })}
-              conflictLabel={hotkeyConflict}
-              width={200}
-            />
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-[12px] text-secondary pt-1.5">{t.hotkey}</span>
+            <div className="flex flex-col items-end gap-1">
+              <HotkeyInput
+                value={draft.hotkey}
+                onChange={(hotkey) => patchDraft({ hotkey })}
+                conflictLabel={hotkeyConflict}
+                width={200}
+              />
+              {!hotkeyConflict && randomizeSharedHotkeys && sharedClips.length > 0 && (
+                <p className="text-[11.5px] text-accent">{t.hotkeySharedPool(sharedClips.length + 1)}</p>
+              )}
+            </div>
           </div>
         </div>
       </div>

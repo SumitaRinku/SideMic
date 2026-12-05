@@ -68,6 +68,7 @@ public sealed class MainForm : Form, IWindowHost
     private GlobalHotkeyService? _hotkeyService;
     private WebBridgeHandler? _bridge;
     private EmbeddedBrowser? _browser;
+    private HotkeyOverlayForm? _hotkeyOverlay;
     private readonly UpdateService _updates;
     private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     private bool _updateCheckScheduled;
@@ -176,6 +177,24 @@ public sealed class MainForm : Form, IWindowHost
         _webView.DefaultBackgroundColor = Color.FromArgb(13, 15, 18);
 
         core.WebMessageReceived += OnWebMessageReceived;
+        core.NewWindowRequested += (_, e) =>
+        {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                e.Handled = true;
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri)
+                    {
+                        UseShellExecute = true
+                    });
+                }
+                catch
+                {
+                }
+            }
+        };
         core.NavigationCompleted += (_, _) =>
         {
             _webReady = true;
@@ -406,6 +425,23 @@ public sealed class MainForm : Form, IWindowHost
         _trayIcon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info);
     }
 
+    public void ShowHotkeyOverlay(string text, string accent = "accent")
+    {
+        RunOnUiThread(() =>
+        {
+            if (IsDisposed) return;
+            _hotkeyOverlay ??= new HotkeyOverlayForm();
+            var color = accent switch
+            {
+                "success" => Color.FromArgb(63, 182, 139),
+                "danger" => Color.FromArgb(229, 83, 83),
+                "warning" => Color.FromArgb(217, 164, 58),
+                _ => Color.FromArgb(79, 151, 200)
+            };
+            _hotkeyOverlay.ShowMessage(text, color);
+        });
+    }
+
     public void MinimizeToTray()
     {
         Hide();
@@ -627,6 +663,8 @@ public sealed class MainForm : Form, IWindowHost
         {
             try { _browser?.Dispose(); } catch { }
             _browser = null;
+            try { _hotkeyOverlay?.Dispose(); } catch { }
+            _hotkeyOverlay = null;
             _bridge?.FlushPendingSaves();
             _bridge?.Shutdown();
             _hotkeyService?.Dispose();

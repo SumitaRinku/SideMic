@@ -2,11 +2,12 @@ export type PlayMode = 'Overlap' | 'Restart' | 'Exclusive' | 'Hold'
 export type TransitionMode = 'None' | 'FadeIn' | 'FadeOut' | 'FadeInOut'
 export type MusicProcessingPreset = 'Off' | 'VoiceChat' | 'Warm' | 'Clarity' | 'Custom'
 export type CloseBehavior = 'Ask' | 'MinimizeToTray' | 'Exit'
+export type MicInputMode = 'Open' | 'PushToTalk'
 export type AudioFlow = 'Render' | 'Capture'
 export type ThemeMode = 'dark' | 'light'
 export type LanguageCode = 'zh-CN' | 'en-US'
 export type ViewMode = 'grid' | 'list'
-export type SortMode = 'recent' | 'name' | 'plays' | 'duration'
+export type SortMode = 'manual' | 'recent' | 'name' | 'plays' | 'duration'
 
 export interface SoundClip {
   id: string
@@ -32,6 +33,7 @@ export interface SoundClip {
   waveformPeaks: number[]
   createdAtUtc: string
   playCount: number
+  sortOrder?: number
 }
 
 export interface Category {
@@ -51,6 +53,10 @@ export interface AppSettings {
   micPassthroughEnabled: boolean
   micGainDb: number
   micMuted: boolean
+  micInputMode: MicInputMode
+  micPushToTalkHotkey: string
+  micPushToTalkReleaseMs: number
+  micPushToTalkCueEnabled: boolean
   noiseGateEnabled: boolean
   noiseGateThresholdDb: number
   virtualOutputVolume: number
@@ -76,6 +82,10 @@ export interface AppSettings {
   stopAllHotkey: string
   toggleMicMuteHotkey: string
   toggleSoundboardMuteHotkey: string
+  playRandomHotkey: string
+  randomizeSharedHotkeys: boolean
+  hotkeyOverlayEnabled: boolean
+  hotkeyCueEnabled: boolean
   theme: ThemeMode
   language: LanguageCode
   minimizeToTray: boolean

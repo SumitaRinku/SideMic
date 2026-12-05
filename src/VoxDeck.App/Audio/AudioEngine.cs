@@ -39,10 +39,30 @@ public sealed class StereoToMultiChannelSampleProvider(ISampleProvider source, i
     }
 }
 
+public enum MonitorCue
+{
+    PttOn,
+    PttOff,
+    ToggleOn,
+    ToggleOff,
+    PageSwitch,
+    StopAll
+}
+
 public sealed class AudioEngine : IDisposable
 {
     private const int SampleRate = AudioClipDecoder.TargetSampleRate;
     private const int Channels = AudioClipDecoder.TargetChannels;
+
+    private static readonly Dictionary<MonitorCue, float[]> CueBuffers = new()
+    {
+        [MonitorCue.PttOn] = GenerateCueSamples(MonitorCue.PttOn),
+        [MonitorCue.PttOff] = GenerateCueSamples(MonitorCue.PttOff),
+        [MonitorCue.ToggleOn] = GenerateCueSamples(MonitorCue.ToggleOn),
+        [MonitorCue.ToggleOff] = GenerateCueSamples(MonitorCue.ToggleOff),
+        [MonitorCue.PageSwitch] = GenerateCueSamples(MonitorCue.PageSwitch),
+        [MonitorCue.StopAll] = GenerateCueSamples(MonitorCue.StopAll),
+    };
 
     private sealed record RoutingKey(
         string? VirtualMicId,
@@ -103,6 +123,7 @@ public sealed class AudioEngine : IDisposable
     private float _monitorVolRamp = 0.85f;
     private float _browserVolRamp = 0.85f;
     private volatile bool _duckingActive;
+    private volatile bool _pttActive;
     private volatile bool _windowVisible = true;
     private bool _hadActiveVoicesLastTick;
     private bool _disposed;
@@ -141,15 +162,29 @@ public sealed class AudioEngine : IDisposable
     public string? BrowserCaptureError => _browserProvider.LastError;
     public float GetBrowserCapturePeak() => _browserProvider.CapturedPeak;
     internal ProcessAudioLoopbackProvider BrowserProvider => _browserProvider;
+    public bool IsPushToTalkActive => _pttActive;
+
+    internal static bool IsMicEffectivelyMuted(AppSettings settings, bool pttActive) =>
+        settings.MicMuted || (settings.MicInputMode == MicInputMode.PushToTalk && !pttActive);
+
+    public void SetPushToTalkActive(bool active)
+    {
+        _pttActive = active;
+        _micProvider.Muted = IsMicEffectivelyMuted(_settings, active);
+    }
 
     public void ApplySettings(AppSettings settings)
     {
         _settings = settings;
+        if (settings.MicInputMode != MicInputMode.PushToTalk)
+        {
+            _pttActive = false;
+        }
 
         _micProvider.Enabled = settings.MicPassthroughEnabled &&
                                !string.IsNullOrWhiteSpace(settings.PhysicalMicId) &&
                                !string.Equals(settings.PhysicalMicId, settings.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase);
-        _micProvider.Muted = settings.MicMuted;
+        _micProvider.Muted = IsMicEffectivelyMuted(settings, _pttActive);
         _micProvider.GainDb = settings.MicGainDb;
         _micProvider.NoiseGateEnabled = settings.NoiseGateEnabled;
         _micProvider.NoiseGateThresholdDb = settings.NoiseGateThresholdDb;
@@ -410,6 +445,69 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    public void PlayMonitorCue(MonitorCue cue)
+    {
+        if (_disposed) return;
+        var samples = CueBuffers.GetValueOrDefault(cue) ?? GenerateCueSamples(cue);
+        double dur = samples.Length / (double)(SampleRate * Channels);
+        var cueClip = new SoundClip
+        {
+            Id = $"__cue__{cue}",
+            Name = string.Empty,
+            DurationSec = dur,
+            TrimStartSec = 0,
+            TrimEndSec = dur
+        };
+
+        var voice = new ClipPlaybackVoice(cueClip, samples, default, localPreviewOnly: true);
+        lock (_voicesLock)
+        {
+            for (int i = _localPreviewVoices.Count - 1; i >= 0; i--)
+            {
+                if (_localPreviewVoices[i].ClipId.StartsWith("__cue__", StringComparison.Ordinal))
+                {
+                    var old = _localPreviewVoices[i];
+                    _localPreviewVoices.RemoveAt(i);
+                    old.Dispose();
+                }
+            }
+            _localPreviewVoices.Add(voice);
+        }
+    }
+
+    internal static float[] GenerateCueSamples(MonitorCue cue)
+    {
+        var (f1, f2, durSec, amp) = cue switch
+        {
+            MonitorCue.PttOn => (660.0, 880.0, 0.042, 0.14f),
+            MonitorCue.PttOff => (620.0, 440.0, 0.042, 0.13f),
+            MonitorCue.ToggleOn => (587.33, 783.99, 0.056, 0.15f),
+            MonitorCue.ToggleOff => (523.25, 369.99, 0.056, 0.14f),
+            MonitorCue.PageSwitch => (740.0, 740.0, 0.032, 0.12f),
+            MonitorCue.StopAll => (520.0, 390.0, 0.065, 0.15f),
+            _ => (660.0, 660.0, 0.040, 0.13f)
+        };
+
+        int frames = Math.Max(1, (int)(SampleRate * durSec));
+        var samples = new float[frames * Channels];
+        int half = frames / 2;
+        double phase = 0;
+
+        for (int f = 0; f < frames; f++)
+        {
+            double freq = f < half ? f1 : f2;
+            phase += 2.0 * Math.PI * freq / SampleRate;
+            double progress = f / (double)(frames - 1);
+            double attack = Math.Min(1.0, (f / (double)SampleRate) / 0.004);
+            double release = Math.Min(1.0, ((frames - 1 - f) / (double)SampleRate) / 0.012);
+            double decay = Math.Exp(-progress * 2.2);
+            float sample = (float)(amp * attack * release * decay * Math.Sin(phase));
+            samples[f * 2] = sample;
+            samples[f * 2 + 1] = sample;
+        }
+        return samples;
+    }
+
     /// <param name="noTransition">
     /// Play as is, ignoring the fade-in / fade-out setting: speech must not lose its first syllable
     /// or cut the sounds already playing.
@@ -647,7 +745,8 @@ public sealed class AudioEngine : IDisposable
             }
             foreach (var v in _localPreviewVoices)
             {
-                if (!v.IsFinished) list.Add(v.ToState());
+                if (!v.IsFinished && !v.ClipId.StartsWith("__cue__", StringComparison.Ordinal))
+                    list.Add(v.ToState());
             }
             return list;
         }
@@ -703,7 +802,7 @@ public sealed class AudioEngine : IDisposable
         }
 
         float micRms = _micProvider.Rms;
-        bool speaking = _micProvider.Enabled && !s.MicMuted && micRms > AudioMath.DbToLinear(-38f);
+        bool speaking = _micProvider.Enabled && !IsMicEffectivelyMuted(s, _pttActive) && micRms > AudioMath.DbToLinear(-38f);
         float targetDuck = (s.DuckingEnabled && speaking)
             ? AudioMath.DbToLinear(Math.Clamp(s.DuckingAmountDb, -30f, 0f))
             : 1.0f;
