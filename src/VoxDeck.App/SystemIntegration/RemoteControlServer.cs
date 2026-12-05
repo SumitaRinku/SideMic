@@ -16,15 +16,26 @@ public sealed class RemoteControlServer : IDisposable
 {
     private const int MaxHeaderBytes = 16 * 1024;
     private const int MaxBodyBytes = 64 * 1024;
-    private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultIoTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultRpcTimeout = TimeSpan.FromMinutes(6);
 
     private readonly Func<string, RemoteCaller, Task<string>> _rpc;
+    private readonly TimeSpan _ioTimeout;
+    private readonly TimeSpan _rpcTimeout;
     private readonly object _sync = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private byte[] _token = [];
 
-    public RemoteControlServer(Func<string, RemoteCaller, Task<string>> rpc) => _rpc = rpc;
+    public RemoteControlServer(
+        Func<string, RemoteCaller, Task<string>> rpc,
+        TimeSpan? ioTimeout = null,
+        TimeSpan? rpcTimeout = null)
+    {
+        _rpc = rpc;
+        _ioTimeout = ioTimeout ?? DefaultIoTimeout;
+        _rpcTimeout = rpcTimeout ?? DefaultRpcTimeout;
+    }
 
     public bool Running { get; private set; }
     public int Port { get; private set; }
@@ -49,7 +60,7 @@ public sealed class RemoteControlServer : IDisposable
             }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
             {
-                Error = $"端口 {port} 已被其他程序占用，请换一个端口。";
+                Error = BackendText.L($"端口 {port} 已被其他程序占用，请换一个端口。", $"Port {port} is already in use by another app. Try another port.");
             }
             catch (Exception ex)
             {
@@ -131,17 +142,30 @@ public sealed class RemoteControlServer : IDisposable
     private async Task HandleClientAsync(TcpClient client, CancellationToken serverCt)
     {
         using var _ = client;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(serverCt);
-        timeout.CancelAfter(ClientTimeout);
-        var ct = timeout.Token;
         try
         {
             var stream = client.GetStream();
-            var request = await ReadRequestAsync(stream, ct);
+            Request? request;
+            using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt))
+            {
+                readCts.CancelAfter(_ioTimeout);
+                request = await ReadRequestAsync(stream, readCts.Token);
+            }
             if (request is null) return;
+
             string ip = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.MapToIPv4().ToString() ?? string.Empty;
-            var response = await RouteAsync(request, ip);
-            await WriteResponseAsync(stream, response, ct);
+            Response response;
+            using (var rpcCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt))
+            {
+                rpcCts.CancelAfter(_rpcTimeout);
+                response = await RouteAsync(request, ip).WaitAsync(rpcCts.Token);
+            }
+
+            using (var writeCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt))
+            {
+                writeCts.CancelAfter(_ioTimeout);
+                await WriteResponseAsync(stream, response, writeCts.Token);
+            }
         }
         catch
         {
@@ -223,9 +247,9 @@ public sealed class RemoteControlServer : IDisposable
             string? key = ParseQuery(req.Query).GetValueOrDefault("k");
             if (key is null || !KeyMatches(key))
             {
-                return Text(403, "请用 VoxDeck「设置 › 手机遥控」里的二维码或完整地址打开。");
+                return Text(403, BackendText.L("请用 VoxDeck「设置 › 手机遥控」里的二维码或完整地址打开。", "Open using the QR code or full link in VoxDeck Settings > Phone remote."));
             }
-            return Asset("remote.html") ?? Text(404, "remote.html 未找到，请重新构建前端。");
+            return Asset("remote.html") ?? Text(404, BackendText.L("remote.html 未找到，请重新构建前端。", "remote.html not found. Please rebuild the frontend."));
         }
 
         // Script and style bundles are the same for everyone; they carry no data.

@@ -1,5 +1,5 @@
 import { memo, useId, useMemo, useRef, useState } from 'react'
-import { Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
+import { Check, Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { formatSec } from '../lib/format'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
@@ -9,6 +9,9 @@ interface SoundPadCardProps {
   clip: SoundClip
   viewMode: 'grid' | 'list'
   showWaveform: boolean
+  selectMode?: boolean
+  selected?: boolean
+  onToggleSelect?: (clipId: string, shiftKey: boolean) => void
   onContextMenu: (e: React.MouseEvent, clip: SoundClip) => void
   onReorderDrop?: (draggedClipId: string, targetClipId: string) => void
 }
@@ -97,7 +100,16 @@ function MiniWave({
   )
 }
 
-function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReorderDrop }: SoundPadCardProps) {
+function SoundPadCardImpl({
+  clip,
+  viewMode,
+  showWaveform,
+  selectMode = false,
+  selected = false,
+  onToggleSelect,
+  onContextMenu,
+  onReorderDrop,
+}: SoundPadCardProps) {
   const language = useVoxDeckStore((s) => s.settings.language)
   const playClip = useVoxDeckStore((s) => s.playClip)
   const releaseHoldClip = useVoxDeckStore((s) => s.releaseHoldClip)
@@ -129,6 +141,7 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReord
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     if ((e.target as HTMLElement).closest('button')) return
+    if (selectMode || e.ctrlKey || e.metaKey || e.shiftKey) return
     if (clip.playMode === 'Hold') {
       holdActiveRef.current = true
       void playClip(clip.id, false)
@@ -143,11 +156,16 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReord
 
   const handleClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) return
+    if (selectMode || e.ctrlKey || e.metaKey || e.shiftKey) {
+      e.preventDefault()
+      onToggleSelect?.(clip.id, e.shiftKey)
+      return
+    }
     if (clip.playMode !== 'Hold') void playClip(clip.id, false)
   }
 
   const common = {
-    draggable: true,
+    draggable: !selectMode && clip.playMode !== 'Hold',
     onDragStart: (e: React.DragEvent) => e.dataTransfer.setData('application/x-voxdeck-clip-id', clip.id),
     onDragOver: (e: React.DragEvent) => {
       if (!onReorderDrop || !e.dataTransfer.types.includes('application/x-voxdeck-clip-id')) return
@@ -238,21 +256,45 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReord
     </button>
   )
 
+  const selectCheckbox = (
+    <span
+      className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
+        selected
+          ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+          : 'border-[var(--border-strong)] bg-[var(--bg-app)]'
+      }`}
+    >
+      {selected && <Check className="w-3 h-3" strokeWidth={2.5} />}
+    </span>
+  )
+
   if (viewMode === 'list') {
     return (
       <div
         {...common}
         style={playingStyle}
         className={`pad group relative h-12 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden ${
-          dragOver ? 'ring-2 ring-[var(--accent)]' : ''
+          selected
+            ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/25'
+            : dragOver
+              ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)]'
+              : ''
         }`}
       >
-        <span
-          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+        {selectMode && selectCheckbox}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            if (isActivelyPlaying) void stopClip(clip.id)
+            else void playClip(clip.id, false)
+          }}
+          title={isActivelyPlaying ? t.stop : t.play}
+          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
           style={{ backgroundColor: `color-mix(in srgb, ${clip.color} 16%, transparent)`, color: clip.color }}
         >
           {isActivelyPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-3 h-3 fill-current ml-px" />}
-        </span>
+        </button>
 
         <div className={showWaveform ? 'w-[180px] min-w-0 shrink-0' : 'flex-1 min-w-0'}>
           <div className="text-[13px] font-medium text-primary truncate" title={clip.name}>
@@ -272,16 +314,18 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReord
             {clip.hotkey && <span className="keycap truncate max-w-[110px]">{clip.hotkey}</span>}
           </span>
           <div className="flex items-center gap-0.5 w-[78px] justify-end">
-            {isActivelyPlaying ? (
-              stopButton
-            ) : (
-              <>
-                <span className="hidden group-hover:contents group-focus-within:contents">{hoverActions}</span>
-                <span className={clip.favorite ? 'contents' : 'hidden group-hover:contents group-focus-within:contents'}>
-                  {favoriteButton}
-                </span>
-              </>
-            )}
+            <span className="flex items-center gap-0.5 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity duration-150">
+              {hoverActions}
+            </span>
+            <span
+              className={
+                clip.favorite
+                  ? 'contents'
+                  : 'flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity duration-150'
+              }
+            >
+              {favoriteButton}
+            </span>
           </div>
         </div>
 
@@ -300,29 +344,38 @@ function SoundPadCardImpl({ clip, viewMode, showWaveform, onContextMenu, onReord
       style={playingStyle}
       className={`pad group relative p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
         showWaveform ? 'h-[122px]' : 'h-[78px] justify-between'
-      } ${dragOver ? 'ring-2 ring-[var(--accent)]' : ''}`}
+      } ${
+        selected
+          ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/25'
+          : dragOver
+            ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)]'
+            : ''
+      }`}
     >
       {/* The name gets the full width; actions only appear on hover, over the end of the name. */}
       <div className={`flex items-center gap-2 h-6 min-w-0 ${isActivelyPlaying ? 'pr-7' : ''}`}>
-        <span
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActivelyPlaying ? 'animate-vox-pulse' : ''}`}
-          style={{ backgroundColor: clip.color }}
-        />
+        {selectMode ? (
+          selectCheckbox
+        ) : (
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActivelyPlaying ? 'animate-vox-pulse' : ''}`}
+            style={{ backgroundColor: clip.color }}
+          />
+        )}
         <span className="text-[13px] font-medium text-primary truncate leading-5" title={clip.name}>
           {clip.name}
         </span>
-        {clip.favorite && !isActivelyPlaying && <Star className="w-3 h-3 shrink-0 text-warning fill-current group-hover:invisible" />}
+        {clip.favorite && !isActivelyPlaying && (
+          <Star className="w-3 h-3 shrink-0 text-warning fill-current transition-opacity duration-150 group-hover:opacity-0" />
+        )}
       </div>
 
-      <div className="absolute top-2.5 right-2 flex items-center gap-0.5">
-        {isActivelyPlaying ? (
-          stopButton
-        ) : (
-          <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 pl-6 rounded-md bg-[linear-gradient(90deg,transparent,var(--bg-elevated)_40%)]">
-            {hoverActions}
-            {favoriteButton}
-          </div>
-        )}
+      <div className="absolute top-2.5 right-2 flex items-center gap-1">
+        <div className="flex items-center gap-0.5 pl-6 rounded-md bg-[linear-gradient(90deg,transparent,var(--bg-elevated)_40%)] opacity-0 translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:translate-x-0 group-focus-within:pointer-events-auto transition-all duration-150">
+          {hoverActions}
+          {favoriteButton}
+        </div>
+        {isActivelyPlaying && stopButton}
       </div>
 
       {showWaveform && (

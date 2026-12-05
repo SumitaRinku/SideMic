@@ -121,12 +121,12 @@ public sealed class GptSovitsServer : IDisposable
             await EnsureRunningAsync();
             if (_gptLoaded != voice.GptPath)
             {
-                await CallAsync($"/set_gpt_weights?weights_path={Uri.EscapeDataString(voice.GptPath)}", "切换 GPT 模型");
+                await CallAsync($"/set_gpt_weights?weights_path={Uri.EscapeDataString(voice.GptPath)}", BackendText.L("切换 GPT 模型", "switching GPT weights"));
                 _gptLoaded = voice.GptPath;
             }
             if (_sovitsLoaded != voice.SovitsPath)
             {
-                await CallAsync($"/set_sovits_weights?weights_path={Uri.EscapeDataString(voice.SovitsPath)}", "切换 SoVITS 模型");
+                await CallAsync($"/set_sovits_weights?weights_path={Uri.EscapeDataString(voice.SovitsPath)}", BackendText.L("切换 SoVITS 模型", "switching SoVITS weights"));
                 _sovitsLoaded = voice.SovitsPath;
             }
 
@@ -142,7 +142,7 @@ public sealed class GptSovitsServer : IDisposable
             using var response = await SendAsync(query.ToString());
             var bytes = await response.Content.ReadAsByteArrayAsync();
             if (response.StatusCode != HttpStatusCode.OK || bytes.Length < 44 || !bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8))
-                throw new InvalidOperationException("GPT-SoVITS 合成失败：" + ErrorText(bytes, response.StatusCode));
+                throw new InvalidOperationException(BackendText.L("GPT-SoVITS 合成失败：", "GPT-SoVITS synthesis failed: ") + ErrorText(bytes, response.StatusCode));
             await File.WriteAllBytesAsync(path, bytes);
             _lastUse = DateTime.UtcNow;
         }
@@ -164,7 +164,7 @@ public sealed class GptSovitsServer : IDisposable
         if (response.StatusCode != HttpStatusCode.OK)
         {
             var bytes = await response.Content.ReadAsByteArrayAsync();
-            throw new InvalidOperationException($"GPT-SoVITS {what}失败：" + ErrorText(bytes, response.StatusCode));
+            throw new InvalidOperationException(BackendText.L($"GPT-SoVITS {what}失败：", $"GPT-SoVITS error while {what}: ") + ErrorText(bytes, response.StatusCode));
         }
     }
 
@@ -176,11 +176,15 @@ public sealed class GptSovitsServer : IDisposable
         }
         catch (HttpRequestException)
         {
-            throw new InvalidOperationException($"连不上 GPT-SoVITS（{BaseUrl}）。它可能在合成时退出了，看看它的窗口或日志。");
+            throw new InvalidOperationException(BackendText.L(
+                $"连不上 GPT-SoVITS（{BaseUrl}）。它可能在合成时退出了，看看它的窗口或日志。",
+                $"Cannot connect to GPT-SoVITS ({BaseUrl}). It may have exited during synthesis; check its window or log."));
         }
         catch (TaskCanceledException)
         {
-            throw new InvalidOperationException("GPT-SoVITS 太久没有回应（超过 5 分钟）。");
+            throw new InvalidOperationException(BackendText.L(
+                "GPT-SoVITS 太久没有回应（超过 5 分钟）。",
+                "GPT-SoVITS timed out (over 5 minutes)."));
         }
     }
 
@@ -233,11 +237,15 @@ public sealed class GptSovitsServer : IDisposable
         if (_process is null)
         {
             if (!IsLocal(BaseUrl))
-                throw new InvalidOperationException($"连不上 GPT-SoVITS（{BaseUrl}）。");
+                throw new InvalidOperationException(BackendText.L($"连不上 GPT-SoVITS（{BaseUrl}）。", $"Cannot connect to GPT-SoVITS ({BaseUrl})."));
             var launcher = FindLauncher(Folder) ?? throw new InvalidOperationException(
                 string.IsNullOrWhiteSpace(Folder)
-                    ? $"GPT-SoVITS 没有运行（{BaseUrl} 连不上）。先启动它的 api_v2.py，或在设置里选择 GPT-SoVITS 文件夹让 VoxDeck 自动启动。"
-                    : "选择的文件夹里没找到 api_v2.py 和 runtime\\python.exe，请选 GPT-SoVITS 整合包的根目录。");
+                    ? BackendText.L(
+                        $"GPT-SoVITS 没有运行（{BaseUrl} 连不上）。先启动它的 api_v2.py，或在设置里选择 GPT-SoVITS 文件夹让 VoxDeck 自动启动。",
+                        $"GPT-SoVITS is not running ({BaseUrl} unreachable). Start api_v2.py manually or choose the GPT-SoVITS folder in Settings.")
+                    : BackendText.L(
+                        "选择的文件夹里没找到 api_v2.py 和 runtime\\python.exe，请选 GPT-SoVITS 整合包的根目录。",
+                        "api_v2.py and runtime\\python.exe were not found in the selected folder. Choose the root folder of your GPT-SoVITS package."));
             Launch(launcher.Python, launcher.Dir);
         }
 
@@ -255,13 +263,13 @@ public sealed class GptSovitsServer : IDisposable
                 if (_process is null || _process.HasExited)
                 {
                     string tail = LogTail();
-                    lock (_stateLock) _lastError = "GPT-SoVITS 启动后退出了。" + tail;
+                    lock (_stateLock) _lastError = BackendText.L("GPT-SoVITS 启动后退出了。", "GPT-SoVITS exited after startup.") + tail;
                     Stop();
                     throw new InvalidOperationException(_lastError);
                 }
                 await Task.Delay(1000);
             }
-            lock (_stateLock) _lastError = "GPT-SoVITS 启动超时（4 分钟）。" + LogTail();
+            lock (_stateLock) _lastError = BackendText.L("GPT-SoVITS 启动超时（4 分钟）。", "GPT-SoVITS startup timed out (4 min).") + LogTail();
             Stop();
             throw new InvalidOperationException(_lastError);
         }
@@ -295,7 +303,7 @@ public sealed class GptSovitsServer : IDisposable
 
         Directory.CreateDirectory(Path.GetDirectoryName(_logPath)!);
         File.WriteAllText(_logPath, $"[VoxDeck] {DateTime.Now:yyyy-MM-dd HH:mm:ss} {python} api_v2.py -p {uri.Port}{Environment.NewLine}");
-        var p = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 GPT-SoVITS。");
+        var p = Process.Start(psi) ?? throw new InvalidOperationException(BackendText.L("无法启动 GPT-SoVITS。", "Could not start GPT-SoVITS."));
         var log = new object();
         void Append(string? line)
         {
@@ -325,7 +333,7 @@ public sealed class GptSovitsServer : IDisposable
         try
         {
             var lines = File.ReadAllLines(_logPath).Where(l => l.Trim().Length > 0).TakeLast(3).ToArray();
-            return lines.Length == 0 ? string.Empty : " 最后的输出：" + string.Join(" / ", lines.Select(l => l.Length > 160 ? l[..160] + "…" : l));
+            return lines.Length == 0 ? string.Empty : BackendText.L(" 最后的输出：", " Last output: ") + string.Join(" / ", lines.Select(l => l.Length > 160 ? l[..160] + "…" : l));
         }
         catch
         {

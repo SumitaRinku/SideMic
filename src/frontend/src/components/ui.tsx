@@ -1,8 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
+import { usePresence } from '../lib/usePresence'
 import { StudioSlider } from './StudioSlider'
 
 export function Modal({
+  open = true,
   title,
   onClose,
   width = 520,
@@ -11,6 +13,7 @@ export function Modal({
   footer,
   children,
 }: {
+  open?: boolean
   title: string
   onClose?: () => void
   width?: number
@@ -20,30 +23,86 @@ export function Modal({
   footer?: React.ReactNode
   children: React.ReactNode
 }) {
+  const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const { mounted, state } = usePresence(open, 140)
+
   useEffect(() => {
-    if (!onClose) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    if (!open) return
+    const previousFocus = document.activeElement as HTMLElement | null
+    const dialog = dialogRef.current
+    if (dialog && !dialog.contains(previousFocus)) {
+      dialog.focus({ preventScroll: true })
+    }
+    return () => {
+      if (previousFocus && document.contains(previousFocus)) {
+        previousFocus.focus({ preventScroll: true })
+      }
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && onClose) {
+        onClose()
+        return
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const active = document.activeElement as HTMLElement | null
+        // Allow interactions with portaled dropdowns (Select renders listbox into document.body).
+        if (active?.closest('[role="listbox"]')) return
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null)
+        if (focusables.length === 0) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (e.shiftKey) {
+          if (!active || !dialogRef.current.contains(active) || active === first || active === dialogRef.current) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (!active || !dialogRef.current.contains(active) || active === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [open, onClose])
+
+  if (!mounted) return null
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-6"
+      data-state={state}
+      className={`vox-backdrop fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-6 ${
+        state === 'exit' ? 'pointer-events-none' : ''
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.()
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-state={state}
         style={{ width, height, boxShadow: 'var(--shadow-pop)' }}
-        className="max-w-full max-h-[86vh] rounded-xl bg-surface flex flex-col overflow-hidden"
+        className="vox-modal max-w-full max-h-[86vh] rounded-xl bg-surface flex flex-col overflow-hidden outline-none"
       >
         <div className="h-12 pl-5 pr-3 flex items-center justify-between border-b border-subtle shrink-0">
-          <h2 className="text-[14px] font-semibold text-primary">{title}</h2>
+          <h2 id={titleId} className="text-[14px] font-semibold text-primary">{title}</h2>
           <div className="flex items-center gap-1">
             {headerRight}
             {onClose && (
-              <button type="button" onClick={onClose} className="icon-btn">
+              <button type="button" onClick={onClose} aria-label="Close" className="icon-btn">
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -85,6 +144,23 @@ export function Row({ label, hint, children }: { label: React.ReactNode; hint?: 
   )
 }
 
+export function Collapse({
+  open,
+  className = '',
+  children,
+}: {
+  open: boolean
+  className?: string
+  children: React.ReactNode
+}) {
+  const { mounted } = usePresence(open, 200)
+  return (
+    <div className={`vox-collapse ${className}`} data-open={open} aria-hidden={!open || undefined}>
+      <div className="vox-collapse-inner">{mounted ? children : null}</div>
+    </div>
+  )
+}
+
 export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button
@@ -92,12 +168,12 @@ export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: 
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
+      className={`relative w-8 h-[18px] rounded-full transition-colors duration-150 cursor-pointer active:scale-95 ${
         checked ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
       }`}
     >
       <span
-        className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white shadow-sm transition-transform ${
+        className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           checked ? 'translate-x-[14px]' : ''
         }`}
       />

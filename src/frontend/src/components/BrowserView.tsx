@@ -24,7 +24,8 @@ function useOverlayOpen() {
       s.showSettingsModal ||
       s.showMusicModal ||
       s.showCloseModal ||
-      s.showOnboardingWizard
+      s.showOnboardingWizard ||
+      (s.settings.remoteEnabled && s.remoteDevices.pending.length > 0)
   )
 }
 

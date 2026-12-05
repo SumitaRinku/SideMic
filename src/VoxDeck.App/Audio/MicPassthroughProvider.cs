@@ -45,6 +45,7 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
     public float Rms => Volatile.Read(ref _rms);
     public bool IsGateOpen => _noiseGate.IsGateOpen;
     public string? ActiveDeviceId => _activeDeviceId;
+    public string? LastError { get; private set; }
 
     public void SetCaptureDevice(MMDevice? device)
     {
@@ -54,11 +55,13 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
             if (device is null)
             {
                 StopCaptureLocked();
+                LastError = null;
                 return;
             }
 
             if (string.Equals(_activeDeviceId, device.ID, StringComparison.OrdinalIgnoreCase) && _capture is not null)
             {
+                LastError = null;
                 return;
             }
 
@@ -98,10 +101,12 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
                 _activeDeviceId = device.ID;
                 _ring.Clear();
                 cap.StartRecording();
+                LastError = null;
             }
-            catch
+            catch (Exception ex)
             {
                 StopCaptureLocked();
+                LastError = ex.Message;
             }
         }
     }

@@ -6,22 +6,28 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FolderOpen,
   FolderUp,
   Info,
   Keyboard,
   MessageSquareText,
+  Moon,
   RefreshCw,
   RotateCcw,
   Scale,
   Settings2,
+  Shield,
   Smartphone,
+  Sun,
   Tag,
 } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { CloseBehavior } from '../types/voxdeck'
+import { findCategoryHotkeyConflict, findGlobalHotkeyConflict, type GlobalHotkeyField } from '../lib/hotkeyConflicts'
+import { type SettingsPage, useVoxDeckStore } from '../store/useVoxDeckStore'
+import type { CloseBehavior, TransitionMode } from '../types/voxdeck'
+import { FfmpegInstaller } from './DevicePieces'
 import { HotkeyInput } from './HotkeyInput'
 import { RemoteSettings } from './RemoteSettings'
 import { TtsSettings } from './TtsSettings'
@@ -50,21 +56,23 @@ function openExternal(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-type Page = 'general' | 'hotkeys' | 'audio' | 'tts' | 'remote' | 'about'
-
-// The page last looked at, kept while the app runs.
-let lastPage: Page = 'general'
-
 export function SettingsModal() {
   const show = useVoxDeckStore((s) => s.showSettingsModal)
   const setShow = useVoxDeckStore((s) => s.setShowSettingsModal)
+  const page = useVoxDeckStore((s) => s.settingsPage)
+  const setPage = useVoxDeckStore((s) => s.setSettingsPage)
   const setShowMusicModal = useVoxDeckStore((s) => s.setShowMusicModal)
+  const setMusicReturnToSettings = useVoxDeckStore((s) => s.setMusicReturnToSettings)
+  const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
   const settings = useVoxDeckStore((s) => s.settings)
   const clips = useVoxDeckStore((s) => s.clips)
+  const categories = useVoxDeckStore((s) => s.categories)
   const ffmpegAvailable = useVoxDeckStore((s) => s.ffmpegAvailable)
   const dataDirectory = useVoxDeckStore((s) => s.dataDirectory)
+  const isElevated = useVoxDeckStore((s) => s.isElevated)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const updateCategory = useVoxDeckStore((s) => s.updateCategory)
   const normalizeAllClips = useVoxDeckStore((s) => s.normalizeAllClips)
   const showToast = useVoxDeckStore((s) => s.showToast)
   const updateState = useVoxDeckStore((s) => s.updateState)
@@ -72,12 +80,8 @@ export function SettingsModal() {
 
   const [includeAudioInBackup, setIncludeAudioInBackup] = useState(true)
   const [normalizingAll, setNormalizingAll] = useState(false)
+  const [confirmingImport, setConfirmingImport] = useState(false)
   const [copiedRepo, setCopiedRepo] = useState(false)
-  const [page, setPageState] = useState<Page>(lastPage)
-  const setPage = (p: Page) => {
-    lastPage = p
-    setPageState(p)
-  }
 
   const handleCopyRepo = async () => {
     try {
@@ -90,7 +94,7 @@ export function SettingsModal() {
     }
   }
 
-  if (!show) return null
+  const hkConflict = (field: GlobalHotkeyField) => findGlobalHotkeyConflict(field, settings, clips, categories, t)
 
   const handleExport = async () => {
     const res = await callSafe(api.exportBackupDialog(includeAudioInBackup))
@@ -98,11 +102,17 @@ export function SettingsModal() {
   }
 
   const handleImport = async () => {
+    if (!confirmingImport) {
+      setConfirmingImport(true)
+      window.setTimeout(() => setConfirmingImport(false), 3000)
+      return
+    }
+    setConfirmingImport(false)
     const res = await callSafe(api.importBackupDialog())
     if (res?.imported) showToast(t.backupImported)
   }
 
-  const pages: { id: Page; label: string; icon: typeof Settings2 }[] = [
+  const pages: { id: SettingsPage; label: string; icon: typeof Settings2 }[] = [
     { id: 'general', label: t.general, icon: Settings2 },
     { id: 'hotkeys', label: t.hotkeys, icon: Keyboard },
     { id: 'audio', label: t.audio, icon: AudioLines },
@@ -112,7 +122,7 @@ export function SettingsModal() {
   ]
 
   return (
-    <Modal title={t.settings} onClose={() => setShow(false)} width={800} height={680}>
+    <Modal open={show} title={t.settings} onClose={() => setShow(false)} width={800} height={680}>
       <nav className="w-[168px] shrink-0 border-r border-subtle p-2 flex flex-col gap-0.5 overflow-y-auto" aria-label={t.settings}>
         {pages.map(({ id, label, icon: Icon }) => (
           <button
@@ -129,10 +139,52 @@ export function SettingsModal() {
           </button>
         ))}
       </nav>
-      <div key={page} className="flex-1 min-w-0 overflow-y-auto">
+      <div key={page} className="flex-1 min-w-0 overflow-y-auto animate-panel-in">
         {page === 'general' && (
           <>
             <Section title={t.general}>
+              <Row label={t.languageLabel}>
+                <div className="seg">
+                  <button
+                    type="button"
+                    data-active={settings.language === 'zh-CN'}
+                    onClick={() => void updateSettings({ language: 'zh-CN' }, true)}
+                    className="seg-item"
+                  >
+                    中文
+                  </button>
+                  <button
+                    type="button"
+                    data-active={settings.language === 'en-US'}
+                    onClick={() => void updateSettings({ language: 'en-US' }, true)}
+                    className="seg-item"
+                  >
+                    English
+                  </button>
+                </div>
+              </Row>
+              <Row label={t.themeLabel}>
+                <div className="seg">
+                  <button
+                    type="button"
+                    data-active={settings.theme === 'dark'}
+                    onClick={() => void updateSettings({ theme: 'dark' }, true)}
+                    className="seg-item"
+                  >
+                    <Moon className="w-3 h-3" />
+                    <span>{t.themeDark}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-active={settings.theme === 'light'}
+                    onClick={() => void updateSettings({ theme: 'light' }, true)}
+                    className="seg-item"
+                  >
+                    <Sun className="w-3 h-3" />
+                    <span>{t.themeLight}</span>
+                  </button>
+                </div>
+              </Row>
               <Row label={t.closeBehaviorLabel}>
                 <Select
                   value={settings.closeBehavior}
@@ -168,16 +220,22 @@ export function SettingsModal() {
                   onChange={(copyFilesToLibrary) => void updateSettings({ copyFilesToLibrary }, true)}
                 />
               </Row>
-              <Row label={t.ffmpeg}>
-                <span className={`text-[12px] ${ffmpegAvailable ? 'text-secondary' : 'text-muted'}`}>
-                  {ffmpegAvailable ? t.ffmpegFound : t.ffmpegMissing}
-                </span>
+              <Row label={t.ffmpeg} hint={ffmpegAvailable ? undefined : t.onboardingFfmpegDesc}>
+                <FfmpegInstaller compact />
               </Row>
               {dataDirectory && (
                 <Row label={t.dataFolder}>
-                  <span className="text-[12px] text-muted truncate max-w-[280px]" title={dataDirectory}>
+                  <span className="text-[12px] text-muted truncate max-w-[240px]" title={dataDirectory}>
                     {dataDirectory}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => void callSafe(api.openDataFolder())}
+                    title={t.openDataFolder}
+                    className="icon-btn w-7 h-7"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                  </button>
                 </Row>
               )}
               <div className="pt-1">
@@ -193,17 +251,42 @@ export function SettingsModal() {
                 </button>
               </div>
             </Section>
+
+            <Section title={t.backup}>
+              <Row label={t.includeAudio}>
+                <Toggle checked={includeAudioInBackup} onChange={setIncludeAudioInBackup} />
+              </Row>
+              <div className="flex items-center gap-2 pt-2">
+                <button type="button" onClick={() => void handleExport()} className="btn btn-outline">
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{t.exportBackup}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleImport()}
+                  className={confirmingImport ? 'btn btn-danger' : 'btn btn-outline'}
+                >
+                  <FolderUp className="w-3.5 h-3.5" />
+                  <span>{confirmingImport ? t.importBackupConfirm : t.importBackup}</span>
+                </button>
+              </div>
+            </Section>
           </>
         )}
         {page === 'hotkeys' && (
           <>
             <Section title={t.hotkeys}>
               <Row label={t.hkStopAll}>
-                <HotkeyInput value={settings.stopAllHotkey} onChange={(stopAllHotkey) => void updateSettings({ stopAllHotkey }, true)} />
+                <HotkeyInput
+                  value={settings.stopAllHotkey}
+                  conflictLabel={hkConflict('stopAllHotkey')}
+                  onChange={(stopAllHotkey) => void updateSettings({ stopAllHotkey }, true)}
+                />
               </Row>
               <Row label={t.hkMicMute}>
                 <HotkeyInput
                   value={settings.toggleMicMuteHotkey}
+                  conflictLabel={hkConflict('toggleMicMuteHotkey')}
                   onChange={(toggleMicMuteHotkey) => void updateSettings({ toggleMicMuteHotkey }, true)}
                 />
               </Row>
@@ -230,6 +313,7 @@ export function SettingsModal() {
               <Row label={t.hkMicPtt} hint={t.hkMicPttHint}>
                 <HotkeyInput
                   value={settings.micPushToTalkHotkey}
+                  conflictLabel={hkConflict('micPushToTalkHotkey')}
                   onChange={(micPushToTalkHotkey) => void updateSettings({ micPushToTalkHotkey }, true)}
                 />
               </Row>
@@ -256,25 +340,36 @@ export function SettingsModal() {
               <Row label={t.hkSoundboardMute}>
                 <HotkeyInput
                   value={settings.toggleSoundboardMuteHotkey}
+                  conflictLabel={hkConflict('toggleSoundboardMuteHotkey')}
                   onChange={(toggleSoundboardMuteHotkey) => void updateSettings({ toggleSoundboardMuteHotkey }, true)}
                 />
               </Row>
               <Row label={t.hkNextPage}>
                 <HotkeyInput
                   value={settings.nextCategoryHotkey}
+                  conflictLabel={hkConflict('nextCategoryHotkey')}
                   onChange={(nextCategoryHotkey) => void updateSettings({ nextCategoryHotkey }, true)}
                 />
               </Row>
               <Row label={t.hkPreviousPage}>
                 <HotkeyInput
                   value={settings.previousCategoryHotkey}
+                  conflictLabel={hkConflict('previousCategoryHotkey')}
                   onChange={(previousCategoryHotkey) => void updateSettings({ previousCategoryHotkey }, true)}
                 />
               </Row>
               <Row label={t.hkPlayRandom} hint={t.hkPlayRandomHint}>
                 <HotkeyInput
                   value={settings.playRandomHotkey}
+                  conflictLabel={hkConflict('playRandomHotkey')}
                   onChange={(playRandomHotkey) => void updateSettings({ playRandomHotkey }, true)}
+                />
+              </Row>
+              <Row label={t.ttsHotkey} hint={t.ttsHotkeyHint}>
+                <HotkeyInput
+                  value={settings.ttsHotkey}
+                  conflictLabel={hkConflict('ttsHotkey')}
+                  onChange={(ttsHotkey) => void updateSettings({ ttsHotkey }, true)}
                 />
               </Row>
               <Row label={t.scopeHotkeys} hint={t.scopeHotkeysHint}>
@@ -302,15 +397,67 @@ export function SettingsModal() {
                 />
               </Row>
             </Section>
+
+            {categories.length > 0 && (
+              <Section title={t.categoryHotkeys}>
+                <p className="text-[12px] text-muted leading-snug pb-1.5">{t.categoryHotkeysHint}</p>
+                {categories.map((cat) => (
+                  <Row
+                    key={cat.id}
+                    label={
+                      <span className="inline-flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                        <span className="truncate">{cat.name}</span>
+                      </span>
+                    }
+                  >
+                    <HotkeyInput
+                      value={cat.hotkey ?? ''}
+                      conflictLabel={findCategoryHotkeyConflict(cat.hotkey, cat.id, settings, clips, categories, t)}
+                      onChange={(hotkey) => void updateCategory({ ...cat, hotkey })}
+                    />
+                  </Row>
+                ))}
+              </Section>
+            )}
+
+            <Section title={t.adminPrivilege}>
+              <Row label={isElevated ? t.adminRunning : t.adminHint}>
+                {isElevated ? (
+                  <span className="inline-flex items-center gap-1.5 text-[12px] text-success">
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>OK</span>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => void callSafe(api.restartAsAdmin())} className="btn btn-outline h-7 shrink-0">
+                    <Shield className="w-3.5 h-3.5 text-accent" />
+                    <span>{t.restartAsAdmin}</span>
+                  </button>
+                )}
+              </Row>
+            </Section>
           </>
         )}
         {page === 'audio' && (
           <>
             <Section title={t.audio}>
+              <Row label={t.audioDevices}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShow(false)
+                    setShowRoutingModal(true)
+                  }}
+                  className="btn btn-outline h-7"
+                >
+                  {t.configure}
+                </button>
+              </Row>
               <Row label={t.musicProcessing} hint={t.musicPresets[settings.musicPreset]}>
                 <button
                   type="button"
                   onClick={() => {
+                    setMusicReturnToSettings(true)
                     setShow(false)
                     setShowMusicModal(true)
                   }}
@@ -319,12 +466,19 @@ export function SettingsModal() {
                   {t.configure}
                 </button>
               </Row>
+              <Row label={t.noiseGateEnabledLabel}>
+                <Toggle
+                  checked={settings.noiseGateEnabled}
+                  onChange={(noiseGateEnabled) => void updateSettings({ noiseGateEnabled }, true)}
+                />
+              </Row>
               <SliderRow
                 label={t.gateThreshold}
                 value={settings.noiseGateThresholdDb}
                 min={-70}
                 max={-20}
                 step={1}
+                disabled={!settings.noiseGateEnabled}
                 format={(v) => `${v} dB`}
                 onChange={(noiseGateThresholdDb) => void updateSettings({ noiseGateThresholdDb })}
               />
@@ -332,16 +486,52 @@ export function SettingsModal() {
                 <Toggle checked={settings.duckingEnabled} onChange={(duckingEnabled) => void updateSettings({ duckingEnabled }, true)} />
               </Row>
               {settings.duckingEnabled && (
-                <SliderRow
-                  label={t.duckingAmount}
-                  value={settings.duckingAmountDb}
-                  min={-24}
-                  max={-3}
-                  step={1}
-                  format={(v) => `${v} dB`}
-                  onChange={(duckingAmountDb) => void updateSettings({ duckingAmountDb })}
-                />
+                <>
+                  <SliderRow
+                    label={t.duckingAmount}
+                    value={settings.duckingAmountDb}
+                    min={-24}
+                    max={-3}
+                    step={1}
+                    format={(v) => `${v} dB`}
+                    onChange={(duckingAmountDb) => void updateSettings({ duckingAmountDb })}
+                  />
+                  <SliderRow
+                    label={t.duckingThreshold}
+                    hint={t.duckingThresholdHint}
+                    value={settings.duckingThresholdDb}
+                    min={-55}
+                    max={-20}
+                    step={1}
+                    format={(v) => `${v} dB`}
+                    onChange={(duckingThresholdDb) => void updateSettings({ duckingThresholdDb })}
+                    onDoubleClick={() => void updateSettings({ duckingThresholdDb: -38 }, true)}
+                  />
+                </>
               )}
+              <Row label={t.transitionModeLabel}>
+                <Select
+                  value={settings.transitionMode}
+                  onChange={(v) => void updateSettings({ transitionMode: v as TransitionMode }, true)}
+                  className="w-[150px]"
+                >
+                  {(['None', 'FadeIn', 'FadeOut', 'FadeInOut'] as TransitionMode[]).map((m) => (
+                    <option key={m} value={m}>
+                      {t.transitionModes[m]}
+                    </option>
+                  ))}
+                </Select>
+              </Row>
+              <SliderRow
+                label={t.transitionDurationLabel}
+                value={settings.transitionDurationSec}
+                min={0.2}
+                max={5.0}
+                step={0.1}
+                disabled={settings.transitionMode === 'None'}
+                format={(v) => `${v.toFixed(1)} s`}
+                onChange={(transitionDurationSec) => void updateSettings({ transitionDurationSec })}
+              />
               <SliderRow
                 label={t.normalizeTarget}
                 value={settings.normalizeTargetDb}
@@ -444,22 +634,6 @@ export function SettingsModal() {
               {updateState.status === 'downloading' && <UpdateProgress state={updateState} />}
             </Section>
 
-            <Section title={t.backup}>
-              <Row label={t.includeAudio}>
-                <Toggle checked={includeAudioInBackup} onChange={setIncludeAudioInBackup} />
-              </Row>
-              <div className="flex items-center gap-2 pt-2">
-                <button type="button" onClick={() => void handleExport()} className="btn btn-outline">
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{t.exportBackup}</span>
-                </button>
-                <button type="button" onClick={() => void handleImport()} className="btn btn-outline">
-                  <FolderUp className="w-3.5 h-3.5" />
-                  <span>{t.importBackup}</span>
-                </button>
-              </div>
-            </Section>
-
             <Section title={t.legalAndLinks}>
               <Row label={t.repositoryLabel}>
                 <div className="flex items-center gap-1.5">
@@ -491,14 +665,8 @@ export function SettingsModal() {
                   <span>{t.viewLicense}</span>
                 </button>
               </Row>
-              <Row label={t.builtWith}>
-                <span className="text-[11.5px] text-muted text-right">
-                  .NET 10 · WebView2 · React · NAudio · SoundTouch · Velopack · sherpa-onnx
-                </span>
-              </Row>
               <div className="pt-2.5 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-[11.5px] text-muted">
                 <span>Copyright © 2026 SumitaRinku</span>
-                <span className="font-mono">GPL-2.0-only + LICENSE.EXCEPTION</span>
               </div>
             </Section>
           </>

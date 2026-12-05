@@ -1,7 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   Globe,
-  GlobeLock,
   Headphones,
   HeadphoneOff,
   Link2,
@@ -25,19 +24,18 @@ import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { formatSec } from '../lib/format'
+import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { TransitionMode } from '../types/voxdeck'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
 import { PrecisionSlider } from './PrecisionSlider'
-import { Select } from './Select'
 import { StudioSlider } from './StudioSlider'
 import { Toggle } from './ui'
 import { VuMeterCanvas, type MeterChannel } from './VuMeterCanvas'
 
 const TRANSITION_MODES: TransitionMode[] = ['None', 'FadeIn', 'FadeOut', 'FadeInOut']
-const TRANSITION_DURATIONS = [0.5, 1.0, 1.5, 2.5, 4.0]
 
 const formatPercent = (v: number) => `${Math.round(v * 100)}%`
 const formatPercentEdit = (v: number) => String(Math.round(v * 100))
@@ -88,6 +86,7 @@ function OptionSlider({
   step,
   format,
   onChange,
+  onDoubleClick,
 }: {
   value: number
   min: number
@@ -95,10 +94,11 @@ function OptionSlider({
   step: number
   format: (v: number) => string
   onChange: (v: number) => void
+  onDoubleClick?: () => void
 }) {
   return (
     <div className="flex items-center gap-2 pl-1">
-      <StudioSlider value={value} min={min} max={max} step={step} onChange={onChange} className="flex-1" />
+      <StudioSlider value={value} min={min} max={max} step={step} onChange={onChange} onDoubleClick={onDoubleClick} className="flex-1" />
       <span className="w-14 text-right text-[12px] tnum text-secondary">{format(value)}</span>
     </div>
   )
@@ -189,8 +189,12 @@ const percentSlider = {
  */
 const MixerChannels = memo(function MixerChannels() {
   const s = useVoxDeckStore((st) => st.settings)
+  const clips = useVoxDeckStore((st) => st.clips)
+  const categories = useVoxDeckStore((st) => st.categories)
   const pttActive = useVoxDeckStore((st) => st.pttActive)
-  const browserIsOpen = useVoxDeckStore((st) => st.browserState.isOpen)
+  const browserState = useVoxDeckStore((st) => st.browserState)
+  const browserIsOpen = browserState.isOpen
+  const browserMuted = Boolean(browserState.isMuted)
   const updateSettings = useVoxDeckStore((st) => st.updateSettings)
   const setShowMusicModal = useVoxDeckStore((st) => st.setShowMusicModal)
   const openBrowser = useVoxDeckStore((st) => st.openBrowser)
@@ -234,7 +238,7 @@ const MixerChannels = memo(function MixerChannels() {
             }
             label={t.micChannel}
             on={micOn}
-            toggleTitle={micOn ? t.clickToMute : t.clickToUnmute}
+            toggleTitle={!s.micPassthroughEnabled ? t.micMixLabel : micOn ? t.clickToMute : t.clickToUnmute}
             onToggle={() =>
               void updateSettings(
                 s.micPassthroughEnabled ? { micMuted: !s.micMuted } : { micPassthroughEnabled: true, micMuted: false },
@@ -244,6 +248,14 @@ const MixerChannels = memo(function MixerChannels() {
             meter="mic"
             options={
               <div className="flex items-center gap-1 shrink-0">
+                {!s.micPassthroughEnabled && (
+                  <span
+                    title={t.micMixLabel}
+                    className="h-5 px-1.5 rounded text-[10.5px] font-medium inline-flex items-center border border-subtle text-muted"
+                  >
+                    {t.bypass}
+                  </span>
+                )}
                 {isPtt && micOn && (
                   <span
                     title={t.micPttLiveTitle(s.micPushToTalkHotkey)}
@@ -291,6 +303,7 @@ const MixerChannels = memo(function MixerChannels() {
                         <HotkeyInput
                           width={128}
                           value={s.micPushToTalkHotkey}
+                          conflictLabel={findGlobalHotkeyConflict('micPushToTalkHotkey', s, clips, categories, t)}
                           onChange={(micPushToTalkHotkey) => void updateSettings({ micPushToTalkHotkey }, true)}
                         />
                       </OptionRow>
@@ -302,6 +315,7 @@ const MixerChannels = memo(function MixerChannels() {
                         step={25}
                         format={(v) => `${v} ms`}
                         onChange={(micPushToTalkReleaseMs) => void updateSettings({ micPushToTalkReleaseMs }, true)}
+                        onDoubleClick={() => void updateSettings({ micPushToTalkReleaseMs: 200 }, true)}
                       />
                       <OptionRow label={t.micPttCue}>
                         <Toggle
@@ -327,6 +341,7 @@ const MixerChannels = memo(function MixerChannels() {
                         step={1}
                         format={(v) => `${v} dB`}
                         onChange={live('noiseGateThresholdDb')}
+                        onDoubleClick={() => void updateSettings({ noiseGateThresholdDb: -45 }, true)}
                       />
                     </>
                   )}
@@ -377,23 +392,18 @@ const MixerChannels = memo(function MixerChannels() {
                   ))}
                 </div>
                 {s.transitionMode !== 'None' && (
-                  <OptionRow label={t.sortDuration}>
-                    <Select
-                      size="sm"
-                      value={String(s.transitionDurationSec)}
-                      onChange={(v) => void updateSettings({ transitionDurationSec: Number(v) }, true)}
-                      className="w-[76px] tnum"
-                    >
-                      {!TRANSITION_DURATIONS.includes(s.transitionDurationSec) && (
-                        <option value={s.transitionDurationSec}>{s.transitionDurationSec.toFixed(1)}s</option>
-                      )}
-                      {TRANSITION_DURATIONS.map((sec) => (
-                        <option key={sec} value={sec}>
-                          {sec.toFixed(1)}s
-                        </option>
-                      ))}
-                    </Select>
-                  </OptionRow>
+                  <>
+                    <div className="text-[11.5px] text-muted mt-2">{t.transitionDurationLabel}</div>
+                    <OptionSlider
+                      value={s.transitionDurationSec}
+                      min={0.2}
+                      max={5.0}
+                      step={0.1}
+                      format={(v) => `${v.toFixed(1)} s`}
+                      onChange={live('transitionDurationSec')}
+                      onDoubleClick={() => void updateSettings({ transitionDurationSec: 1.2 }, true)}
+                    />
+                  </>
                 )}
 
                 <div className="h-px bg-[var(--border-subtle)] my-3" />
@@ -419,6 +429,17 @@ const MixerChannels = memo(function MixerChannels() {
                       step={1}
                       format={(v) => `${v} dB`}
                       onChange={live('duckingAmountDb')}
+                      onDoubleClick={() => void updateSettings({ duckingAmountDb: -12 }, true)}
+                    />
+                    <div className="text-[11.5px] text-muted mt-1">{t.duckingThreshold}</div>
+                    <OptionSlider
+                      value={s.duckingThresholdDb}
+                      min={-55}
+                      max={-20}
+                      step={1}
+                      format={(v) => `${v} dB`}
+                      onChange={live('duckingThresholdDb')}
+                      onDoubleClick={() => void updateSettings({ duckingThresholdDb: -38 }, true)}
                     />
                   </>
                 )}
@@ -436,12 +457,31 @@ const MixerChannels = memo(function MixerChannels() {
           </Channel>
 
           <Channel
-            icon={s.browserMixEnabled ? <Globe className="w-3.5 h-3.5" /> : <GlobeLock className="w-3.5 h-3.5" />}
+            icon={browserIsOpen && browserMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
             label={t.webChannel}
-            on={s.browserMixEnabled}
-            toggleTitle={s.browserMixEnabled ? t.browserMixOn : t.browserMixOff}
-            onToggle={() => void updateSettings({ browserMixEnabled: !s.browserMixEnabled }, true)}
+            on={!browserIsOpen || !browserMuted}
+            toggleTitle={!browserIsOpen ? t.openBrowserShort : browserMuted ? t.browserUnmutePage : t.browserMutePage}
+            onToggle={() => {
+              if (!browserIsOpen) void openBrowser()
+              else void callSafe(api.browserCommand('mute', !browserMuted))
+            }}
             meter="browser"
+            options={
+              <button
+                type="button"
+                onClick={() => void updateSettings({ browserMixEnabled: !s.browserMixEnabled }, true)}
+                title={s.browserMixEnabled ? t.browserMixOn : t.browserMixOff}
+                aria-pressed={s.browserMixEnabled}
+                className={`h-5 px-1.5 rounded text-[10.5px] font-medium inline-flex items-center gap-1 border cursor-pointer transition-colors active:scale-95 ${
+                  s.browserMixEnabled
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-accent'
+                    : 'border-subtle text-muted hover:text-primary hover-surface'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${s.browserMixEnabled ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`} />
+                {s.browserMixEnabled ? t.mix : t.localOnly}
+              </button>
+            }
           >
             {browserIsOpen ? (
               <PrecisionSlider

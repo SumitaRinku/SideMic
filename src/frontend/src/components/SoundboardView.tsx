@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   AudioLines,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -12,6 +13,7 @@ import {
   LayoutGrid,
   List,
   ListMusic,
+  Loader2,
   Play,
   Plus,
   Repeat,
@@ -24,10 +26,12 @@ import {
   X,
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
+import { usePresence } from '../lib/usePresence'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { SoundClip, SortMode } from '../types/voxdeck'
+import type { PlayMode, SoundClip, SortMode } from '../types/voxdeck'
 import { Select } from './Select'
 import { SoundPadCard } from './SoundPadCard'
+import { Collapse } from './ui'
 
 export function SoundboardView() {
   const language = useVoxDeckStore((s) => s.settings.language)
@@ -53,16 +57,42 @@ export function SoundboardView() {
   const duplicateClip = useVoxDeckStore((s) => s.duplicateClip)
   const reorderClips = useVoxDeckStore((s) => s.reorderClips)
   const deleteClip = useVoxDeckStore((s) => s.deleteClip)
+  const batchUpdateClips = useVoxDeckStore((s) => s.batchUpdateClips)
+  const batchDeleteClips = useVoxDeckStore((s) => s.batchDeleteClips)
+  const normalizeSelectedClips = useVoxDeckStore((s) => s.normalizeSelectedClips)
   const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const startPlaylist = useVoxDeckStore((s) => s.startPlaylist)
 
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; clip: SoundClip } | null>(null)
+  const { mounted: ctxMounted, state: ctxState } = usePresence(Boolean(ctxMenu), 120)
+  const lastCtxRef = useRef<{ x: number; y: number; clip: SoundClip } | null>(null)
+  if (ctxMenu) lastCtxRef.current = ctxMenu
+  const shownCtx = ctxMenu ?? lastCtxRef.current
   const [showMoveMenu, setShowMoveMenu] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [normalizingSelected, setNormalizingSelected] = useState(false)
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false)
+  const confirmDeleteTimerRef = useRef<number | undefined>(undefined)
+  const lastSelectedIdRef = useRef<string | null>(null)
   const lastRandomIdRef = useRef<string | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   const t = useT(language)
 
   const hasVirtualMic = devices.virtualPairs.some((p) => p.renderDevice !== null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !modalOpen) {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [modalOpen])
 
   useEffect(() => {
     if (!ctxMenu) return
@@ -71,6 +101,44 @@ export function SoundboardView() {
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [ctxMenu, modalOpen])
+
+  useEffect(() => {
+    setSelectedIds(new Set())
+    lastSelectedIdRef.current = null
+  }, [selectedFilter])
+
+  useEffect(() => {
+    const existing = new Set(clips.map((c) => c.id))
+    setSelectedIds((prev) => {
+      let changed = false
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (existing.has(id)) next.add(id)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [clips])
+
+  useEffect(() => {
+    if (!selectMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !modalOpen && !ctxMenu) {
+        setSelectMode(false)
+        setSelectedIds(new Set())
+        lastSelectedIdRef.current = null
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectMode, modalOpen, ctxMenu])
+
+  useEffect(() => {
+    window.clearTimeout(confirmDeleteTimerRef.current)
+    setConfirmBatchDelete(false)
+  }, [selectMode, selectedIds.size])
+
+  useEffect(() => () => window.clearTimeout(confirmDeleteTimerRef.current), [])
 
   const filteredClips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -139,6 +207,32 @@ export function SoundboardView() {
     setCtxMenu({ x: e.clientX, y: e.clientY, clip })
   }, [])
 
+  const handleToggleSelect = useCallback(
+    (clipId: string, shiftKey: boolean) => {
+      setSelectMode(true)
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        if (shiftKey && lastSelectedIdRef.current) {
+          const ids = filteredClips.map((c) => c.id)
+          const a = ids.indexOf(lastSelectedIdRef.current)
+          const b = ids.indexOf(clipId)
+          if (a >= 0 && b >= 0) {
+            const [lo, hi] = a <= b ? [a, b] : [b, a]
+            for (let i = lo; i <= hi; i++) next.add(ids[i])
+            return next
+          }
+        }
+        if (next.has(clipId)) next.delete(clipId)
+        else next.add(clipId)
+        return next
+      })
+      lastSelectedIdRef.current = clipId
+    },
+    [filteredClips],
+  )
+
+  const selectedArray = useMemo(() => Array.from(selectedIds), [selectedIds])
+
   const title =
     selectedFilter === 'all'
       ? t.allSounds
@@ -162,18 +256,20 @@ export function SoundboardView() {
   return (
     <main onClick={() => setCtxMenu(null)} className="flex-1 flex flex-col min-w-0 bg-app overflow-hidden relative">
       {/* Header */}
-      <div className="px-4 lg:px-6 pt-4 lg:pt-5 pb-4 flex flex-col gap-4 shrink-0">
-        {!hasVirtualMic && (
-          <div className="panel pl-3.5 pr-2 py-2 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
-              <span className="text-[12.5px] text-primary truncate">{t.noVirtualBannerTitle}</span>
+      <div className="px-4 lg:px-6 pt-4 lg:pt-5 pb-3 flex flex-col shrink-0">
+        <Collapse open={!hasVirtualMic}>
+          <div className="pb-4">
+            <div className="panel pl-3.5 pr-2 py-2 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
+                <span className="text-[12.5px] text-primary truncate">{t.noVirtualBannerTitle}</span>
+              </div>
+              <button type="button" onClick={() => setShowRoutingModal(true)} className="btn btn-outline h-7 shrink-0">
+                {t.installDriver}
+              </button>
             </div>
-            <button type="button" onClick={() => setShowRoutingModal(true)} className="btn btn-outline h-7 shrink-0">
-              {t.installDriver}
-            </button>
           </div>
-        )}
+        </Collapse>
 
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="flex items-baseline gap-2.5 min-w-0">
@@ -206,15 +302,32 @@ export function SoundboardView() {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="field flex items-center gap-2 w-[180px] lg:w-[240px] cursor-text">
+            <label className="field flex items-center gap-2 w-[180px] lg:w-[240px] cursor-text pr-1.5">
               <Search className="w-3.5 h-3.5 text-muted shrink-0" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    e.stopPropagation()
+                    setSearchQuery('')
+                  }
+                }}
                 placeholder={t.searchPlaceholder}
                 className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] text-primary placeholder:text-[var(--text-muted)]"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  title={t.clearSearch}
+                  className="icon-btn w-5 h-5 shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </label>
 
             <Select
@@ -235,6 +348,8 @@ export function SoundboardView() {
                 type="button"
                 data-active={viewMode === 'grid'}
                 onClick={() => void updateSettings({ viewMode: 'grid' }, true)}
+                title={t.viewGrid}
+                aria-label={t.viewGrid}
                 className="seg-item !px-2"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -243,6 +358,8 @@ export function SoundboardView() {
                 type="button"
                 data-active={viewMode === 'list'}
                 onClick={() => void updateSettings({ viewMode: 'list' }, true)}
+                title={t.viewList}
+                aria-label={t.viewList}
                 className="seg-item !px-2"
               >
                 <List className="w-3.5 h-3.5" />
@@ -258,14 +375,161 @@ export function SoundboardView() {
             >
               <AudioLines className="w-3.5 h-3.5" />
             </button>
+
+            {filteredClips.length > 0 && (
+              <button
+                type="button"
+                data-active={selectMode}
+                onClick={() => {
+                  if (selectMode) {
+                    setSelectMode(false)
+                    setSelectedIds(new Set())
+                    lastSelectedIdRef.current = null
+                  } else {
+                    setSelectMode(true)
+                  }
+                }}
+                title={t.batchSelect}
+                aria-label={t.batchSelect}
+                className={`icon-btn w-[30px] h-[30px] border ${
+                  selectMode ? 'border-[var(--accent)] text-accent bg-[var(--accent-soft)]/30' : 'border-strong bg-surface'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
+
+        <Collapse open={selectMode}>
+          <div className="pt-4">
+          <div className="panel px-3 py-2 flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px] font-medium text-primary tnum">{t.batchSelected(selectedArray.length)}</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set(filteredClips.map((c) => c.id)))}
+              className="btn btn-outline h-7 text-[12px]"
+            >
+              {t.batchSelectAll}
+            </button>
+            {selectedArray.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="btn btn-ghost h-7 text-[12px]"
+              >
+                {t.batchClear}
+              </button>
+            )}
+            <div className="w-px h-4 bg-[var(--border-subtle)] mx-0.5" />
+            {categories.length > 1 && (
+              <Select
+                size="sm"
+                value=""
+                onChange={(categoryId) => {
+                  if (categoryId && selectedArray.length > 0) {
+                    void batchUpdateClips(selectedArray, { categoryId })
+                  }
+                }}
+                className="w-[132px]"
+                title={t.batchMoveTo}
+              >
+                <option value="" disabled>
+                  {t.batchMoveTo}
+                </option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <Select
+              size="sm"
+              value=""
+              onChange={(pm) => {
+                if (pm && selectedArray.length > 0) {
+                  void batchUpdateClips(selectedArray, { playMode: pm as PlayMode })
+                }
+              }}
+              className="w-[126px]"
+              title={t.batchSetPlayMode}
+            >
+              <option value="" disabled>
+                {t.batchSetPlayMode}
+              </option>
+              {(['Overlap', 'Restart', 'Exclusive', 'Hold'] as PlayMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {t.playModes[m]}
+                </option>
+              ))}
+            </Select>
+            <button
+              type="button"
+              disabled={selectedArray.length === 0}
+              onClick={() => {
+                const anyUnlooped = filteredClips.some((c) => selectedIds.has(c.id) && !c.loop)
+                void batchUpdateClips(selectedArray, { loop: anyUnlooped })
+              }}
+              className="btn btn-outline h-7 text-[12px] disabled:opacity-40"
+            >
+              <Repeat className="w-3.5 h-3.5" />
+              <span>{filteredClips.some((c) => selectedIds.has(c.id) && !c.loop) ? t.batchLoopOn : t.batchLoopOff}</span>
+            </button>
+            <button
+              type="button"
+              disabled={selectedArray.length === 0 || normalizingSelected}
+              onClick={() => {
+                setNormalizingSelected(true)
+                void normalizeSelectedClips(selectedArray).finally(() => setNormalizingSelected(false))
+              }}
+              className="btn btn-outline h-7 text-[12px] disabled:opacity-40"
+            >
+              {normalizingSelected ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-accent" />}
+              <span>{t.batchNormalize}</span>
+            </button>
+            <button
+              type="button"
+              disabled={selectedArray.length === 0}
+              onClick={() => {
+                if (!confirmBatchDelete) {
+                  setConfirmBatchDelete(true)
+                  window.clearTimeout(confirmDeleteTimerRef.current)
+                  confirmDeleteTimerRef.current = window.setTimeout(() => setConfirmBatchDelete(false), 3000)
+                  return
+                }
+                window.clearTimeout(confirmDeleteTimerRef.current)
+                setConfirmBatchDelete(false)
+                void batchDeleteClips(selectedArray).then((n) => {
+                  if (n > 0) setSelectedIds(new Set())
+                })
+              }}
+              className={`btn h-7 text-[12px] disabled:opacity-40 ${confirmBatchDelete ? 'btn-danger' : 'btn-danger-soft'}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{confirmBatchDelete ? t.batchDeleteConfirm(selectedArray.length) : t.batchDelete}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode(false)
+                setSelectedIds(new Set())
+                lastSelectedIdRef.current = null
+              }}
+              className="ml-auto btn btn-ghost h-7 text-[12px]"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>{t.batchDone}</span>
+            </button>
+          </div>
+          </div>
+        </Collapse>
       </div>
 
       {/* Pads */}
-      <div className="flex-1 overflow-y-auto px-4 lg:px-6 pb-6">
+      <div className="flex-1 overflow-y-auto px-4 lg:px-6 pt-1 pb-6">
         {filteredClips.length === 0 ? (
-          <div className="h-full min-h-[300px] flex flex-col items-center justify-center text-center max-w-sm mx-auto">
+          <div key="empty" className="h-full min-h-[300px] flex flex-col items-center justify-center text-center max-w-sm mx-auto animate-panel-in">
             {emptyState === 'search' ? (
               <>
                 <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
@@ -322,26 +586,32 @@ export function SoundboardView() {
             )}
           </div>
         ) : viewMode === 'grid' ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3">
+          <div key="grid" className="grid grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3 animate-panel-in">
             {filteredClips.map((clip) => (
               <SoundPadCard
                 key={clip.id}
                 clip={clip}
                 viewMode="grid"
                 showWaveform={showPadWaveforms}
+                selectMode={selectMode}
+                selected={selectedIds.has(clip.id)}
+                onToggleSelect={handleToggleSelect}
                 onContextMenu={handleContextMenu}
                 onReorderDrop={handleReorderDrop}
               />
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div key="list" className="flex flex-col gap-1.5 animate-panel-in">
             {filteredClips.map((clip) => (
               <SoundPadCard
                 key={clip.id}
                 clip={clip}
                 viewMode="list"
                 showWaveform={showPadWaveforms}
+                selectMode={selectMode}
+                selected={selectedIds.has(clip.id)}
+                onToggleSelect={handleToggleSelect}
                 onContextMenu={handleContextMenu}
                 onReorderDrop={handleReorderDrop}
               />
@@ -351,21 +621,24 @@ export function SoundboardView() {
       </div>
 
       {/* Context Menu */}
-      {ctxMenu && (
+      {ctxMounted && shownCtx && (
         <div
+          data-state={ctxState}
           style={{
-            left: Math.max(8, Math.min(ctxMenu.x, window.innerWidth - 220)),
-            top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - (showMoveMenu ? 420 : 350))),
+            left: Math.max(8, Math.min(shownCtx.x, window.innerWidth - 220)),
+            top: Math.max(8, Math.min(shownCtx.y, window.innerHeight - (showMoveMenu ? 420 : 350))),
             boxShadow: 'var(--shadow-pop)',
           }}
-          className="fixed z-50 w-[208px] p-1 rounded-[10px] bg-elevated"
+          className={`select-pop fixed z-50 w-[208px] p-1 rounded-[10px] bg-elevated ${
+            ctxState === 'exit' ? 'pointer-events-none' : ''
+          }`}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted truncate">{ctxMenu.clip.name}</div>
+          <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted truncate">{shownCtx.clip.name}</div>
           <button
             type="button"
             onClick={() => {
-              void playClip(ctxMenu.clip.id, false)
+              void playClip(shownCtx.clip.id, false)
               setCtxMenu(null)
             }}
             className={menuItem}
@@ -376,7 +649,7 @@ export function SoundboardView() {
           <button
             type="button"
             onClick={() => {
-              void playClip(ctxMenu.clip.id, true)
+              void playClip(shownCtx.clip.id, true)
               setCtxMenu(null)
             }}
             className={menuItem}
@@ -388,7 +661,7 @@ export function SoundboardView() {
             <button
               type="button"
               onClick={() => {
-                playAll(ctxMenu.clip.id)
+                playAll(shownCtx.clip.id)
                 setCtxMenu(null)
               }}
               className={menuItem}
@@ -401,25 +674,25 @@ export function SoundboardView() {
           <button
             type="button"
             onClick={() => {
-              void updateClip({ ...ctxMenu.clip, favorite: !ctxMenu.clip.favorite })
+              void updateClip({ ...shownCtx.clip, favorite: !shownCtx.clip.favorite })
               setCtxMenu(null)
             }}
             className={menuItem}
           >
-            <Star className={`w-3.5 h-3.5 ${ctxMenu.clip.favorite ? 'text-warning fill-current' : 'text-secondary'}`} />
-            <span>{ctxMenu.clip.favorite ? t.favoriteRemove : t.favoriteAdd}</span>
+            <Star className={`w-3.5 h-3.5 ${shownCtx.clip.favorite ? 'text-warning fill-current' : 'text-secondary'}`} />
+            <span>{shownCtx.clip.favorite ? t.favoriteRemove : t.favoriteAdd}</span>
           </button>
           <button
             type="button"
             onClick={() => {
-              void updateClip({ ...ctxMenu.clip, loop: !ctxMenu.clip.loop })
+              void updateClip({ ...shownCtx.clip, loop: !shownCtx.clip.loop })
               setCtxMenu(null)
             }}
             className={menuItem}
           >
-            <Repeat className={`w-3.5 h-3.5 ${ctxMenu.clip.loop ? 'text-accent' : 'text-secondary'}`} />
-            <span className="flex-1 text-left">{ctxMenu.clip.loop ? t.loopOff : t.loopOn}</span>
-            {ctxMenu.clip.loop && <Check className="w-3.5 h-3.5 text-accent" />}
+            <Repeat className={`w-3.5 h-3.5 ${shownCtx.clip.loop ? 'text-accent' : 'text-secondary'}`} />
+            <span className="flex-1 text-left">{shownCtx.clip.loop ? t.loopOff : t.loopOn}</span>
+            {shownCtx.clip.loop && <Check className="w-3.5 h-3.5 text-accent" />}
           </button>
           {categories.length > 1 && (
             <>
@@ -432,17 +705,17 @@ export function SoundboardView() {
                 <span className="flex-1 text-left">{t.moveToCategory}</span>
                 {showMoveMenu ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
               </button>
-              {showMoveMenu && (
+              <Collapse open={showMoveMenu}>
                 <div className="pl-2 pr-0.5 py-0.5 max-h-[140px] overflow-y-auto flex flex-col gap-0.5">
                   {categories.map((cat) => {
-                    const current = ctxMenu.clip.categoryId === cat.id
+                    const current = shownCtx.clip.categoryId === cat.id
                     return (
                       <button
                         key={cat.id}
                         type="button"
                         onClick={() => {
                           if (!current) {
-                            void updateClip({ ...ctxMenu.clip, categoryId: cat.id, color: cat.color })
+                            void updateClip({ ...shownCtx.clip, categoryId: cat.id, color: cat.color })
                           }
                           setCtxMenu(null)
                         }}
@@ -455,14 +728,14 @@ export function SoundboardView() {
                     )
                   })}
                 </div>
-              )}
+              </Collapse>
             </>
           )}
           <div className="my-1 mx-1 border-t border-subtle" />
           <button
             type="button"
             onClick={() => {
-              setEditingClipId(ctxMenu.clip.id)
+              setEditingClipId(shownCtx.clip.id)
               setCtxMenu(null)
             }}
             className={menuItem}
@@ -473,7 +746,7 @@ export function SoundboardView() {
           <button
             type="button"
             onClick={() => {
-              void duplicateClip(ctxMenu.clip.id)
+              void duplicateClip(shownCtx.clip.id)
               setCtxMenu(null)
             }}
             className={menuItem}
@@ -485,7 +758,7 @@ export function SoundboardView() {
           <button
             type="button"
             onClick={() => {
-              void deleteClip(ctxMenu.clip.id)
+              void deleteClip(shownCtx.clip.id)
               setCtxMenu(null)
             }}
             className="w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-danger hover:bg-danger-soft cursor-pointer"

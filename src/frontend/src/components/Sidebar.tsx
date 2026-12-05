@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  Cable,
   FolderPlus,
   Globe,
   Keyboard,
@@ -16,10 +15,12 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
+import { findCategoryHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { Category } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
+import { Collapse } from './ui'
 
 const CAT_COLORS = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
 
@@ -35,26 +36,13 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
   const updateCategory = useVoxDeckStore((s) => s.updateCategory)
   const deleteCategory = useVoxDeckStore((s) => s.deleteCategory)
   const exportPack = useVoxDeckStore((s) => s.exportPack)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const t = useT(language)
 
-  const conflict = useMemo(() => {
-    const hk = (cat.hotkey ?? '').toLowerCase()
-    if (!hk) return null
-    const clip = clips.find((c) => c.hotkey.toLowerCase() === hk)
-    if (clip) return clip.name
-    const other = categories.find((c) => c.id !== cat.id && (c.hotkey ?? '').toLowerCase() === hk)
-    if (other) return other.name
-    const named: Array<[string, string]> = [
-      [settings.stopAllHotkey, t.hkStopAll],
-      [settings.toggleMicMuteHotkey, t.hkMicMute],
-      [settings.micPushToTalkHotkey, t.hkMicPtt],
-      [settings.toggleSoundboardMuteHotkey, t.hkSoundboardMute],
-      [settings.playRandomHotkey, t.hkPlayRandom],
-      [settings.nextCategoryHotkey, t.hkNextPage],
-      [settings.previousCategoryHotkey, t.hkPreviousPage],
-    ]
-    return named.find(([key]) => key.toLowerCase() === hk)?.[1] ?? null
-  }, [cat.hotkey, cat.id, clips, categories, settings, t])
+  const conflict = useMemo(
+    () => findCategoryHotkeyConflict(cat.hotkey, cat.id, settings, clips, categories, t),
+    [cat.hotkey, cat.id, clips, categories, settings, t]
+  )
 
   return (
     <Popover
@@ -70,8 +58,8 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
             e.stopPropagation()
             toggle()
           }}
-          className={`w-5 h-5 items-center justify-center rounded text-muted hover:text-primary cursor-pointer ${
-            open ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'
+          className={`h-5 items-center justify-center rounded text-muted hover:text-primary cursor-pointer flex overflow-hidden transition-all duration-150 ${
+            open ? 'w-5 opacity-100' : 'w-0 opacity-0 group-hover:w-5 group-hover:opacity-100 group-focus-within:w-5 group-focus-within:opacity-100'
           }`}
         >
           <MoreHorizontal className="w-3.5 h-3.5" />
@@ -105,13 +93,21 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
             <button
               type="button"
               onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true)
+                  window.setTimeout(() => setConfirmDelete(false), 3000)
+                  return
+                }
+                setConfirmDelete(false)
                 close()
                 void deleteCategory(cat.id)
               }}
-              className="w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-danger hover:bg-danger-soft cursor-pointer"
+              className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] cursor-pointer ${
+                confirmDelete ? 'bg-danger-soft text-danger font-medium' : 'text-danger hover:bg-danger-soft'
+              }`}
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>{t.deleteCategory}</span>
+              <span className="truncate">{confirmDelete ? t.deleteCategoryConfirm : t.deleteCategory}</span>
             </button>
           </>
         )}
@@ -142,7 +138,6 @@ export function Sidebar() {
   const hotkeyCategoryId = useVoxDeckStore((s) => s.settings.hotkeyCategoryId)
   const renameCategory = useVoxDeckStore((s) => s.renameCategory)
   const updateClip = useVoxDeckStore((s) => s.updateClip)
-  const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
   const openBrowser = useVoxDeckStore((s) => s.openBrowser)
   const browserIsOpen = useVoxDeckStore((s) => s.browserState.isOpen)
@@ -182,8 +177,9 @@ export function Sidebar() {
     const clipId = e.dataTransfer.getData('application/x-voxdeck-clip-id')
     if (!clipId) return
     const clip = clips.find((c) => c.id === clipId)
+    const targetCat = categories.find((c) => c.id === categoryId)
     if (clip && clip.categoryId !== categoryId) {
-      await updateClip({ ...clip, categoryId })
+      await updateClip({ ...clip, categoryId, color: targetCat?.color ?? clip.color })
     }
   }
 
@@ -238,7 +234,7 @@ export function Sidebar() {
             </span>
           </div>
 
-          {addingCat && (
+          <Collapse open={addingCat}>
             <form onSubmit={(e) => void handleCreateCategory(e)} className="pb-1">
               <input
                 autoFocus
@@ -257,7 +253,7 @@ export function Sidebar() {
                 className="field w-full h-8"
               />
             </form>
-          )}
+          </Collapse>
 
           <div className="space-y-0.5">
             {categories.map((cat) => {
@@ -367,12 +363,6 @@ export function Sidebar() {
               className={`w-2 h-2 rounded-full ${browserMixEnabled ? 'bg-success' : 'bg-warning'}`}
             />
           )}
-        </button>
-        <button type="button" onClick={() => setShowRoutingModal(true)} className={navItem(false)}>
-          <span className="flex items-center gap-2.5">
-            <Cable className="w-4 h-4 text-muted" />
-            <span>{t.audioDevices}</span>
-          </span>
         </button>
         <button type="button" onClick={() => setShowSettingsModal(true)} className={navItem(false)}>
           <span className="flex items-center gap-2.5">

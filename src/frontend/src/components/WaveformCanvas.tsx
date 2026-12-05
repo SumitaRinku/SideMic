@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 interface WaveformCanvasProps {
   peaks: number[]
@@ -29,6 +30,7 @@ export function WaveformCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [dragging, setDragging] = useState<'start' | 'end' | null>(null)
   const [size, setSize] = useState({ width: 420, height: 104 })
+  const theme = useVoxDeckStore((s) => s.settings.theme)
 
   const effectiveEnd = trimEndSec > 0 ? Math.min(durationSec, trimEndSec) : durationSec
 
@@ -71,6 +73,7 @@ export function WaveformCanvas({
     const endX = endRatio * width
 
 
+    const isLight = theme === 'light'
     const barSlot = width / bars.length
     const barW = Math.max(1.5, barSlot * 0.65)
     const midY = height / 2
@@ -81,19 +84,19 @@ export function WaveformCanvas({
       const inRange = ratio >= startRatio && ratio <= endRatio
       const amp = Math.max(0.05, Math.min(1, bars[i])) * (height * 0.42)
 
-      ctx.fillStyle = inRange ? accentColor : 'rgba(140, 140, 150, 0.28)'
+      ctx.fillStyle = inRange ? accentColor : isLight ? 'rgba(110, 110, 119, 0.34)' : 'rgba(140, 140, 150, 0.28)'
       ctx.beginPath()
       ctx.roundRect(x, midY - amp, barW, amp * 2, 1.5)
       ctx.fill()
     }
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
+    ctx.fillStyle = isLight ? 'rgba(16, 16, 20, 0.14)' : 'rgba(0, 0, 0, 0.35)'
     if (startX > 0) ctx.fillRect(0, 0, startX, height)
     if (endX < width) ctx.fillRect(endX, 0, width - endX, height)
 
     if (fadeInSec > 0) {
       const fadeInW = Math.min(endX - startX, (fadeInSec / dur) * width)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)'
+      ctx.fillStyle = isLight ? 'rgba(24, 24, 27, 0.08)' : 'rgba(255, 255, 255, 0.06)'
       ctx.beginPath()
       ctx.moveTo(startX, height)
       ctx.lineTo(startX, 0)
@@ -101,7 +104,7 @@ export function WaveformCanvas({
       ctx.closePath()
       ctx.fill()
 
-      ctx.strokeStyle = 'rgba(236, 236, 238, 0.7)'
+      ctx.strokeStyle = isLight ? 'rgba(24, 24, 27, 0.65)' : 'rgba(236, 236, 238, 0.7)'
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(startX, height)
@@ -111,7 +114,7 @@ export function WaveformCanvas({
 
     if (fadeOutSec > 0) {
       const fadeOutW = Math.min(endX - startX, (fadeOutSec / dur) * width)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)'
+      ctx.fillStyle = isLight ? 'rgba(24, 24, 27, 0.08)' : 'rgba(255, 255, 255, 0.06)'
       ctx.beginPath()
       ctx.moveTo(endX - fadeOutW, 0)
       ctx.lineTo(endX, 0)
@@ -119,7 +122,7 @@ export function WaveformCanvas({
       ctx.closePath()
       ctx.fill()
 
-      ctx.strokeStyle = 'rgba(236, 236, 238, 0.7)'
+      ctx.strokeStyle = isLight ? 'rgba(24, 24, 27, 0.65)' : 'rgba(236, 236, 238, 0.7)'
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(endX - fadeOutW, 4)
@@ -128,7 +131,7 @@ export function WaveformCanvas({
     }
 
     // Trim handles: thin neutral rule with a grip tab
-    ctx.fillStyle = '#ececee'
+    ctx.fillStyle = isLight ? '#27272a' : '#ececee'
     for (const hx of [startX, endX]) {
       const cx = Math.max(1, Math.min(width - 1, hx))
       ctx.fillRect(cx - 0.75, 0, 1.5, height)
@@ -139,7 +142,7 @@ export function WaveformCanvas({
 
     if (playheadSec !== null && durationSec > 0) {
       const px = Math.max(0, Math.min(width, (playheadSec / dur) * width))
-      ctx.strokeStyle = '#ffffff'
+      ctx.strokeStyle = isLight ? '#18181b' : '#ffffff'
       ctx.lineWidth = 2
       ctx.beginPath()
       ctx.moveTo(px, 0)
@@ -148,7 +151,7 @@ export function WaveformCanvas({
     }
 
     ctx.restore()
-  }, [peaks, durationSec, trimStartSec, effectiveEnd, fadeInSec, fadeOutSec, playheadSec, accentColor, size])
+  }, [peaks, durationSec, trimStartSec, effectiveEnd, fadeInSec, fadeOutSec, playheadSec, accentColor, size, theme])
 
   const clientXToSec = (clientX: number) => {
     const el = containerRef.current

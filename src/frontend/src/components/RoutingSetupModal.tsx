@@ -11,14 +11,13 @@ export function RoutingSetupModal() {
   const setShow = useVoxDeckStore((s) => s.setShowRoutingModal)
   const settings = useVoxDeckStore((s) => s.settings)
   const devices = useVoxDeckStore((s) => s.devices)
+  const audioStatus = useVoxDeckStore((s) => s.audioStatus)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const refreshDevices = useVoxDeckStore((s) => s.refreshDevices)
   const setDevices = useVoxDeckStore((s) => s.setDevices)
   const showToast = useVoxDeckStore((s) => s.showToast)
   const activePair = useActivePair()
   const t = useT(settings.language)
-
-  if (!show) return null
 
   const hasAnyVirtual = devices.virtualPairs.some((p) => p.renderDevice !== null)
   const physicalMicOptions = devices.captureDevices.filter((d) => d.id !== settings.targetVirtualMicId)
@@ -43,6 +42,7 @@ export function RoutingSetupModal() {
 
   return (
     <Modal
+      open={show}
       title={t.audioDevices}
       onClose={() => setShow(false)}
       width={580}
@@ -107,6 +107,26 @@ export function RoutingSetupModal() {
         {hasAnyVirtual && (
           <div className="pt-2">
             <RouteTest />
+          </div>
+        )}
+
+        {(audioStatus.virtualOutError || audioStatus.monitorError || audioStatus.micError) && (
+          <div className="pt-2 space-y-2">
+            {audioStatus.virtualOutError && (
+              <StatusNote tone="error">{t.audioVirtualOutFailed(audioStatus.virtualOutError)}</StatusNote>
+            )}
+            {audioStatus.micError && (
+              <StatusNote tone="error">{t.audioMicFailed(audioStatus.micError)}</StatusNote>
+            )}
+            {audioStatus.monitorError && (
+              <StatusNote tone="error">{t.audioMonitorFailed(audioStatus.monitorError)}</StatusNote>
+            )}
+            <div>
+              <button type="button" onClick={() => void refreshDevices()} className="btn btn-outline h-7">
+                <RefreshCw className="w-3 h-3" />
+                <span>{t.retry}</span>
+              </button>
+            </div>
           </div>
         )}
       </Section>

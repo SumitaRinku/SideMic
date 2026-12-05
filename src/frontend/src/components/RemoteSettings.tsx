@@ -18,6 +18,7 @@ export function RemoteSettings() {
   const showToast = useVoxDeckStore((s) => s.showToast)
   const t = useT(settings.language)
   const [qrSvg, setQrSvg] = useState<string>('')
+  const [selectedUrlIndex, setSelectedUrlIndex] = useState(0)
   const [portText, setPortText] = useState(String(settings.remotePort))
   const devices = useVoxDeckStore((s) => s.remoteDevices)
   const loadDevices = useVoxDeckStore((s) => s.loadRemoteDevices)
@@ -26,7 +27,8 @@ export function RemoteSettings() {
     void loadDevices()
   }, [loadDevices])
 
-  const primaryUrl = remote.urls[0]
+  const safeIndex = selectedUrlIndex < remote.urls.length ? selectedUrlIndex : 0
+  const primaryUrl = remote.urls[safeIndex] ?? remote.urls[0]
 
   useEffect(() => {
     if (!primaryUrl) {
@@ -119,15 +121,17 @@ export function RemoteSettings() {
                     <span>{t.remoteCopy}</span>
                   </button>
                   {remote.urls.length > 1 && (
-                    <div className="text-[11.5px] text-muted">
+                    <div className="text-[11.5px] text-muted space-y-0.5">
                       <div>{t.remoteOtherAddresses}</div>
-                      {remote.urls.slice(1).map((u) => (
+                      {remote.urls.map((u, idx) => (
                         <button
                           key={u}
                           type="button"
-                          onClick={() => void copy(u)}
-                          title={t.remoteCopy}
-                          className="block max-w-full truncate text-left tnum hover:text-primary cursor-pointer"
+                          onClick={() => setSelectedUrlIndex(idx)}
+                          title={t.remoteScan}
+                          className={`block max-w-full truncate text-left tnum cursor-pointer ${
+                            idx === safeIndex ? 'text-accent font-medium' : 'hover:text-primary'
+                          }`}
                         >
                           {u.replace(/\?k=.*/, '')}
                         </button>

@@ -29,6 +29,9 @@ public sealed class HotkeyOverlayForm : Form
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
     private readonly System.Windows.Forms.Timer _hideTimer = new() { Interval = 1400 };
     private string _text = string.Empty;
     private Color _dotColor = Color.FromArgb(79, 151, 200);
@@ -70,15 +73,24 @@ public sealed class HotkeyOverlayForm : Form
         _text = text;
         _dotColor = accentColor;
 
-        using var g = CreateGraphics();
-        var textSize = TextRenderer.MeasureText(g, _text, Font, new Size(460, 40), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-        int width = Math.Clamp(textSize.Width + 44, 132, 460);
-        int height = 36;
-        Size = new Size(width, height);
-        UpdateRoundedRegion(width, height, 18);
+        float scale = Math.Max(1f, DeviceDpi / 96f);
+        int S(int px) => (int)Math.Round(px * scale);
 
-        var workArea = Screen.PrimaryScreen?.WorkingArea ?? Screen.FromPoint(Cursor.Position).WorkingArea;
-        Location = new Point(workArea.Left + (workArea.Width - width) / 2, workArea.Top + 28);
+        var fg = GetForegroundWindow();
+        var screen = fg != IntPtr.Zero
+            ? Screen.FromHandle(fg)
+            : Screen.FromPoint(Cursor.Position);
+        var workArea = (screen ?? Screen.PrimaryScreen)?.WorkingArea ?? Screen.FromPoint(Cursor.Position).WorkingArea;
+
+        using var g = CreateGraphics();
+        int maxW = Math.Min(S(460), Math.Max(S(160), workArea.Width - S(32)));
+        var textSize = TextRenderer.MeasureText(g, _text, Font, new Size(maxW, S(40)), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        int width = Math.Clamp(textSize.Width + S(44), S(132), maxW);
+        int height = S(36);
+        Size = new Size(width, height);
+        UpdateRoundedRegion(width, height, Math.Max(8, height / 2));
+
+        Location = new Point(workArea.Left + (workArea.Width - width) / 2, workArea.Top + S(28));
 
         if (!Visible)
         {
@@ -106,16 +118,23 @@ public sealed class HotkeyOverlayForm : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
+        float scale = Math.Max(1f, DeviceDpi / 96f);
+        int S(int px) => (int)Math.Round(px * scale);
+
         using var bg = new SolidBrush(Color.FromArgb(24, 28, 35));
-        using var border = new Pen(Color.FromArgb(56, 65, 82), 1f);
-        using var path = BuildRoundRect(new Rectangle(0, 0, Width - 1, Height - 1), 17);
+        using var border = new Pen(Color.FromArgb(56, 65, 82), Math.Max(1f, scale));
+        int radius = Math.Max(6, (Height - 1) / 2);
+        using var path = BuildRoundRect(new Rectangle(0, 0, Width - 1, Height - 1), radius);
         g.FillPath(bg, path);
         g.DrawPath(border, path);
 
+        int dotSize = S(8);
+        int dotLeft = S(14);
         using var dotBrush = new SolidBrush(_dotColor);
-        g.FillEllipse(dotBrush, 14, (Height - 8) / 2, 8, 8);
+        g.FillEllipse(dotBrush, dotLeft, (Height - dotSize) / 2, dotSize, dotSize);
 
-        var textRect = new Rectangle(28, 0, Width - 40, Height);
+        int textLeft = S(28);
+        var textRect = new Rectangle(textLeft, 0, Math.Max(20, Width - textLeft - S(12)), Height);
         TextRenderer.DrawText(
             g,
             _text,

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, Download, FolderOpen, Loader2, Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Download, FolderOpen, Loader2, Pencil, Play, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { api, bridge } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
+import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { AppSettings, CustomModelInfo, GsvImportRequest, GsvStatus, NeuralPackState, TtsRole, TtsVoice } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
-import { Row, Section, Select, SliderRow } from './ui'
+import { Collapse, Row, Section, Select, SliderRow } from './ui'
 import { engineLabel, formatMb, roleSummary, splitVoices, useTtsVoices, voiceDisplayName, voiceLanguage } from './tts'
 
 type T = ReturnType<typeof useT>
@@ -18,6 +19,8 @@ let lastTab: Tab = 'voice'
 /** Settings › Text to speech: voice packs, picking a voice by ear, tuning it, and saved characters. */
 export function TtsSettings() {
   const settings = useVoxDeckStore((s) => s.settings)
+  const clips = useVoxDeckStore((s) => s.clips)
+  const categories = useVoxDeckStore((s) => s.categories)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const packs = useVoxDeckStore((s) => s.neuralPacks)
   const loadPacks = useVoxDeckStore((s) => s.loadNeuralPacks)
@@ -26,12 +29,19 @@ export function TtsSettings() {
   const [previewing, setPreviewing] = useState<string | null>(null)
   const [engine, setEngine] = useState('all')
   const [gender, setGender] = useState('all')
+  const [langFilter, setLangFilter] = useState<'all' | 'zh' | 'en' | 'other'>('all')
+  const [query, setQuery] = useState('')
   const [showAllVoices, setShowAllVoices] = useState(false)
+  const [mirrorDraft, setMirrorDraft] = useState(settings.ttsDownloadMirror)
   const [tab, setTabState] = useState<Tab>(lastTab)
   const setTab = (next: Tab) => {
     lastTab = next
     setTabState(next)
   }
+
+  useEffect(() => {
+    setMirrorDraft(settings.ttsDownloadMirror)
+  }, [settings.ttsDownloadMirror])
 
   const loadCustom = useVoxDeckStore((s) => s.loadCustomTts)
   const customCount = useVoxDeckStore((s) => s.customTts.models.length)
@@ -58,11 +68,36 @@ export function TtsSettings() {
   }
 
   const engines = useMemo(() => [...new Set(voices.map((v) => v.engine))], [voices])
-  const shown = useMemo(
-    () => voices.filter((v) => (engine === 'all' || v.engine === engine) && (gender === 'all' || v.gender === gender)),
-    [voices, engine, gender],
-  )
+  const langBucket = (v: TtsVoice): 'zh' | 'en' | 'other' => {
+    const l = v.language.toLowerCase()
+    if (l.startsWith('zh')) return 'zh'
+    if (l.startsWith('en')) return 'en'
+    return 'other'
+  }
+  const availableLangs = useMemo(() => {
+    const buckets = new Set(voices.map(langBucket))
+    return (['zh', 'en', 'other'] as const).filter((b) => buckets.has(b))
+  }, [voices])
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return voices.filter((v) => {
+      if (engine !== 'all' && v.engine !== engine) return false
+      if (gender !== 'all' && v.gender !== gender) return false
+      if (langFilter !== 'all' && langBucket(v) !== langFilter) return false
+      if (q) {
+        const display = voiceDisplayName(v, t).toLowerCase()
+        const langName = voiceLanguage(v, settings.language).toLowerCase()
+        const hay = `${display} ${v.name} ${v.model ?? ''} ${langName} ${v.language}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [voices, engine, gender, langFilter, query, settings.language, t])
   const { featured, more } = useMemo(() => splitVoices(shown, effectiveId), [shown, effectiveId])
+  const searching = query.trim().length > 0 || langFilter !== 'all'
+  const visibleFeatured = searching ? shown : featured
+  const visibleMore = searching ? [] : more
   const genderLabel = (g: string) => (g === 'Female' ? t.ttsFemale : g === 'Male' ? t.ttsMale : '')
   const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
   const anyNeural = packs.some((p) => p.installed) || customCount > 0
@@ -133,6 +168,7 @@ export function TtsSettings() {
         </div>
       </div>
 
+      <div key={tab} className="animate-panel-in">
       {tab === 'voice' && (
         <>
           <Section
@@ -161,6 +197,41 @@ export function TtsSettings() {
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-2 py-1.5">
+                  <label className="field h-7 flex items-center gap-1.5 w-full sm:w-[210px] cursor-text pr-1">
+                    <Search className="w-3.5 h-3.5 text-muted shrink-0" />
+                    <input
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t.ttsSearchPlaceholder}
+                      className="flex-1 min-w-0 bg-transparent outline-none text-[12px] text-primary placeholder:text-[var(--text-muted)] select-text"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => setQuery('')}
+                        title={t.clearSearch}
+                        className="icon-btn w-5 h-5 shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </label>
+                  {availableLangs.length > 1 && (
+                    <div className="seg">
+                      {(['all', ...availableLangs] as const).map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          className="seg-item"
+                          data-active={langFilter === l}
+                          onClick={() => setLangFilter(l)}
+                        >
+                          {l === 'all' ? t.ttsLangAll : l === 'zh' ? t.ttsLangZh : l === 'en' ? t.ttsLangEn : t.ttsLangOther}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {engines.length > 1 && (
                     <div className="seg">
                       {['all', ...engines].map((e) => (
@@ -187,12 +258,14 @@ export function TtsSettings() {
                     ))}
                   </div>
                   <span className="ml-auto text-[12px] text-muted tnum">
-                    {!showAllVoices && more.length > 0 ? t.ttsVoiceCountCollapsed(featured.length, shown.length) : t.ttsVoiceCount(shown.length)}
+                    {!showAllVoices && visibleMore.length > 0
+                      ? t.ttsVoiceCountCollapsed(visibleFeatured.length, shown.length)
+                      : t.ttsVoiceCount(shown.length)}
                   </span>
                 </div>
                 <div className="max-h-[280px] overflow-y-auto -mx-2 px-2 flex flex-col" role="radiogroup" aria-label={t.ttsVoice}>
-                  {featured.map(renderVoiceRow)}
-                  {more.length > 0 && (
+                  {visibleFeatured.map(renderVoiceRow)}
+                  {visibleMore.length > 0 && (
                     <button
                       type="button"
                       aria-expanded={showAllVoices}
@@ -200,10 +273,10 @@ export function TtsSettings() {
                       className="flex items-center gap-2 min-h-8 px-2 -mx-2 mt-1 rounded-md text-[12px] text-secondary hover:text-primary hover-surface cursor-pointer"
                     >
                       {showAllVoices ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
-                      <span>{showAllVoices ? t.ttsFewerVoices : t.ttsMoreVoices(more.length)}</span>
+                      <span>{showAllVoices ? t.ttsFewerVoices : t.ttsMoreVoices(visibleMore.length)}</span>
                     </button>
                   )}
-                  {showAllVoices && more.map(renderVoiceRow)}
+                  {showAllVoices && visibleMore.map(renderVoiceRow)}
                 </div>
               </>
             )}
@@ -270,7 +343,11 @@ export function TtsSettings() {
               </Row>
             )}
             <Row label={t.ttsHotkey} hint={t.ttsHotkeyHint}>
-              <HotkeyInput value={settings.ttsHotkey} onChange={(ttsHotkey) => void updateSettings({ ttsHotkey }, true)} />
+              <HotkeyInput
+                value={settings.ttsHotkey}
+                conflictLabel={findGlobalHotkeyConflict('ttsHotkey', settings, clips, categories, t)}
+                onChange={(ttsHotkey) => void updateSettings({ ttsHotkey }, true)}
+              />
             </Row>
           </Section>
         </>
@@ -286,11 +363,45 @@ export function TtsSettings() {
               const pack = packs.find((p) => p.id === id)
               return pack ? <PackRow key={id} pack={pack} t={t} /> : null
             })}
+            <Row label={t.ttsMirror} hint={t.ttsMirrorHint}>
+              <div className="flex items-center gap-1.5">
+                <input
+                  value={mirrorDraft}
+                  onChange={(e) => setMirrorDraft(e.target.value)}
+                  onBlur={() => {
+                    const trimmed = mirrorDraft.trim()
+                    setMirrorDraft(trimmed)
+                    if (trimmed !== settings.ttsDownloadMirror) {
+                      void updateSettings({ ttsDownloadMirror: trimmed }, true)
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                  }}
+                  placeholder="https://gh-proxy.com/"
+                  className="field h-8 w-[200px] text-[12px] select-text"
+                />
+                {mirrorDraft && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMirrorDraft('')
+                      void updateSettings({ ttsDownloadMirror: '' }, true)
+                    }}
+                    title={t.clear}
+                    className="icon-btn w-7 h-7"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </Row>
           </Section>
 
           <CustomModelsSection t={t} />
         </>
       )}
+      </div>
     </>
   )
 }
@@ -348,7 +459,9 @@ function CustomModelsSection({ t }: { t: T }) {
         )}
         {!state.busy && state.error && <p className="text-[12px] text-danger leading-snug py-1">{state.error}</p>}
         {!state.busy && !state.error && state.warning && <p className="text-[12px] text-warning leading-snug py-1">{state.warning}</p>}
-        {gsvOpen && <GsvImportForm t={t} onDone={() => setGsvOpen(false)} />}
+        <Collapse open={gsvOpen}>
+          <GsvImportForm t={t} onDone={() => setGsvOpen(false)} />
+        </Collapse>
         {models.map((m) => (
           <CustomModelRow key={m.id} model={m} t={t} />
         ))}
@@ -453,8 +566,7 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
           className="field h-8 flex-1 min-w-0 select-text"
         />
       </div>
-      <div className="flex items-center gap-2 pt-1">
-        <span className="text-[11.5px] text-muted leading-snug flex-1">{t.gsvConsent}</span>
+      <div className="flex items-center justify-end gap-2 pt-1">
         <button type="button" onClick={onDone} className="btn btn-outline h-7">
           {t.ttsCancel}
         </button>
@@ -729,10 +841,20 @@ function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
           <span>{confirming ? t.ttsRemoveConfirm : t.ttsRemove}</span>
         </button>
       ) : (
-        <button type="button" onClick={() => void callSafe(api.neuralTtsInstall(pack.id))} className="btn btn-outline h-7">
-          <Download className="w-3.5 h-3.5" />
-          <span>{pack.error ? t.ttsRetry : t.ttsDownload(formatMb(pack.downloadBytes))}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button type="button" onClick={() => void callSafe(api.neuralTtsInstall(pack.id))} className="btn btn-outline h-7">
+            <Download className="w-3.5 h-3.5" />
+            <span>{pack.error ? t.ttsRetry : t.ttsDownload(formatMb(pack.downloadBytes))}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void callSafe(api.neuralTtsImportArchive(pack.id))}
+            title={t.ttsImportLocalPackHint}
+            className="icon-btn h-7 w-7 border border-subtle"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
     </div>
   )
@@ -745,6 +867,7 @@ function RolesSection() {
   const t = useT(settings.language)
   const { voices, effectiveId } = useTtsVoices(settings.ttsVoiceId)
   const [name, setName] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const roles = settings.ttsRoles
 
   const save = () => {
@@ -808,8 +931,22 @@ function RolesSection() {
                     {t.ttsUseRole}
                   </button>
                 )}
-                <button type="button" onClick={() => remove(role)} title={t.ttsRemove} className="icon-btn">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirmDeleteId !== role.id) {
+                      setConfirmDeleteId(role.id)
+                      window.setTimeout(() => setConfirmDeleteId((cur) => (cur === role.id ? null : cur)), 3000)
+                      return
+                    }
+                    setConfirmDeleteId(null)
+                    remove(role)
+                  }}
+                  title={confirmDeleteId === role.id ? t.ttsRemoveConfirm : t.ttsRemove}
+                  className={confirmDeleteId === role.id ? 'btn btn-danger h-7 text-[11.5px]' : 'icon-btn'}
+                >
                   <Trash2 className="w-3.5 h-3.5" />
+                  {confirmDeleteId === role.id && <span>{t.ttsRemoveConfirm}</span>}
                 </button>
               </div>
             )

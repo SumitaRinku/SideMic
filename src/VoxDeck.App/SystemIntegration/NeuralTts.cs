@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -64,6 +66,7 @@ public sealed partial class NeuralTts : IDisposable
     private readonly string _root;
     private readonly string _runtimeDir;
     private readonly string _modelsDir;
+    private readonly string _downloadsDir;
     private readonly object _lock = new();
     private readonly Dictionary<string, NeuralPackState> _jobs = new();
     private readonly Dictionary<string, CancellationTokenSource> _cancels = new();
@@ -89,6 +92,9 @@ public sealed partial class NeuralTts : IDisposable
     }
     private int _keepAlive = 5;
 
+    /// <summary>Optional mirror/proxy prefix for GitHub downloads.</summary>
+    public string DownloadMirror { get; set; } = string.Empty;
+
     /// <summary>The user's GPT-SoVITS, for imported GPT-SoVITS models.</summary>
     public GptSovitsServer Gsv { get; }
 
@@ -97,6 +103,7 @@ public sealed partial class NeuralTts : IDisposable
         _root = root;
         _runtimeDir = Path.Combine(root, "runtime");
         _modelsDir = Path.Combine(root, "models");
+        _downloadsDir = Path.Combine(root, ".downloads");
         Directory.CreateDirectory(_root);
         CheckModel = CheckInChildProcess;
         Gsv = new GptSovitsServer(Path.Combine(root, "gpt-sovits.log"));
@@ -182,7 +189,8 @@ public sealed partial class NeuralTts : IDisposable
 
     public void StartInstall(string packId)
     {
-        var pack = Models.FirstOrDefault(m => m.Id == packId) ?? throw new ArgumentException($"未知的语音包：{packId}");
+        var pack = Models.FirstOrDefault(m => m.Id == packId)
+                   ?? throw new ArgumentException(BackendText.L($"未知的语音包：{packId}", $"Unknown voice pack: {packId}"));
         CancellationTokenSource cts;
         lock (_lock)
         {
@@ -217,6 +225,71 @@ public sealed partial class NeuralTts : IDisposable
         });
     }
 
+    public void StartInstallFromArchive(string packId, string archivePath)
+    {
+        var pack = Models.FirstOrDefault(m => m.Id == packId)
+                   ?? throw new ArgumentException(BackendText.L($"未知的语音包：{packId}", $"Unknown voice pack: {packId}"));
+        if (!File.Exists(archivePath))
+            throw new FileNotFoundException(BackendText.L("找不到选择的压缩包。", "Selected archive file not found."), archivePath);
+
+        CancellationTokenSource cts;
+        lock (_lock)
+        {
+            if (_jobs.TryGetValue(packId, out var running) && running.Busy) return;
+            _jobs[packId] = new NeuralPackState { Id = packId, Busy = true, Stage = "verifying" };
+            cts = new CancellationTokenSource();
+            _cancels[packId] = cts;
+        }
+        StateChanged?.Invoke();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string hash = await ComputeSha256Async(archivePath, cts.Token);
+                if (hash == Runtime.Sha256)
+                {
+                    await ExtractAndInstallArchiveAsync(Runtime, archivePath, packId, cts.Token);
+                    if (!IsInstalled(pack))
+                    {
+                        throw new InvalidOperationException(BackendText.L(
+                            $"已从本地压缩包安装语音引擎。请再选择模型压缩包（{Path.GetFileName(pack.Url)}）完成安装。",
+                            $"Runtime installed from local archive. Now select the model archive ({Path.GetFileName(pack.Url)}) to finish."));
+                    }
+                    lock (_lock) _jobs.Remove(packId);
+                    return;
+                }
+
+                if (hash != pack.Sha256)
+                {
+                    throw new InvalidDataException(BackendText.L(
+                        $"文件校验不通过。请选择官方 {Path.GetFileName(pack.Url)} 或 {Path.GetFileName(Runtime.Url)}。",
+                        $"Checksum mismatch. Please choose official {Path.GetFileName(pack.Url)} or {Path.GetFileName(Runtime.Url)}."));
+                }
+
+                await ExtractAndInstallArchiveAsync(pack, archivePath, packId, cts.Token);
+                if (!IsInstalled(Runtime))
+                {
+                    await InstallAsync(Runtime, packId, cts.Token);
+                }
+                lock (_lock) _jobs.Remove(packId);
+            }
+            catch (OperationCanceledException)
+            {
+                lock (_lock) _jobs.Remove(packId);
+            }
+            catch (Exception ex)
+            {
+                lock (_lock) _jobs[packId] = new NeuralPackState { Id = packId, Error = FriendlyError(ex) };
+            }
+            finally
+            {
+                lock (_lock) _cancels.Remove(packId);
+                StateChanged?.Invoke();
+            }
+        });
+    }
+
     public void CancelInstall(string packId)
     {
         lock (_lock)
@@ -227,7 +300,8 @@ public sealed partial class NeuralTts : IDisposable
 
     public void Remove(string packId)
     {
-        var pack = Models.FirstOrDefault(m => m.Id == packId) ?? throw new ArgumentException($"未知的语音包：{packId}");
+        var pack = Models.FirstOrDefault(m => m.Id == packId)
+                   ?? throw new ArgumentException(BackendText.L($"未知的语音包：{packId}", $"Unknown voice pack: {packId}"));
         _synthLock.Wait();
         try
         {
@@ -245,33 +319,49 @@ public sealed partial class NeuralTts : IDisposable
 
     private async Task InstallAsync(NeuralPack pack, string jobId, CancellationToken ct)
     {
+        Directory.CreateDirectory(_downloadsDir);
+        string partPath = Path.Combine(_downloadsDir, $"{pack.Id}.tar.bz2.part");
+        string downloadUrl = ResolveDownloadUrl(pack.Url, DownloadMirror);
+
+        await DownloadAsync(pack, downloadUrl, partPath, jobId, ct);
+
+        SetStage(jobId, "verifying");
+        string hash = await ComputeSha256Async(partPath, ct);
+        if (hash != pack.Sha256)
+        {
+            try { File.Delete(partPath); } catch { }
+            throw new InvalidDataException(BackendText.L(
+                "文件校验失败，请重试。",
+                "File verification failed. Please retry."));
+        }
+
+        await ExtractAndInstallArchiveAsync(pack, partPath, jobId, ct);
+        try { File.Delete(partPath); } catch { }
+    }
+
+    private static async Task<string> ComputeSha256Async(string filePath, CancellationToken ct)
+    {
+        await using var fs = File.OpenRead(filePath);
+        return Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
+    }
+
+    private async Task ExtractAndInstallArchiveAsync(NeuralPack pack, string archivePath, string jobId, CancellationToken ct)
+    {
         string tmp = Path.Combine(_root, ".tmp-" + pack.Id);
         if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
         Directory.CreateDirectory(tmp);
         try
         {
-            string archive = Path.Combine(tmp, "pack.tar.bz2");
-            await DownloadAsync(pack, archive, jobId, ct);
-
-            SetStage(jobId, "verifying");
-            string hash;
-            await using (var fs = File.OpenRead(archive))
-            {
-                hash = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
-            }
-            if (hash != pack.Sha256) throw new InvalidDataException("下载的文件校验不通过，可能被篡改或下载不完整，请重试。");
-
             SetStage(jobId, "extracting");
             string extracted = Path.Combine(tmp, "x");
             Directory.CreateDirectory(extracted);
-            await ExtractAsync(archive, extracted, ct);
-            File.Delete(archive);
+            await ExtractAsync(archivePath, extracted, ct);
 
             if (pack == Runtime)
             {
                 // Only the libraries are needed: the C API and ONNX Runtime it uses.
                 var lib = Directory.GetDirectories(extracted).Select(d => Path.Combine(d, "lib")).FirstOrDefault(Directory.Exists)
-                          ?? throw new InvalidDataException("运行库的压缩包里没有 lib 目录。");
+                          ?? throw new InvalidDataException(BackendText.L("运行库的压缩包里没有 lib 目录。", "Runtime archive does not contain a lib directory."));
                 if (Directory.Exists(_runtimeDir)) Directory.Delete(_runtimeDir, recursive: true);
                 Directory.CreateDirectory(_runtimeDir);
                 foreach (var dll in Directory.GetFiles(lib, "*.dll")) File.Copy(dll, Path.Combine(_runtimeDir, Path.GetFileName(dll)));
@@ -279,7 +369,7 @@ public sealed partial class NeuralTts : IDisposable
             else
             {
                 string source = Path.Combine(extracted, pack.ArchiveFolder);
-                if (!Directory.Exists(source)) throw new InvalidDataException("语音包的内容和预期不一致。");
+                if (!Directory.Exists(source)) throw new InvalidDataException(BackendText.L("语音包的内容和预期不一致。", "Unexpected folder layout inside the voice pack archive."));
                 string target = Path.Combine(_modelsDir, pack.Id);
                 if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
                 Directory.CreateDirectory(_modelsDir);
@@ -293,49 +383,171 @@ public sealed partial class NeuralTts : IDisposable
         }
     }
 
-    private async Task DownloadAsync(NeuralPack pack, string path, string jobId, CancellationToken ct)
+    internal static string ResolveDownloadUrl(string originalUrl, string? mirrorPrefix)
     {
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("VoxDeck");
-        using var response = await http.GetAsync(pack.Url, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
-        long total = response.Content.Headers.ContentLength ?? pack.SizeBytes;
+        string trimmed = mirrorPrefix?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed)) return originalUrl;
 
-        lock (_lock)
+        string candidate;
+        if (trimmed.Contains("{url}", StringComparison.OrdinalIgnoreCase))
         {
-            if (_jobs.TryGetValue(jobId, out var job))
+            candidate = trimmed.Replace("{url}", originalUrl, StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var prefixUri) ||
+                (prefixUri.Scheme != Uri.UriSchemeHttp && prefixUri.Scheme != Uri.UriSchemeHttps))
             {
-                job.Stage = "downloading";
-                job.ReceivedBytes = 0;
-                job.TotalBytes = total;
+                throw new ArgumentException(BackendText.L(
+                    "下载镜像地址必须以 http:// 或 https:// 开头。",
+                    "Download mirror URL must start with http:// or https://."));
             }
+            string basePrefix = trimmed.EndsWith('/') ? trimmed : trimmed + "/";
+            candidate = basePrefix + originalUrl;
         }
 
-        await using var input = await response.Content.ReadAsStreamAsync(ct);
-        await using var output = File.Create(path);
-        var buffer = new byte[1 << 16];
-        long received = 0;
-        var lastReport = Stopwatch.StartNew();
-        // Stall guard: a connection that stops delivering for 60 s is treated as failed.
-        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        while (true)
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var resolved) ||
+            (resolved.Scheme != Uri.UriSchemeHttp && resolved.Scheme != Uri.UriSchemeHttps))
         {
-            stall.CancelAfter(TimeSpan.FromSeconds(60));
-            int n = await input.ReadAsync(buffer, stall.Token);
-            if (n == 0) break;
-            await output.WriteAsync(buffer.AsMemory(0, n), ct);
-            received += n;
-            if (lastReport.ElapsedMilliseconds >= 250)
+            throw new ArgumentException(BackendText.L(
+                "无效的下载镜像地址。",
+                "Invalid download mirror URL."));
+        }
+        return resolved.AbsoluteUri;
+    }
+
+    private Task DownloadAsync(NeuralPack pack, string url, string partPath, string jobId, CancellationToken ct) =>
+        DownloadResumableAsync(
+            url,
+            partPath,
+            pack.SizeBytes,
+            (received, total) =>
             {
-                lastReport.Restart();
                 lock (_lock)
                 {
-                    if (_jobs.TryGetValue(jobId, out var job)) job.ReceivedBytes = received;
+                    if (_jobs.TryGetValue(jobId, out var job))
+                    {
+                        job.Stage = "downloading";
+                        job.ReceivedBytes = received;
+                        job.TotalBytes = total;
+                    }
                 }
                 StateChanged?.Invoke();
+            },
+            ct);
+
+    internal static async Task DownloadResumableAsync(
+        string url,
+        string partPath,
+        long expectedTotalBytes,
+        Action<long, long>? onProgress,
+        CancellationToken ct,
+        HttpClient? httpClient = null)
+    {
+        string? dir = Path.GetDirectoryName(partPath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+        bool ownsClient = httpClient is null;
+        var http = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        try
+        {
+            if (ownsClient)
+            {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("VoxDeck");
+            }
+
+            long existingBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+            if (expectedTotalBytes > 0 && existingBytes == expectedTotalBytes)
+            {
+                onProgress?.Invoke(existingBytes, expectedTotalBytes);
+                return;
+            }
+            if (expectedTotalBytes > 0 && existingBytes > expectedTotalBytes)
+            {
+                File.Delete(partPath);
+                existingBytes = 0;
+            }
+
+            HttpResponseMessage? response = null;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                if (existingBytes > 0)
+                {
+                    req.Headers.Range = new RangeHeaderValue(existingBytes, null);
+                }
+                response = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existingBytes > 0)
+                {
+                    response.Dispose();
+                    response = null;
+                    try { File.Delete(partPath); } catch { }
+                    existingBytes = 0;
+                    continue;
+                }
+                break;
+            }
+
+            if (response is null) throw new HttpRequestException(BackendText.L("服务器未返回响应。", "No HTTP response received."));
+            using (response)
+            {
+                response.EnsureSuccessStatusCode();
+
+                bool appending = false;
+                long received = 0;
+                long total = response.Content.Headers.ContentLength ?? expectedTotalBytes;
+
+                if (response.StatusCode == HttpStatusCode.PartialContent && existingBytes > 0)
+                {
+                    var rangeFrom = response.Content.Headers.ContentRange?.From;
+                    if (rangeFrom is null || rangeFrom == existingBytes)
+                    {
+                        appending = true;
+                        received = existingBytes;
+                        total = response.Content.Headers.ContentRange?.Length
+                                ?? (response.Content.Headers.ContentLength is { } rem ? existingBytes + rem : expectedTotalBytes);
+                    }
+                }
+
+                onProgress?.Invoke(received, total);
+
+                await using var input = await response.Content.ReadAsStreamAsync(ct);
+                await using var output = new FileStream(
+                    partPath,
+                    appending ? FileMode.Append : FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.None);
+
+                var buffer = new byte[1 << 16];
+                var lastReport = Stopwatch.StartNew();
+                // Stall guard: a connection that stops delivering for 60 s is treated as failed.
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                while (true)
+                {
+                    stall.CancelAfter(TimeSpan.FromSeconds(60));
+                    int n = await input.ReadAsync(buffer, stall.Token);
+                    if (n == 0) break;
+                    await output.WriteAsync(buffer.AsMemory(0, n), ct);
+                    received += n;
+                    if (lastReport.ElapsedMilliseconds >= 250)
+                    {
+                        lastReport.Restart();
+                        onProgress?.Invoke(received, total);
+                    }
+                }
+                await output.FlushAsync(ct);
+                onProgress?.Invoke(received, total);
+
+                if (total > 0 && received != total)
+                {
+                    throw new IOException(BackendText.L("下载中断，点击重试可继续。", "Download interrupted. Click Retry to resume."));
+                }
             }
         }
-        if (received != total) throw new IOException("下载中断了，请重试。");
+        finally
+        {
+            if (ownsClient) http.Dispose();
+        }
     }
 
     private static async Task ExtractAsync(string archive, string destination, CancellationToken ct)
@@ -343,7 +555,9 @@ public sealed partial class NeuralTts : IDisposable
         // Windows 10 1803+ ships bsdtar, which reads .tar.bz2. -P is not given, so absolute or ".."
         // paths inside the archive are refused by tar itself.
         string tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
-        if (!File.Exists(tar)) throw new InvalidOperationException("系统里找不到 tar.exe（需要 Windows 10 1803 或更新版本）。");
+        if (!File.Exists(tar)) throw new InvalidOperationException(BackendText.L(
+            "系统里找不到 tar.exe（需要 Windows 10 1803 或更新版本）。",
+            "tar.exe was not found on this system (requires Windows 10 1803 or newer)."));
         var psi = new ProcessStartInfo(tar)
         {
             UseShellExecute = false,
@@ -354,10 +568,10 @@ public sealed partial class NeuralTts : IDisposable
         psi.ArgumentList.Add(archive);
         psi.ArgumentList.Add("-C");
         psi.ArgumentList.Add(destination);
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 tar.exe。");
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException(BackendText.L("无法启动 tar.exe。", "Failed to start tar.exe."));
         string err = await p.StandardError.ReadToEndAsync(ct);
         await p.WaitForExitAsync(ct);
-        if (p.ExitCode != 0) throw new InvalidDataException("解压失败：" + err.Trim());
+        if (p.ExitCode != 0) throw new InvalidDataException(BackendText.L("解压失败：", "Extraction failed: ") + err.Trim());
     }
 
     private void SetStage(string jobId, string stage)
@@ -371,8 +585,12 @@ public sealed partial class NeuralTts : IDisposable
 
     private static string FriendlyError(Exception ex) => ex switch
     {
-        HttpRequestException => "下载失败：连不上 GitHub。检查网络或代理后重试。",
-        IOException when ex.Message.Contains("磁盘") || ex.HResult == unchecked((int)0x80070070) => "磁盘空间不足。",
+        HttpRequestException => BackendText.L(
+            "连不上服务器，可重试、配置镜像或导入本地包。",
+            "Unable to reach server. Retry, set a mirror, or import a local archive."),
+        IOException when ex.Message.Contains("磁盘") || ex.HResult == unchecked((int)0x80070070) => BackendText.L(
+            "磁盘空间不足。",
+            "Not enough disk space."),
         _ => ex.Message
     };
 
@@ -391,9 +609,9 @@ public sealed partial class NeuralTts : IDisposable
         try
         {
             var model = EnsureLoaded(packId);
-            if (sid < 0 || sid >= model.Speakers) throw new ArgumentException("这个音色不存在。");
+            if (sid < 0 || sid >= model.Speakers) throw new ArgumentException(BackendText.L("这个音色不存在。", "This voice speaker does not exist."));
             var (samples, rate) = await Task.Run(() => model.Generate(text, sid, speed));
-            if (samples.Length == 0) throw new InvalidOperationException("没有生成出声音，换一句试试。");
+            if (samples.Length == 0) throw new InvalidOperationException(BackendText.L("没有生成出声音，换一句试试。", "No audio was generated. Try another phrase."));
             WriteWav(path, samples, rate);
             _lastUse = DateTime.UtcNow;
         }
@@ -409,26 +627,31 @@ public sealed partial class NeuralTts : IDisposable
     {
         var parts = voiceId.Split(':');
         if (parts.Length != 3 || parts[0] != "neural" || !int.TryParse(parts[2], out int sid))
-            throw new ArgumentException("音色编号无效。");
+            throw new ArgumentException(BackendText.L("音色编号无效。", "Invalid voice ID."));
         return (parts[1], sid);
     }
 
     private LoadedModel EnsureLoaded(string packId)
     {
         if (_loaded?.PackId == packId) return _loaded;
-        if (!IsInstalled(Runtime)) throw new InvalidOperationException("语音引擎还没下载，请在设置 › 神经网络音色 里下载一个语音包。");
+        if (!IsInstalled(Runtime)) throw new InvalidOperationException(BackendText.L(
+            "语音引擎还没下载，请在设置 › 神经网络音色 里下载一个语音包。",
+            "Voice engine is not installed yet. Download a voice pack in Settings > Text to speech."));
 
         ModelSpec spec;
         if (packId.StartsWith(CustomPrefix, StringComparison.Ordinal))
         {
             string dir = CustomDir(packId[CustomPrefix.Length..]);
-            if (!Directory.Exists(dir)) throw new InvalidOperationException("这个导入的模型已经被删除了。");
+            if (!Directory.Exists(dir)) throw new InvalidOperationException(BackendText.L("这个导入的模型已经被删除了。", "This imported model was removed."));
             spec = DetectModel(dir);
         }
         else
         {
-            var pack = Models.FirstOrDefault(m => m.Id == packId) ?? throw new ArgumentException($"未知的语音包：{packId}");
-            if (!IsInstalled(pack)) throw new InvalidOperationException("这个音色的语音包还没下载，请在设置 › 神经网络音色 里下载。");
+            var pack = Models.FirstOrDefault(m => m.Id == packId)
+                       ?? throw new ArgumentException(BackendText.L($"未知的语音包：{packId}", $"Unknown voice pack: {packId}"));
+            if (!IsInstalled(pack)) throw new InvalidOperationException(BackendText.L(
+                "这个音色的语音包还没下载，请在设置 › 神经网络音色 里下载。",
+                "This voice's pack is not downloaded yet. Download it in Settings > Text to speech."));
             spec = BuiltInSpec(pack, Path.Combine(_modelsDir, pack.Id));
         }
 
@@ -546,6 +769,7 @@ public sealed partial class NeuralTts : IDisposable
                         model = P(spec.Model),
                         voices = P(spec.Voices!),
                         tokens = P(spec.Tokens),
+                        data_dir = spec.DataDir is null ? IntPtr.Zero : P(spec.DataDir),
                         lexicon = List(spec.Lexicons),
                         length_scale = 1f
                     };
@@ -557,6 +781,7 @@ public sealed partial class NeuralTts : IDisposable
                         model = P(spec.Model),
                         lexicon = List(spec.Lexicons),
                         tokens = P(spec.Tokens),
+                        data_dir = spec.DataDir is null ? IntPtr.Zero : P(spec.DataDir),
                         noise_scale = 0.667f,
                         noise_scale_w = 0.8f,
                         length_scale = 1f
@@ -569,7 +794,9 @@ public sealed partial class NeuralTts : IDisposable
             {
                 strings.Dispose();
             }
-            if (_tts == IntPtr.Zero) throw new InvalidOperationException("语音模型加载失败，文件可能损坏，请删除后重新下载或导入。");
+            if (_tts == IntPtr.Zero) throw new InvalidOperationException(BackendText.L(
+                "模型加载失败，请删除后重新下载或导入。",
+                "Failed to load model. Remove and re-download or re-import it."));
             Speakers = Math.Max(1, native.NumSpeakers(_tts));
         }
 

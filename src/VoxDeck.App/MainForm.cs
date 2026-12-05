@@ -58,8 +58,12 @@ public sealed class MainForm : Form, IWindowHost
     private readonly string _userDataDir;
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly NotifyIcon _trayIcon;
+    private readonly ToolStripMenuItem _trayOpenItem;
+    private readonly ToolStripMenuItem _trayBrowserItem;
+    private readonly ToolStripMenuItem _trayStopAllItem;
     private readonly ToolStripMenuItem _trayMuteMicItem;
     private readonly ToolStripMenuItem _trayMuteSbItem;
+    private readonly ToolStripMenuItem _trayExitItem;
     private readonly Icon _appIcon;
 
     private AudioDeviceService? _deviceService;
@@ -101,14 +105,14 @@ public sealed class MainForm : Form, IWindowHost
         Controls.Add(_webView);
 
         var trayMenu = new ContextMenuStrip();
-        var openItem = new ToolStripMenuItem("打开 VoxDeck", null, (_, _) => RestoreFromTray());
-        var browserItem = new ToolStripMenuItem("打开网页浏览器", null, (_, _) => ShowBrowserFromTray());
-        var stopAllItem = new ToolStripMenuItem("全部停止", null, (_, _) => _bridge?.StopAllSounds());
+        _trayOpenItem = new ToolStripMenuItem("打开 VoxDeck", null, (_, _) => RestoreFromTray());
+        _trayBrowserItem = new ToolStripMenuItem("打开网页浏览器", null, (_, _) => ShowBrowserFromTray());
+        _trayStopAllItem = new ToolStripMenuItem("全部停止", null, (_, _) => _bridge?.StopAllSounds());
         _trayMuteMicItem = new ToolStripMenuItem("麦克风静音", null, (_, _) => _bridge?.ToggleMicMute());
         _trayMuteSbItem = new ToolStripMenuItem("音效静音", null, (_, _) => _bridge?.ToggleSoundboardMute());
-        var exitItem = new ToolStripMenuItem("退出", null, (_, _) => ExitApplication());
+        _trayExitItem = new ToolStripMenuItem("退出", null, (_, _) => ExitApplication());
 
-        trayMenu.Items.AddRange([openItem, browserItem, new ToolStripSeparator(), stopAllItem, _trayMuteMicItem, _trayMuteSbItem, new ToolStripSeparator(), exitItem]);
+        trayMenu.Items.AddRange([_trayOpenItem, _trayBrowserItem, new ToolStripSeparator(), _trayStopAllItem, _trayMuteMicItem, _trayMuteSbItem, new ToolStripSeparator(), _trayExitItem]);
 
         _trayIcon = new NotifyIcon
         {
@@ -165,9 +169,37 @@ public sealed class MainForm : Form, IWindowHost
             Hide();
         }
 
-        Directory.CreateDirectory(_userDataDir);
-        var env = await CoreWebView2Environment.CreateAsync(userDataFolder: _userDataDir);
-        await _webView.EnsureCoreWebView2Async(env);
+        try
+        {
+            Directory.CreateDirectory(_userDataDir);
+            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: _userDataDir);
+            await _webView.EnsureCoreWebView2Async(env);
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            bool isZh = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            var msg = isZh
+                ? "未检测到 Microsoft Edge WebView2 运行时，VoxDeck 需要它才能显示界面。\n\n是否立即打开官方下载页面？"
+                : "Microsoft Edge WebView2 Runtime is not installed. VoxDeck requires it to display its interface.\n\nOpen the official download page now?";
+            if (MessageBox.Show(msg, "VoxDeck", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                        "https://developer.microsoft.com/microsoft-edge/webview2/#download-section")
+                    { UseShellExecute = true });
+                }
+                catch { }
+            }
+            ExitApplication();
+            return;
+        }
+        catch (Exception ex) when (ex.Message.Contains("WebView2", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(ex.Message, "VoxDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ExitApplication();
+            return;
+        }
 
         var core = _webView.CoreWebView2;
         core.Settings.AreDefaultContextMenusEnabled = false;
@@ -308,7 +340,8 @@ public sealed class MainForm : Form, IWindowHost
             }
             if (droppedPaths.Count > 0)
             {
-                _bridge.ImportFilesOnUiThread(droppedPaths);
+                var categoryId = ExtractDropCategoryId(e.WebMessageAsJson);
+                _bridge.ImportFilesOnUiThread(droppedPaths, categoryId);
                 return;
             }
         }
@@ -327,6 +360,30 @@ public sealed class MainForm : Form, IWindowHost
             if (IsDisposed || _webView.CoreWebView2 is null) return;
             _webView.CoreWebView2.PostWebMessageAsJson(responseJson);
         });
+    }
+
+    private static string ExtractDropCategoryId(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return "default";
+        try
+        {
+            var text = rawJson.StartsWith('"')
+                ? JsonSerializer.Deserialize<string>(rawJson) ?? rawJson
+                : rawJson;
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("categoryId", out var catEl) &&
+                catEl.ValueKind == JsonValueKind.String)
+            {
+                var catId = catEl.GetString();
+                if (!string.IsNullOrWhiteSpace(catId)) return catId;
+            }
+        }
+        catch
+        {
+            // Malformed drop payload falls back to default category
+        }
+        return "default";
     }
 
     public void RestoreFromTray()
@@ -456,8 +513,8 @@ public sealed class MainForm : Form, IWindowHost
                 3000,
                 "VoxDeck",
                 isEn
-                    ? "VoxDeck is minimized to the system tray and keeps running in the background. Right-click the tray icon to exit completely."
-                    : "VoxDeck 已最小化到系统托盘并在后台继续运行，右键托盘图标可彻底退出。",
+                    ? "Minimized to tray. Right-click the tray icon to exit."
+                    : "已最小化到托盘，右键图标可退出。",
                 ToolTipIcon.Info);
         }
     }
@@ -500,13 +557,19 @@ public sealed class MainForm : Form, IWindowHost
         });
     }
 
-    public void UpdateTrayStatus(string virtualMicName, bool micMuted, bool soundboardMuted)
+    public void UpdateTrayStatus(string virtualMicName, bool micMuted, bool soundboardMuted, bool isEnglish = false)
     {
         RunOnUiThread(() =>
         {
             if (IsDisposed) return;
             var text = $"VoxDeck · {virtualMicName}";
             _trayIcon.Text = text.Length > 63 ? text[..63] : text;
+            _trayOpenItem.Text = isEnglish ? "Open VoxDeck" : "打开 VoxDeck";
+            _trayBrowserItem.Text = isEnglish ? "Open Web Browser" : "打开网页浏览器";
+            _trayStopAllItem.Text = isEnglish ? "Stop All" : "全部停止";
+            _trayMuteMicItem.Text = isEnglish ? "Mute Mic" : "麦克风静音";
+            _trayMuteSbItem.Text = isEnglish ? "Mute Sounds" : "音效静音";
+            _trayExitItem.Text = isEnglish ? "Exit" : "退出";
             _trayMuteMicItem.Checked = micMuted;
             _trayMuteSbItem.Checked = soundboardMuted;
         });

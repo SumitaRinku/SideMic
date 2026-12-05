@@ -27,7 +27,7 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: Hot
 
     const unsub = bridge.on<{ hotkey: string }>('hotkeyRecorded', (payload) => {
       setRecording(false)
-      if (payload?.hotkey) onChangeRef.current(payload.hotkey === 'Esc' ? '' : payload.hotkey)
+      if (payload?.hotkey && payload.hotkey !== 'Esc') onChangeRef.current(payload.hotkey)
     })
 
     const onKeyDownFallback = (e: KeyboardEvent) => {

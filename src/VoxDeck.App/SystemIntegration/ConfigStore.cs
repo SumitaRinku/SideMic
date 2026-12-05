@@ -59,6 +59,7 @@ public sealed class ConfigStore
             }
             catch
             {
+                BackupCorruptFile(SettingsPath);
                 return new AppSettings();
             }
         }
@@ -110,6 +111,7 @@ public sealed class ConfigStore
             }
             catch
             {
+                BackupCorruptFile(LibraryPath);
                 return CreateDefaultLibrary();
             }
         }
@@ -226,6 +228,24 @@ public sealed class ConfigStore
             WriteAtomicJson(SettingsPath, settings);
             WriteAtomicJson(LibraryPath, library);
             return (settings, library);
+        }
+    }
+
+    private static void BackupCorruptFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            var dir = Path.GetDirectoryName(path) ?? string.Empty;
+            var stem = Path.GetFileNameWithoutExtension(path);
+            var ext = Path.GetExtension(path);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var backup = Path.Combine(dir, $"{stem}.corrupt.{stamp}{ext}");
+            File.Copy(path, backup, overwrite: true);
+        }
+        catch
+        {
+            // Best effort backup only
         }
     }
 

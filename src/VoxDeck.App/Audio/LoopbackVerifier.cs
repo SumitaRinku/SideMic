@@ -22,7 +22,7 @@ public sealed class LoopbackVerifier(AudioDeviceService deviceService)
                 Passed = false,
                 PeakDb = AudioMath.MinDb,
                 RmsDb = AudioMath.MinDb,
-                Message = "找不到虚拟麦克风设备。"
+                Message = VoxDeck.App.SystemIntegration.BackendText.L("找不到虚拟麦克风设备。", "Virtual microphone device not found.")
             };
         }
 
@@ -80,8 +80,12 @@ public sealed class LoopbackVerifier(AudioDeviceService deviceService)
         bool passed = peakDb > -38f;
 
         string msg = passed
-            ? $"通路正常（峰值 {peakDb:F1} dBFS）"
-            : $"未收到信号（峰值 {peakDb:F1} dBFS）。请检查虚拟麦克风是否被静音，或麦克风隐私权限是否开启。";
+            ? VoxDeck.App.SystemIntegration.BackendText.L(
+                $"通路正常（峰值 {peakDb:F1} dBFS）",
+                $"Loopback OK (Peak {peakDb:F1} dBFS)")
+            : VoxDeck.App.SystemIntegration.BackendText.L(
+                $"未收到信号（峰值 {peakDb:F1} dBFS）。请检查虚拟麦克风是否被静音，或麦克风隐私权限是否开启。",
+                $"No signal received (Peak {peakDb:F1} dBFS). Check that the virtual mic is unmuted and Windows microphone privacy permissions are enabled.");
 
         return new LoopbackTestResult
         {

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { usePresence } from '../lib/usePresence'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 const GAP = 6
@@ -25,6 +26,7 @@ export function Popover({
   align?: 'start' | 'end'
 }) {
   const [open, setOpen] = useState(false)
+  const { mounted, state } = usePresence(open, 120)
   const [pos, setPos] = useState<{ left: number; bottom?: number; top?: number; maxHeight: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -32,10 +34,10 @@ export function Popover({
   const popOverlay = useVoxDeckStore((s) => s.popOverlay)
 
   useEffect(() => {
-    if (!open) return
+    if (!mounted) return
     pushOverlay()
     return () => popOverlay()
-  }, [open, pushOverlay, popOverlay])
+  }, [mounted, pushOverlay, popOverlay])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -83,14 +85,18 @@ export function Popover({
   return (
     <>
       {trigger({ open, toggle: () => setOpen((v) => !v), ref: triggerRef })}
-      {open &&
+      {mounted &&
         pos &&
         createPortal(
           <div
             ref={panelRef}
             role="dialog"
+            data-state={state}
+            data-side={pos.bottom !== undefined ? 'top' : 'bottom'}
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, maxHeight: pos.maxHeight }}
-            className="select-pop z-[90] overflow-y-auto rounded-xl bg-elevated p-3"
+            className={`select-pop z-[90] overflow-y-auto rounded-xl bg-elevated p-3 ${
+              state === 'exit' ? 'pointer-events-none' : ''
+            }`}
           >
             {typeof children === 'function' ? children(() => setOpen(false)) : children}
           </div>,

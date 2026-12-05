@@ -5,10 +5,12 @@ import type {
   ActiveVoiceState,
   AppView,
   AppSettings,
+  AudioEngineStatus,
   BrowserState,
   Category,
   DeviceInventory,
   DriverInstallProgress,
+  FfmpegInstallProgress,
   LanguageCode,
   MeterSnapshot,
   SoundClip,
@@ -22,12 +24,15 @@ import type {
   CustomTtsState,
 } from '../types/voxdeck'
 
+export type SettingsPage = 'general' | 'hotkeys' | 'audio' | 'tts' | 'remote' | 'about'
+
 interface VoxDeckStore {
   initialized: boolean
   settings: AppSettings
   categories: Category[]
   clips: SoundClip[]
   devices: DeviceInventory
+  audioStatus: AudioEngineStatus
   activeVoices: ActiveVoiceState[]
   meters: MeterSnapshot
   browserState: BrowserState
@@ -36,6 +41,7 @@ interface VoxDeckStore {
   remoteInfo: RemoteInfo
   ffmpegAvailable: boolean
   dataDirectory: string
+  isElevated: boolean
 
   /** Which page fills the main area. The browser keeps playing while the soundboard is shown. */
   view: AppView
@@ -47,11 +53,15 @@ interface VoxDeckStore {
   editingClipId: string | null
   showRoutingModal: boolean
   showSettingsModal: boolean
+  settingsPage: SettingsPage
   showMusicModal: boolean
+  musicReturnToSettings: boolean
   showCloseModal: boolean
   showOnboardingWizard: boolean
   driverProgress: DriverInstallProgress | null
+  ffmpegProgress: FfmpegInstallProgress | null
   toastMessage: string | null
+  toastAction: { label: string; onAction: () => void } | null
 
   init: () => Promise<void>
   setView: (view: AppView) => void
@@ -63,10 +73,14 @@ interface VoxDeckStore {
   setEditingClipId: (id: string | null) => void
   setShowRoutingModal: (open: boolean) => void
   setShowSettingsModal: (open: boolean) => void
+  setSettingsPage: (page: SettingsPage) => void
+  openSettingsAt: (page: SettingsPage) => void
   setShowMusicModal: (open: boolean) => void
+  setMusicReturnToSettings: (back: boolean) => void
   setShowCloseModal: (open: boolean) => void
   setShowOnboardingWizard: (open: boolean) => void
-  showToast: (msg: string) => void
+  showToast: (msg: string, action?: { label: string; onAction: () => void } | null) => void
+  dismissToast: () => void
   refreshDevices: () => Promise<void>
   setDevices: (devices: DeviceInventory) => void
 
@@ -75,10 +89,16 @@ interface VoxDeckStore {
   generateDemoClips: () => Promise<void>
   updateClip: (clip: SoundClip) => Promise<void>
   deleteClip: (clipId: string) => Promise<void>
+  batchUpdateClips: (
+    clipIds: string[],
+    patch: { categoryId?: string; playMode?: SoundClip['playMode']; loop?: boolean; favorite?: boolean },
+  ) => Promise<number>
+  batchDeleteClips: (clipIds: string[]) => Promise<number>
   duplicateClip: (clipId: string) => Promise<void>
   reorderClips: (clipIds: string[]) => Promise<void>
   normalizeClip: (clipId: string) => Promise<void>
   normalizeAllClips: () => Promise<number>
+  normalizeSelectedClips: (clipIds: string[]) => Promise<number>
   createCategory: (name: string, color: string) => Promise<void>
   deleteCategory: (categoryId: string) => Promise<void>
   renameCategory: (categoryId: string, name: string) => Promise<void>
@@ -138,6 +158,7 @@ const defaultSettings: AppSettings = {
   monitorFollowsSendVolume: false,
   duckingEnabled: false,
   duckingAmountDb: -12,
+  duckingThresholdDb: -38,
   normalizeTargetDb: -14,
   autoNormalizeOnImport: false,
   musicPreset: 'Off',
@@ -194,6 +215,7 @@ const defaultSettings: AppSettings = {
   ttsNeuralKeepAliveMin: 5,
   ttsGsvUrl: 'http://127.0.0.1:9880',
   ttsGsvFolder: '',
+  ttsDownloadMirror: '',
 }
 
 const defaultMeters: MeterSnapshot = {
@@ -253,6 +275,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   categories: [],
   clips: [],
   devices: { renderDevices: [], captureDevices: [], virtualPairs: [] },
+  audioStatus: { virtualOutActive: true, monitorActive: true, micActive: true },
   activeVoices: [],
   meters: defaultMeters,
   browserState: defaultBrowserState,
@@ -261,6 +284,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   remoteInfo: idleRemote,
   ffmpegAvailable: false,
   dataDirectory: '',
+  isElevated: false,
 
   view: 'soundboard',
   overlayCount: 0,
@@ -270,11 +294,15 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   editingClipId: null,
   showRoutingModal: false,
   showSettingsModal: false,
+  settingsPage: 'general',
   showMusicModal: false,
+  musicReturnToSettings: false,
   showCloseModal: false,
   showOnboardingWizard: false,
   driverProgress: null,
+  ffmpegProgress: null,
   toastMessage: null,
+  toastAction: null,
   pttActive: false,
 
   init: async () => {
@@ -286,6 +314,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
     bridge.on<MeterSnapshot>('meters', (meters) => set({ meters }))
     bridge.on<ActiveVoiceState[]>('playbackState', (activeVoices) => set({ activeVoices }))
     bridge.on<DeviceInventory>('devicesChanged', (devices) => set({ devices }))
+    bridge.on<AudioEngineStatus>('audioStatus', (audioStatus) => set({ audioStatus }))
     bridge.on<{ categories: Category[]; clips: SoundClip[] }>('libraryUpdated', (lib) =>
       set({ categories: lib.categories, clips: lib.clips })
     )
@@ -295,6 +324,12 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
       set({ settings })
     })
     bridge.on<DriverInstallProgress>('driverInstallProgress', (driverProgress) => set({ driverProgress }))
+    bridge.on<FfmpegInstallProgress>('ffmpegInstallProgress', (ffmpegProgress) =>
+      set((s) => ({
+        ffmpegProgress,
+        ffmpegAvailable: ffmpegProgress.available || (ffmpegProgress.completed && ffmpegProgress.success) ? true : s.ffmpegAvailable,
+      }))
+    )
     bridge.on<BrowserState>('browserState', (browserState) => set({ browserState }))
     bridge.on('closeRequested', () => set({ showCloseModal: true }))
     bridge.on<AppView>('showView', (view) => set({ view }))
@@ -323,6 +358,21 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         get().showToast(r.error)
       }
     })
+    bridge.on<{ importedCount: number; failedCount: number; skippedCount: number; firstError?: string | null }>(
+      'filesDroppedResult',
+      (r) => {
+        const t = tFor(get().settings.language)
+        if (r.importedCount > 0 && r.failedCount === 0) {
+          get().showToast(t.imported(r.importedCount))
+        } else if (r.importedCount > 0 && r.failedCount > 0) {
+          get().showToast(t.importedPartial(r.importedCount, r.failedCount))
+        } else if (r.failedCount > 0) {
+          get().showToast(r.firstError || t.importFailed)
+        } else if (r.skippedCount > 0) {
+          get().showToast(t.importNoSupportedFiles)
+        }
+      },
+    )
     bridge.on<UpdateState>('updateState', (updateState) => {
       const was = get().updateState.status
       set({ updateState })
@@ -388,6 +438,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
         categories: state.categories,
         clips: state.clips,
         devices: state.devices,
+        audioStatus: state.audioStatus ?? { virtualOutActive: true, monitorActive: true, micActive: true },
         activeVoices: state.activeVoices,
         browserState: state.browser ?? defaultBrowserState,
         updateState: state.update ?? get().updateState,
@@ -398,6 +449,7 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
           : 'all',
         ffmpegAvailable: state.ffmpegAvailable,
         dataDirectory: state.dataDirectory,
+        isElevated: Boolean(state.isElevated),
         showOnboardingWizard: !mergedSettings.onboardingCompleted,
       })
     } catch (e) {
@@ -423,22 +475,30 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   setEditingClipId: (editingClipId) => set({ editingClipId }),
   setShowRoutingModal: (showRoutingModal) => set({ showRoutingModal }),
   setShowSettingsModal: (showSettingsModal) => set({ showSettingsModal }),
+  setSettingsPage: (settingsPage) => set({ settingsPage }),
+  openSettingsAt: (settingsPage) => set({ settingsPage, showSettingsModal: true }),
   setShowMusicModal: (showMusicModal) => set({ showMusicModal }),
+  setMusicReturnToSettings: (musicReturnToSettings) => set({ musicReturnToSettings }),
   setShowCloseModal: (showCloseModal) => set({ showCloseModal }),
   setShowOnboardingWizard: (showOnboardingWizard) => set({ showOnboardingWizard }),
 
-  showToast: (toastMessage) => {
+  showToast: (toastMessage, toastAction = null) => {
     window.clearTimeout(toastTimer)
-    set({ toastMessage })
-    toastTimer = window.setTimeout(() => set({ toastMessage: null }), 3000)
+    set({ toastMessage, toastAction })
+    toastTimer = window.setTimeout(() => set({ toastMessage: null, toastAction: null }), toastAction ? 5000 : 3000)
+  },
+
+  dismissToast: () => {
+    window.clearTimeout(toastTimer)
+    set({ toastMessage: null, toastAction: null })
   },
 
   refreshDevices: async () => {
     await guard(
       get,
       async () => {
-        const devices = await api.listDevices()
-        set({ devices })
+        const [devices, audioStatus] = await Promise.all([api.listDevices(), api.reconfigureAudio()])
+        set({ devices, audioStatus })
       },
       undefined
     )
@@ -517,12 +577,60 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
   },
 
   deleteClip: async (clipId) => {
+    const snapshot = get().clips.find((c) => c.id === clipId)
     const ok = await guard(get, () => api.deleteClip(clipId), false)
     if (!ok) return
     set((s) => ({
       clips: s.clips.filter((c) => c.id !== clipId),
       editingClipId: s.editingClipId === clipId ? null : s.editingClipId,
     }))
+    if (snapshot) {
+      const t = tFor(get().settings.language)
+      get().showToast(t.deletedClip(snapshot.name), {
+        label: t.undo,
+        onAction: () => {
+          void guard(get, () => api.restoreClip(snapshot), null).then((restored) => {
+            if (!restored) return
+            set((s) => ({
+              clips: s.clips.some((c) => c.id === restored.id) ? s.clips : [...s.clips, restored],
+            }))
+          })
+        },
+      })
+    }
+  },
+
+  batchUpdateClips: async (clipIds, patch) => {
+    if (clipIds.length === 0) return 0
+    const res = await guard(get, () => api.batchUpdateClips(clipIds, patch), null)
+    if (!res) return 0
+    set({ clips: res.clips })
+    get().showToast(tFor(get().settings.language).batchUpdated(res.count))
+    return res.count
+  },
+
+  batchDeleteClips: async (clipIds) => {
+    if (clipIds.length === 0) return 0
+    const idSet = new Set(clipIds)
+    const snapshots = get().clips.filter((c) => idSet.has(c.id))
+    const res = await guard(get, () => api.batchDeleteClips(clipIds), null)
+    if (!res || res.count === 0) return 0
+    set((s) => ({
+      clips: s.clips.filter((c) => !idSet.has(c.id)),
+      editingClipId: s.editingClipId && idSet.has(s.editingClipId) ? null : s.editingClipId,
+    }))
+    if (snapshots.length > 0) {
+      const t = tFor(get().settings.language)
+      get().showToast(t.deletedClipsBatch(res.count), {
+        label: t.undo,
+        onAction: () => {
+          void guard(get, () => api.batchRestoreClips(snapshots), null).then((restored) => {
+            if (restored) set({ clips: restored.clips })
+          })
+        },
+      })
+    }
+    return res.count
   },
 
   duplicateClip: async (clipId) => {
@@ -565,6 +673,15 @@ export const useVoxDeckStore = create<VoxDeckStore>((set, get) => ({
 
   normalizeAllClips: async () => {
     const res = await guard(get, () => api.normalizeAllClips(), null)
+    if (!res) return 0
+    set({ clips: res.clips })
+    get().showToast(tFor(get().settings.language).normalizedAll(res.count))
+    return res.count
+  },
+
+  normalizeSelectedClips: async (clipIds) => {
+    if (clipIds.length === 0) return 0
+    const res = await guard(get, () => api.normalizeSelectedClips(clipIds), null)
     if (!res) return 0
     set({ clips: res.clips })
     get().showToast(tFor(get().settings.language).normalizedAll(res.count))

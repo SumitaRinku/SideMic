@@ -144,7 +144,7 @@ public sealed class UpdateService
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
             => "GitHub 暂时限制了访问频率，请稍后再试。",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
-            => "没有找到更新信息，可能新版本正在发布，请稍后再试。",
+            => "暂未找到更新信息，请稍后再试。",
         HttpRequestException or TaskCanceledException
             => "无法连接 GitHub，请检查网络或代理后重试。",
         _ => ex.Message

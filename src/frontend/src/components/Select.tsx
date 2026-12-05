@@ -1,6 +1,7 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
+import { usePresence } from '../lib/usePresence'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 interface OptionItem {
@@ -8,6 +9,7 @@ interface OptionItem {
   label: React.ReactNode
   text: string
   disabled: boolean
+  group?: string
 }
 
 function nodeText(node: React.ReactNode): string {
@@ -18,14 +20,18 @@ function nodeText(node: React.ReactNode): string {
   return ''
 }
 
-/** Reads the familiar `<option value>` children so call sites stay plain JSX. */
-function readOptions(children: React.ReactNode): OptionItem[] {
+/** Reads `<option>` and `<optgroup label>` children so call sites stay plain JSX. */
+function readOptions(children: React.ReactNode, group?: string): OptionItem[] {
   const out: OptionItem[] = []
   Children.forEach(children, (child) => {
-    if (!isValidElement<{ value?: string | number; children?: React.ReactNode; disabled?: boolean }>(child)) return
+    if (!isValidElement<{ value?: string | number; label?: string; children?: React.ReactNode; disabled?: boolean }>(child)) return
+    if (child.type === 'optgroup') {
+      out.push(...readOptions(child.props.children, child.props.label))
+      return
+    }
     if (child.type !== 'option') return
     const { value, children: label, disabled } = child.props
-    out.push({ value: String(value ?? ''), label, text: nodeText(label), disabled: Boolean(disabled) })
+    out.push({ value: String(value ?? ''), label, text: nodeText(label), disabled: Boolean(disabled), group })
   })
   return out
 }
@@ -61,6 +67,7 @@ export function Select({
   const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined
 
   const [open, setOpen] = useState(false)
+  const { mounted, state } = usePresence(open, 120)
   const [activeIndex, setActiveIndex] = useState(selectedIndex)
   const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number; above: boolean } | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -72,10 +79,10 @@ export function Select({
 
   // The embedded browser is a native layer on top of the page; it hides while a list is open.
   useEffect(() => {
-    if (!open) return
+    if (!mounted) return
     pushOverlay()
     return () => popOverlay()
-  }, [open, pushOverlay, popOverlay])
+  }, [mounted, pushOverlay, popOverlay])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -219,13 +226,15 @@ export function Select({
         <ChevronDown className={`w-3.5 h-3.5 text-muted shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </button>
 
-      {open &&
+      {mounted &&
         pos &&
         createPortal(
           <div
             ref={listRef}
             id={listId}
             role="listbox"
+            data-state={state}
+            data-side={pos.above ? 'top' : 'bottom'}
             onKeyDown={onKeyDown}
             style={{
               position: 'fixed',
@@ -234,31 +243,40 @@ export function Select({
               maxHeight: pos.maxHeight,
               ...(pos.above ? { bottom: window.innerHeight - pos.top } : { top: pos.top }),
             }}
-            className={`select-pop z-[100] overflow-y-auto p-1 rounded-lg bg-elevated ${pos.above ? 'origin-bottom' : 'origin-top'}`}
+            className={`select-pop z-[100] overflow-y-auto p-1 rounded-lg bg-elevated ${pos.above ? 'origin-bottom' : 'origin-top'} ${
+              state === 'exit' ? 'pointer-events-none' : ''
+            }`}
           >
             {options.map((opt, i) => {
               const isSelected = opt.value === value
               const isActive = i === activeIndex
+              const showGroupHeader = opt.group && opt.group !== options[i - 1]?.group
               return (
-                <div
-                  key={`${opt.value}-${i}`}
-                  role="option"
-                  aria-selected={isSelected}
-                  aria-disabled={opt.disabled || undefined}
-                  data-index={i}
-                  onMouseEnter={() => !opt.disabled && setActiveIndex(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => commit(i)}
-                  className={`min-h-8 pl-2.5 pr-2 py-1.5 rounded-md flex items-center gap-2 text-[12.5px] select-none ${
-                    opt.disabled
-                      ? 'text-muted opacity-50 cursor-default'
-                      : `cursor-pointer ${isActive ? 'bg-[var(--bg-hover)] text-primary' : 'text-secondary'}`
-                  } ${isSelected ? '!text-accent font-medium' : ''}`}
-                >
-                  <span className="flex-1 min-w-0 truncate" title={opt.text}>
-                    {opt.label}
-                  </span>
-                  {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                <div key={`${opt.group ?? ''}-${opt.value}-${i}`}>
+                  {showGroupHeader && (
+                    <div className={`px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-wider text-muted ${i > 0 ? 'mt-1 pt-1.5 border-t border-subtle' : ''}`}>
+                      {opt.group}
+                    </div>
+                  )}
+                  <div
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-disabled={opt.disabled || undefined}
+                    data-index={i}
+                    onMouseEnter={() => !opt.disabled && setActiveIndex(i)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => commit(i)}
+                    className={`min-h-8 pl-2.5 pr-2 py-1.5 rounded-md flex items-center gap-2 text-[12.5px] select-none ${
+                      opt.disabled
+                        ? 'text-muted opacity-50 cursor-default'
+                        : `cursor-pointer ${isActive ? 'bg-[var(--bg-hover)] text-primary' : 'text-secondary'}`
+                    } ${isSelected ? '!text-accent font-medium' : ''}`}
+                  >
+                    <span className="flex-1 min-w-0 truncate" title={opt.text}>
+                      {opt.label}
+                    </span>
+                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </div>
                 </div>
               )
             })}

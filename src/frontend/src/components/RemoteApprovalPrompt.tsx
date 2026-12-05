@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Smartphone } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { usePresence } from '../lib/usePresence'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 /**
@@ -14,20 +15,31 @@ export function RemoteApprovalPrompt() {
   const load = useVoxDeckStore((s) => s.loadRemoteDevices)
   const run = useVoxDeckStore((s) => s.remoteDeviceAction)
   const t = useT(useVoxDeckStore((s) => s.settings.language))
+  const isOpen = enabled && pending.length > 0
+  const { mounted, state } = usePresence(isOpen, 150)
+  const lastPending = useRef(pending)
+  if (pending.length > 0) lastPending.current = pending
+  const shown = pending.length > 0 ? pending : lastPending.current
 
   useEffect(() => {
     if (enabled) void load()
   }, [enabled, load])
 
-  if (!enabled || pending.length === 0) return null
+  if (!mounted || shown.length === 0) return null
 
   return (
-    <div className="fixed top-14 right-4 z-40 w-[320px] flex flex-col gap-2" role="alert">
-      {pending.map((p) => (
+    <div
+      className={`fixed top-14 right-4 z-40 w-[320px] flex flex-col gap-2 ${
+        state === 'exit' ? 'pointer-events-none' : ''
+      }`}
+      role="alert"
+    >
+      {shown.map((p) => (
         <div
           key={p.id}
+          data-state={state}
           style={{ boxShadow: 'var(--shadow-pop)' }}
-          className="rounded-xl bg-elevated border border-subtle p-3.5 flex flex-col gap-2.5"
+          className="vox-slide-right rounded-xl bg-elevated border border-subtle p-3.5 flex flex-col gap-2.5"
         >
           <div className="flex items-start gap-3">
             <span className="w-8 h-8 rounded-lg bg-[var(--bg-hover)] grid place-items-center shrink-0">

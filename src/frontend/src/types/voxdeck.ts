@@ -67,6 +67,7 @@ export interface AppSettings {
   monitorFollowsSendVolume: boolean
   duckingEnabled: boolean
   duckingAmountDb: number
+  duckingThresholdDb: number
   normalizeTargetDb: number
   autoNormalizeOnImport: boolean
   musicPreset: MusicProcessingPreset
@@ -124,6 +125,7 @@ export interface AppSettings {
   ttsNeuralKeepAliveMin: number
   ttsGsvUrl: string
   ttsGsvFolder: string
+  ttsDownloadMirror: string
 }
 
 export interface PlaylistState {
@@ -217,6 +219,15 @@ export interface DeviceInventory {
   virtualPairs: VirtualMicPair[]
 }
 
+export interface AudioEngineStatus {
+  virtualOutActive: boolean
+  virtualOutError?: string | null
+  monitorActive: boolean
+  monitorError?: string | null
+  micActive: boolean
+  micError?: string | null
+}
+
 export interface ActiveVoiceState {
   voiceId: string
   clipId: string
@@ -294,6 +305,18 @@ export interface DriverInstallProgress {
   message: string
   completed: boolean
   success: boolean
+  defaultPlaybackHijacked?: boolean
+}
+
+export interface FfmpegInstallProgress {
+  stage: string
+  percent: number
+  receivedBytes: number
+  totalBytes: number
+  message: string
+  completed: boolean
+  success: boolean
+  available: boolean
 }
 
 export interface LoopbackTestResult {
@@ -308,10 +331,12 @@ export interface InitialAppState {
   categories: Category[]
   clips: SoundClip[]
   devices: DeviceInventory
+  audioStatus?: AudioEngineStatus
   activeVoices: ActiveVoiceState[]
   ffmpegAvailable: boolean
   dataDirectory: string
   appVersion: string
+  isElevated?: boolean
   browser?: BrowserState
   update?: UpdateState
   playlist?: PlaylistState

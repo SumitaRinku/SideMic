@@ -178,9 +178,10 @@
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
     user-select: none;
   }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
   .btn:disabled { opacity: 0.4; cursor: default; }
   .btn-primary {
     background: var(--accent-strong);
@@ -219,8 +220,9 @@
     border-radius: 7px;
     color: var(--text-secondary);
     cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
   }
+  .icon-btn:active:not(:disabled) { transform: scale(0.92); }
   .icon-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
   .icon-btn[data-active="true"] { color: var(--accent-text); background: var(--accent-soft); }
   .icon-btn[data-danger="true"] { color: var(--danger); background: var(--danger-soft); }
@@ -254,11 +256,32 @@
   .select-pop {
     border: 1px solid var(--border-strong);
     box-shadow: var(--shadow-pop);
-    animation: select-pop-in 0.12s ease-out;
+    animation: vox-pop-in-down 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
-  @keyframes select-pop-in {
-    from { opacity: 0; transform: scale(0.97) translateY(-2px); }
+  .select-pop[data-side="top"] {
+    animation-name: vox-pop-in-up;
+  }
+  .select-pop[data-state="exit"] {
+    animation: vox-pop-out-down 0.11s ease-in both;
+  }
+  .select-pop[data-side="top"][data-state="exit"] {
+    animation-name: vox-pop-out-up;
+  }
+  @keyframes vox-pop-in-down {
+    from { opacity: 0; transform: scale(0.97) translateY(-4px); }
     to { opacity: 1; transform: none; }
+  }
+  @keyframes vox-pop-in-up {
+    from { opacity: 0; transform: scale(0.97) translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes vox-pop-out-down {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: scale(0.97) translateY(-4px); }
+  }
+  @keyframes vox-pop-out-up {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: scale(0.97) translateY(4px); }
   }
 
   /* Segmented control */
@@ -283,8 +306,9 @@
     justify-content: center;
     gap: 4px;
     cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
   }
+  .seg-item:active { transform: scale(0.96); }
   .seg-item:hover { color: var(--text-primary); }
   .seg-item[data-active="true"] {
     background: var(--bg-hover);
@@ -330,7 +354,7 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-card);
-    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.08s ease;
+    transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
   }
   .pad:hover { border-color: var(--border-strong); background: var(--bg-elevated); }
   .pad:active { transform: scale(0.985); }
@@ -407,17 +431,98 @@ input[type="range"].studio-slider:active::-webkit-slider-thumb {
 }
 .animate-vox-pulse { animation: vox-pulse 1.6s ease-in-out infinite; }
 
+@keyframes vox-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes vox-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.vox-backdrop[data-state="enter"] { animation: vox-fade-in 0.16s ease-out both; }
+.vox-backdrop[data-state="exit"] { animation: vox-fade-out 0.13s ease-in both; }
+
+@keyframes vox-modal-in {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes vox-modal-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.97) translateY(4px); }
+}
+.vox-modal[data-state="enter"] { animation: vox-modal-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.vox-modal[data-state="exit"] { animation: vox-modal-out 0.13s ease-in both; }
+
+@keyframes vox-drawer-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes vox-drawer-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(24px); }
+}
+.vox-drawer[data-state="enter"] { animation: vox-drawer-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.vox-drawer[data-state="exit"] { animation: vox-drawer-out 0.15s ease-in both; }
+
 @keyframes vox-toast-in {
   from { opacity: 0; transform: translate(-50%, 6px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+@keyframes vox-toast-out {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, 6px); }
+}
 .animate-toast-in { animation: vox-toast-in 0.18s ease-out; }
+.vox-toast[data-state="enter"] { animation: vox-toast-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.vox-toast[data-state="exit"] { animation: vox-toast-out 0.14s ease-in both; }
+
+@keyframes vox-slide-right-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes vox-slide-right-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(12px); }
+}
+.vox-slide-right[data-state="enter"] { animation: vox-slide-right-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.vox-slide-right[data-state="exit"] { animation: vox-slide-right-out 0.14s ease-in both; }
+
+@keyframes vox-panel-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-panel-in { animation: vox-panel-in 0.16s ease-out both; }
+
+.vox-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease;
+}
+.vox-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.vox-collapse > .vox-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-vox-pulse,
   .animate-toast-in,
-  .select-pop { animation: none; }
-  .pad:active { transform: none; }
+  .animate-panel-in,
+  .vox-backdrop,
+  .vox-modal,
+  .vox-drawer,
+  .vox-toast,
+  .vox-slide-right,
+  .select-pop { animation: none !important; }
+  .vox-collapse { transition: none; }
+  .pad:active,
+  .btn:active:not(:disabled),
+  .icon-btn:active:not(:disabled),
+  .seg-item:active { transform: none; }
   input[type="range"].studio-slider::-webkit-slider-thumb { transition: none; }
   input[type="range"].studio-slider:hover::-webkit-slider-thumb,
   input[type="range"].studio-slider:active::-webkit-slider-thumb { transform: none; }

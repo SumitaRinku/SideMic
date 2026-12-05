@@ -67,7 +67,7 @@ jobs:
         run: >
           vpk pack --packId VoxDeck --packVersion ${{ env.VERSION }} --packDir publish
           --mainExe VoxDeck.exe --packTitle VoxDeck --packAuthors VoxDeck
-          --icon src/VoxDeck.App/Assets/VoxDeck.ico
+          --icon src/VoxDeck.App/Assets/VoxDeck.ico --framework webview2
 
       - name: Publish GitHub release
         run: >

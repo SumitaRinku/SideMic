@@ -94,14 +94,16 @@ public sealed class TtsService
     public async Task<TtsAudio> SynthesizeAsync(string text, string? voiceId, int rate, int pitch, int volume)
     {
         text = text.Trim();
-        if (text.Length == 0) throw new ArgumentException("没有要朗读的文字。");
+        if (text.Length == 0) throw new ArgumentException(BackendText.L("没有要朗读的文字。", "No text to speak."));
         if (text.Length > MaxTextLength) text = text[..MaxTextLength];
         rate = Math.Clamp(rate, -10, 10);
         pitch = Math.Clamp(pitch, -10, 10);
         volume = Math.Clamp(volume, 0, 100);
 
         var voices = await GetVoicesAsync();
-        if (voices.Count == 0) throw new InvalidOperationException("这台电脑没有安装可用的语音。请在 Windows 设置 › 时间和语言 › 语音 里添加。");
+        if (voices.Count == 0) throw new InvalidOperationException(BackendText.L(
+            "这台电脑没有安装可用的语音。请在 Windows 设置 › 时间和语言 › 语音 里添加。",
+            "No voices are installed on this PC. Add voices in Windows Settings > Time & language > Speech."));
         var voice = voices.FirstOrDefault(v => v.Id == voiceId) ?? PickDefault(voices);
 
         if (NeuralTts.IsNeuralVoice(voice.Id))
@@ -142,7 +144,8 @@ public sealed class TtsService
             try
             {
                 spVoice.AudioOutputStream = stream;
-                spVoice.Voice = FindToken(voice.Id) ?? throw new InvalidOperationException($"找不到语音：{voice.Name}");
+                spVoice.Voice = FindToken(voice.Id) ?? throw new InvalidOperationException(
+                    BackendText.L($"找不到语音：{voice.Name}", $"Voice not found: {voice.Name}"));
                 spVoice.Rate = rate;
                 spVoice.Volume = volume;
                 // SAPI XML: pitch has no property, only markup. The text itself is escaped.

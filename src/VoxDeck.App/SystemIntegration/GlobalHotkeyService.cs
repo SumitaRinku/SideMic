@@ -16,6 +16,8 @@ public sealed class GlobalHotkeyService : IDisposable
     private const uint RIDEV_INPUTSINK = 0x00000100;
     private const uint RID_INPUT = 0x10000003;
     private const uint RIM_TYPEMOUSE = 0;
+    private const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+    private const ushort RI_MOUSE_MIDDLE_BUTTON_UP = 0x0020;
     private const ushort RI_MOUSE_BUTTON_4_DOWN = 0x0040;
     private const ushort RI_MOUSE_BUTTON_4_UP = 0x0080;
     private const ushort RI_MOUSE_BUTTON_5_DOWN = 0x0100;
@@ -110,6 +112,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private RawMouseWindow? _rawMouseWindow;
     private readonly ManualResetEventSlim _startedEvent = new(false);
 
+    private readonly object _stateLock = new();
     private readonly HashSet<int> _pressedVks = [];
     private readonly Dictionary<string, string> _activeHoldCombos = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _isRecording;
@@ -181,7 +184,12 @@ public sealed class GlobalHotkeyService : IDisposable
             {
                 if (isDown)
                 {
-                    if (_pressedVks.Add(vk))
+                    bool added;
+                    lock (_stateLock)
+                    {
+                        added = _pressedVks.Add(vk);
+                    }
+                    if (added)
                     {
                         var combo = BuildCombo(GetKeyName(vk));
                         if (_isRecording)
@@ -193,16 +201,24 @@ public sealed class GlobalHotkeyService : IDisposable
 
                         if (!string.IsNullOrEmpty(combo))
                         {
-                            _activeHoldCombos[GetKeyName(vk)] = combo;
+                            lock (_stateLock)
+                            {
+                                _activeHoldCombos[GetKeyName(vk)] = combo;
+                            }
                             DispatchAsync(HotkeyDown, combo);
                         }
                     }
                 }
                 else if (isUp)
                 {
-                    _pressedVks.Remove(vk);
                     var keyName = GetKeyName(vk);
-                    if (_activeHoldCombos.Remove(keyName, out var activeCombo))
+                    string? activeCombo;
+                    lock (_stateLock)
+                    {
+                        _pressedVks.Remove(vk);
+                        _activeHoldCombos.Remove(keyName, out activeCombo);
+                    }
+                    if (activeCombo is not null)
                     {
                         DispatchAsync(HotkeyUp, activeCombo);
                     }
@@ -233,9 +249,15 @@ public sealed class GlobalHotkeyService : IDisposable
             ushort flags = raw.mouse.usButtonFlags;
 
             // Ignore pure mouse motion and standard left/right clicks completely
-            if ((flags & (RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP)) == 0)
+            const ushort supportedMouseFlags =
+                RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_UP |
+                RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP |
+                RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP;
+            if ((flags & supportedMouseFlags) == 0)
                 return;
 
+            if ((flags & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0) HandleMouseXButton("MouseMiddle", true);
+            if ((flags & RI_MOUSE_MIDDLE_BUTTON_UP) != 0) HandleMouseXButton("MouseMiddle", false);
             if ((flags & RI_MOUSE_BUTTON_4_DOWN) != 0) HandleMouseXButton("MouseX1", true);
             if ((flags & RI_MOUSE_BUTTON_4_UP) != 0) HandleMouseXButton("MouseX1", false);
             if ((flags & RI_MOUSE_BUTTON_5_DOWN) != 0) HandleMouseXButton("MouseX2", true);
@@ -258,12 +280,23 @@ public sealed class GlobalHotkeyService : IDisposable
                 DispatchAsync(HotkeyRecorded, combo);
                 return;
             }
-            _activeHoldCombos[btnName] = combo;
+            lock (_stateLock)
+            {
+                _activeHoldCombos[btnName] = combo;
+            }
             DispatchAsync(HotkeyDown, combo);
         }
-        else if (_activeHoldCombos.Remove(btnName, out var activeCombo))
+        else
         {
-            DispatchAsync(HotkeyUp, activeCombo);
+            string? activeCombo;
+            lock (_stateLock)
+            {
+                _activeHoldCombos.Remove(btnName, out activeCombo);
+            }
+            if (activeCombo is not null)
+            {
+                DispatchAsync(HotkeyUp, activeCombo);
+            }
         }
     }
 
@@ -293,6 +326,80 @@ public sealed class GlobalHotkeyService : IDisposable
     }
 
     private static bool IsPressed(Keys key) => (GetAsyncKeyState((int)key) & 0x8000) != 0;
+
+    public bool IsKeyNamePhysicallyDown(string keyName)
+    {
+        int vk = TryParseVkFromKeyName(keyName);
+        if (vk <= 0) return true; // Unknown key: avoid false release
+        return (GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
+
+    public void ClearStalePressedKeys()
+    {
+        lock (_stateLock)
+        {
+            _pressedVks.RemoveWhere(vk => (GetAsyncKeyState(vk) & 0x8000) == 0);
+            var staleCombos = _activeHoldCombos
+                .Where(kv => !IsKeyNamePhysicallyDown(kv.Key))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var k in staleCombos)
+            {
+                _activeHoldCombos.Remove(k);
+            }
+        }
+    }
+
+    internal static int TryParseVkFromKeyName(string? keyName)
+    {
+        if (string.IsNullOrWhiteSpace(keyName)) return 0;
+        var k = keyName.Trim();
+        int plus = k.LastIndexOf('+');
+        if (plus >= 0) k = k[(plus + 1)..].Trim();
+
+        if (string.Equals(k, "MouseMiddle", StringComparison.OrdinalIgnoreCase)) return 0x04;
+        if (string.Equals(k, "MouseX1", StringComparison.OrdinalIgnoreCase)) return 0x05;
+        if (string.Equals(k, "MouseX2", StringComparison.OrdinalIgnoreCase)) return 0x06;
+        if (k.Length == 1 && k[0] >= '0' && k[0] <= '9') return (int)Keys.D0 + (k[0] - '0');
+
+        int mapped = k switch
+        {
+            "`" => (int)Keys.Oemtilde,
+            "-" => (int)Keys.OemMinus,
+            "=" => (int)Keys.Oemplus,
+            "[" => (int)Keys.OemOpenBrackets,
+            "]" => (int)Keys.OemCloseBrackets,
+            "\\" => (int)Keys.OemPipe,
+            ";" => (int)Keys.OemSemicolon,
+            "'" => (int)Keys.OemQuotes,
+            "," => (int)Keys.Oemcomma,
+            "." => (int)Keys.OemPeriod,
+            "/" => (int)Keys.OemQuestion,
+            "Space" => (int)Keys.Space,
+            "Enter" => (int)Keys.Enter,
+            "Esc" => (int)Keys.Escape,
+            "Tab" => (int)Keys.Tab,
+            "Backspace" => (int)Keys.Back,
+            "Delete" => (int)Keys.Delete,
+            "Insert" => (int)Keys.Insert,
+            "Home" => (int)Keys.Home,
+            "End" => (int)Keys.End,
+            "PageUp" => (int)Keys.PageUp,
+            "PageDown" => (int)Keys.PageDown,
+            "Up" => (int)Keys.Up,
+            "Down" => (int)Keys.Down,
+            "Left" => (int)Keys.Left,
+            "Right" => (int)Keys.Right,
+            "Num*" => (int)Keys.Multiply,
+            "Num+" => (int)Keys.Add,
+            "Num-" => (int)Keys.Subtract,
+            "Num/" => (int)Keys.Divide,
+            "Num." => (int)Keys.Decimal,
+            _ => 0
+        };
+        if (mapped != 0) return mapped;
+        return Enum.TryParse<Keys>(k, ignoreCase: true, out var parsed) ? (int)parsed : 0;
+    }
 
     private static bool IsModifierVk(int vk) => vk is
         (int)Keys.ControlKey or (int)Keys.LControlKey or (int)Keys.RControlKey or

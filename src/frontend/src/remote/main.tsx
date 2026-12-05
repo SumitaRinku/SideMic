@@ -60,10 +60,11 @@ function useLocalPref<T>(name: string, initial: T) {
   return [value, set] as const
 }
 
-function problemOf(e: unknown): 'offline' | 'badKey' | DeviceGate {
+function problemOf(e: unknown): 'offline' | 'badKey' | DeviceGate | null {
   if (e instanceof RemoteError) {
     if (e.status === 403) return 'badKey'
     if (e.code && deviceGates.includes(e.code)) return e.code as DeviceGate
+    if (e.status === 200) return null
   }
   return 'offline'
 }
@@ -104,6 +105,9 @@ function RemoteApp() {
   const [searching, setSearching] = useState(false)
   const [composing, setComposing] = useState(false)
   const [speech, setSpeech] = useState('')
+  const [ttsSending, setTtsSending] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<number | undefined>(undefined)
   const [sheet, setSheet] = useState<'mixer' | 'voices' | { clip: RemoteClip } | null>(null)
   const [, setNow] = useState(0)
   const [columns, setColumns] = useLocalPref<2 | 3 | 4>('columns', 2)
@@ -180,10 +184,30 @@ function RemoteApp() {
 
   const buzz = () => haptics && navigator.vibrate?.(12)
 
+  const showToast = useCallback((msg: string) => {
+    window.clearTimeout(toastTimer.current)
+    setToast(msg)
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  const handleActionError = useCallback(
+    (e: unknown) => {
+      const p = problemOf(e)
+      if (p) {
+        setProblem(p)
+      } else {
+        showToast(e instanceof Error && e.message ? e.message : 'Error')
+      }
+    },
+    [showToast],
+  )
+
   // Act, then poll at once so the screen catches up without waiting for the next tick.
   const act = (method: string, params?: unknown) => {
     buzz()
-    void rpc(method, params).then(refresh, (e) => setProblem(problemOf(e)))
+    void rpc(method, params).then(refresh, handleActionError)
   }
 
   const selectTab = (id: string) => {
@@ -296,12 +320,21 @@ function RemoteApp() {
           <div className="px-4 pb-2.5 flex flex-col gap-2">
             <form
               className="flex gap-2"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
                 const line = speech.trim()
-                if (!line) return
-                act('tts.speak', { text: line })
-                setSpeech('')
+                if (!line || ttsSending) return
+                buzz()
+                setTtsSending(true)
+                try {
+                  await rpc('tts.speak', { text: line })
+                  setSpeech('')
+                  void refresh()
+                } catch (err) {
+                  handleActionError(err)
+                } finally {
+                  setTtsSending(false)
+                }
               }}
             >
               <input
@@ -314,11 +347,15 @@ function RemoteApp() {
               />
               <button
                 type="submit"
-                disabled={!speech.trim()}
+                disabled={!speech.trim() || ttsSending}
                 aria-label={t.ttsSend}
                 className="h-10 px-3.5 rounded-md bg-[var(--accent-strong)] text-white flex items-center gap-1.5 disabled:opacity-40"
               >
-                <SendHorizontal className="w-4 h-4" />
+                {ttsSending ? (
+                  <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                ) : (
+                  <SendHorizontal className="w-4 h-4" />
+                )}
                 {t.ttsSend}
               </button>
             </form>
@@ -447,6 +484,15 @@ function RemoteApp() {
           {t.stopAll}
         </button>
       </footer>
+
+      {toast && (
+        <div
+          role="alert"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-2rem)] px-4 py-2 rounded-full bg-elevated border border-strong shadow-xl text-[13px] text-danger truncate"
+        >
+          {toast}
+        </div>
+      )}
 
       {sheet === 'mixer' && (
         <Sheet title={t.mixer} onClose={() => setSheet(null)} t={t}>

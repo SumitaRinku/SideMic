@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatSec } from '../lib/format'
+import { useVoxDeckStore } from '../store/useVoxDeckStore'
 
 interface NowPlayingWaveformProps {
   peaks?: number[]
@@ -26,8 +27,12 @@ export function NowPlayingWaveform({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const hoverLineRef = useRef<HTMLDivElement | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
+  const lastSeekAtRef = useRef(0)
+  const pendingSeekRef = useRef<number | null>(null)
+  const seekTimerRef = useRef<number | undefined>(undefined)
   const [containerWidth, setContainerWidth] = useState(400)
   const [dragging, setDragging] = useState(false)
+  const theme = useVoxDeckStore((s) => s.settings.theme)
 
   const span = Math.max(0.05, trimEndSec - trimStartSec)
   const progressRatio = isActive
@@ -108,19 +113,57 @@ export function NowPlayingWaveform({
     }
 
     // Playhead line
-    ctx.fillStyle = document.documentElement.classList.contains('light') ? '#18181b' : '#f4f4f5'
+    ctx.fillStyle = theme === 'light' ? '#18181b' : '#f4f4f5'
     ctx.fillRect(Math.max(0, Math.min(width - 1.5, playheadX - 0.75)), 0, 1.5, height)
 
     ctx.restore()
-  }, [containerWidth, isActive, visibleBars, progressRatio, accentColor])
+  }, [containerWidth, isActive, visibleBars, progressRatio, accentColor, theme])
 
-  const seekFromClientX = (clientX: number) => {
+  const targetFromClientX = (clientX: number) => {
     const el = containerRef.current
-    if (!el || !isActive || !onSeek) return
+    if (!el || !isActive) return null
     const rect = el.getBoundingClientRect()
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-    onSeek(trimStartSec + ratio * span)
+    return trimStartSec + ratio * span
   }
+
+  const flushPendingSeek = () => {
+    window.clearTimeout(seekTimerRef.current)
+    seekTimerRef.current = undefined
+    const target = pendingSeekRef.current
+    pendingSeekRef.current = null
+    if (target !== null && onSeek) {
+      lastSeekAtRef.current = performance.now()
+      onSeek(target)
+    }
+  }
+
+  const seekThrottled = (targetSec: number | null, immediate = false) => {
+    if (targetSec === null || !onSeek) return
+    if (immediate) {
+      window.clearTimeout(seekTimerRef.current)
+      seekTimerRef.current = undefined
+      pendingSeekRef.current = null
+      lastSeekAtRef.current = performance.now()
+      onSeek(targetSec)
+      return
+    }
+    const elapsed = performance.now() - lastSeekAtRef.current
+    if (elapsed >= 50) {
+      window.clearTimeout(seekTimerRef.current)
+      seekTimerRef.current = undefined
+      pendingSeekRef.current = null
+      lastSeekAtRef.current = performance.now()
+      onSeek(targetSec)
+    } else {
+      pendingSeekRef.current = targetSec
+      if (seekTimerRef.current === undefined) {
+        seekTimerRef.current = window.setTimeout(flushPendingSeek, 50 - elapsed)
+      }
+    }
+  }
+
+  useEffect(() => () => window.clearTimeout(seekTimerRef.current), [])
 
   // Driven straight through the DOM: routing hover through state would re-render the component
   // and redraw the whole canvas on every pointermove.
@@ -138,7 +181,7 @@ export function NowPlayingWaveform({
 
     const tip = tooltipRef.current
     if (tip) {
-      tip.textContent = formatSec(trimStartSec + (x / rect.width) * span)
+      tip.textContent = formatSec((x / rect.width) * span)
       tip.style.transform = `translateX(${Math.max(16, Math.min(rect.width - 40, x - 14))}px)`
       tip.style.opacity = '1'
     }
@@ -156,15 +199,19 @@ export function NowPlayingWaveform({
         if (!isActive || e.button !== 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
         setDragging(true)
-        seekFromClientX(e.clientX)
+        seekThrottled(targetFromClientX(e.clientX), true)
       }}
       onPointerMove={(e) => {
         showHover(e.clientX)
-        if (dragging) seekFromClientX(e.clientX)
+        if (dragging) seekThrottled(targetFromClientX(e.clientX), false)
       }}
-      onPointerUp={() => setDragging(false)}
+      onPointerUp={() => {
+        flushPendingSeek()
+        setDragging(false)
+      }}
       onPointerLeave={() => {
         hideHover()
+        if (dragging) flushPendingSeek()
         setDragging(false)
       }}
       className={`relative w-full h-8 rounded-md bg-inset overflow-hidden ${

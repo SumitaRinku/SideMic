@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Headphones, Play, Repeat, Square, Trash2, X } from 'lucide-react'
+import { FolderOpen, Headphones, Play, Repeat, Square, Trash2, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
+import { findClipHotkeyConflict } from '../lib/hotkeyConflicts'
+import { usePresence } from '../lib/usePresence'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { PlayMode, SoundClip } from '../types/voxdeck'
 import { HotkeyInput } from './HotkeyInput'
@@ -31,16 +33,10 @@ export function ClipEditorDrawer() {
   const editingClipId = useVoxDeckStore((s) => s.editingClipId)
   const clips = useVoxDeckStore((s) => s.clips)
   const categories = useVoxDeckStore((s) => s.categories)
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const stopAllHotkey = useVoxDeckStore((s) => s.settings.stopAllHotkey)
-  const toggleMicMuteHotkey = useVoxDeckStore((s) => s.settings.toggleMicMuteHotkey)
-  const micPushToTalkHotkey = useVoxDeckStore((s) => s.settings.micPushToTalkHotkey)
-  const toggleSoundboardMuteHotkey = useVoxDeckStore((s) => s.settings.toggleSoundboardMuteHotkey)
-  const playRandomHotkey = useVoxDeckStore((s) => s.settings.playRandomHotkey)
-  const randomizeSharedHotkeys = useVoxDeckStore((s) => s.settings.randomizeSharedHotkeys)
-  const nextCategoryHotkey = useVoxDeckStore((s) => s.settings.nextCategoryHotkey)
-  const previousCategoryHotkey = useVoxDeckStore((s) => s.settings.previousCategoryHotkey)
-  const scopeHotkeysToCategory = useVoxDeckStore((s) => s.settings.scopeHotkeysToCategory)
+  const settings = useVoxDeckStore((s) => s.settings)
+  const language = settings.language
+  const randomizeSharedHotkeys = settings.randomizeSharedHotkeys
+  const scopeHotkeysToCategory = settings.scopeHotkeysToCategory
   const activeVoices = useVoxDeckStore((s) => s.activeVoices)
   const modalOpen = useVoxDeckStore(
     (s) => s.showRoutingModal || s.showSettingsModal || s.showMusicModal || s.showCloseModal || s.showOnboardingWizard
@@ -55,6 +51,17 @@ export function ClipEditorDrawer() {
 
   const clip = clips.find((c) => c.id === editingClipId) ?? null
   const [draft, setDraft] = useState<SoundClip | null>(null)
+  const lastDraftRef = useRef<SoundClip | null>(null)
+  if (draft) lastDraftRef.current = draft
+  const isOpen = Boolean(editingClipId && draft)
+  const { mounted, state } = usePresence(isOpen, 160)
+  const activeDraft = draft ?? lastDraftRef.current
+  const [startText, setStartText] = useState('')
+  const [endText, setEndText] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const confirmDeleteTimerRef = useRef<number | undefined>(undefined)
+  const startFocusedRef = useRef(false)
+  const endFocusedRef = useRef(false)
   const t = useT(language)
 
   const pendingClipRef = useRef<SoundClip | null>(null)
@@ -83,6 +90,13 @@ export function ClipEditorDrawer() {
   useEffect(() => flushPending, [editingClipId, flushPending])
 
   useEffect(() => {
+    window.clearTimeout(confirmDeleteTimerRef.current)
+    setConfirmDelete(false)
+  }, [editingClipId])
+
+  useEffect(() => () => window.clearTimeout(confirmDeleteTimerRef.current), [])
+
+  useEffect(() => {
     const current = useVoxDeckStore.getState().clips.find((c) => c.id === editingClipId) ?? null
     setDraft(current ? { ...current } : null)
     if (!current || (current.waveformPeaks && current.waveformPeaks.length > 0)) return
@@ -106,6 +120,13 @@ export function ClipEditorDrawer() {
     )
   }, [clip?.id, clip?.gainDb, clip?.peakDb, clip?.rmsDb])
 
+  const endSec = draft ? (draft.trimEndSec > 0 ? draft.trimEndSec : draft.durationSec) : 0
+  useEffect(() => {
+    if (!draft) return
+    if (!startFocusedRef.current) setStartText(draft.trimStartSec.toFixed(2))
+    if (!endFocusedRef.current) setEndText(endSec.toFixed(2))
+  }, [draft?.id, draft?.trimStartSec, endSec])
+
   useEffect(() => {
     if (!editingClipId) return
     // Esc is also handled by the modals and the context menu; only the topmost layer should react.
@@ -114,52 +135,28 @@ export function ClipEditorDrawer() {
     return () => window.removeEventListener('keydown', onKey)
   }, [editingClipId, modalOpen, setEditingClipId])
 
-  const activeVoice = useMemo(() => activeVoices.find((v) => v.clipId === draft?.id), [activeVoices, draft?.id])
+  const activeVoice = useMemo(() => activeVoices.find((v) => v.clipId === activeDraft?.id), [activeVoices, activeDraft?.id])
 
   const sharedClips = useMemo(() => {
-    if (!draft?.hotkey) return []
-    const lower = draft.hotkey.toLowerCase()
+    if (!activeDraft?.hotkey) return []
+    const lower = activeDraft.hotkey.toLowerCase()
     return clips.filter(
       (c) =>
-        c.id !== draft.id &&
+        c.id !== activeDraft.id &&
         c.hotkey.toLowerCase() === lower &&
-        (!scopeHotkeysToCategory || c.categoryId === draft.categoryId)
+        (!scopeHotkeysToCategory || c.categoryId === activeDraft.categoryId)
     )
-  }, [draft?.hotkey, draft?.id, draft?.categoryId, clips, scopeHotkeysToCategory])
+  }, [activeDraft?.hotkey, activeDraft?.id, activeDraft?.categoryId, clips, scopeHotkeysToCategory])
 
   const hotkeyConflict = useMemo(() => {
-    if (!draft?.hotkey) return null
-    const lower = draft.hotkey.toLowerCase()
-    // With hotkeys following the category, the same key in another category is intended, not a clash.
-    if (!randomizeSharedHotkeys && sharedClips.length > 0) return sharedClips[0].name
-    const category = categories.find((c) => (c.hotkey ?? '').toLowerCase() === lower)
-    if (category) return category.name
-    if (stopAllHotkey.toLowerCase() === lower) return t.hkStopAll
-    if (toggleMicMuteHotkey.toLowerCase() === lower) return t.hkMicMute
-    if (micPushToTalkHotkey.toLowerCase() === lower) return t.hkMicPtt
-    if (toggleSoundboardMuteHotkey.toLowerCase() === lower) return t.hkSoundboardMute
-    if (playRandomHotkey.toLowerCase() === lower) return t.hkPlayRandom
-    if (nextCategoryHotkey.toLowerCase() === lower) return t.hkNextPage
-    if (previousCategoryHotkey.toLowerCase() === lower) return t.hkPreviousPage
-    return null
-  }, [
-    draft?.hotkey,
-    sharedClips,
-    randomizeSharedHotkeys,
-    categories,
-    stopAllHotkey,
-    toggleMicMuteHotkey,
-    micPushToTalkHotkey,
-    toggleSoundboardMuteHotkey,
-    playRandomHotkey,
-    nextCategoryHotkey,
-    previousCategoryHotkey,
-    t,
-  ])
+    if (!activeDraft?.hotkey) return null
+    return findClipHotkeyConflict(activeDraft.hotkey, activeDraft.id, activeDraft.categoryId, settings, clips, categories, t)
+  }, [activeDraft?.hotkey, activeDraft?.id, activeDraft?.categoryId, settings, clips, categories, t])
 
-  if (!draft) return null
+  if (!mounted || !activeDraft) return null
 
   const patchDraft = (partial: Partial<SoundClip>) => {
+    if (!draft) return
     const next = { ...draft, ...partial }
     setDraft(next)
     pendingClipRef.current = next
@@ -169,17 +166,46 @@ export function ClipEditorDrawer() {
   }
 
   const handleDelete = () => {
+    if (!draft) return
     discardPending()
     void deleteClip(draft.id)
   }
 
-  const endSec = draft.trimEndSec > 0 ? draft.trimEndSec : draft.durationSec
   const signed = (v: number, digits = 1) => `${v > 0 ? '+' : ''}${v.toFixed(digits)}`
+
+  const commitStart = () => {
+    if (!draft) return
+    const parsed = Number.parseFloat(startText)
+    if (!Number.isFinite(parsed)) {
+      setStartText(draft.trimStartSec.toFixed(2))
+      return
+    }
+    const clamped = Math.max(0, Math.min(Math.max(0, endSec - 0.05), Number(parsed.toFixed(2))))
+    setStartText(clamped.toFixed(2))
+    if (clamped !== draft.trimStartSec) patchDraft({ trimStartSec: clamped })
+  }
+
+  const commitEnd = () => {
+    if (!draft) return
+    const parsed = Number.parseFloat(endText)
+    if (!Number.isFinite(parsed)) {
+      setEndText(endSec.toFixed(2))
+      return
+    }
+    const clamped = Math.min(draft.durationSec, Math.max(draft.trimStartSec + 0.05, Number(parsed.toFixed(2))))
+    setEndText(clamped.toFixed(2))
+    if (clamped !== endSec) patchDraft({ trimEndSec: clamped })
+  }
+
+  const shownEndSec = activeDraft.trimEndSec > 0 ? activeDraft.trimEndSec : activeDraft.durationSec
 
   return (
     <div
+      data-state={state}
       style={{ boxShadow: 'var(--shadow-pop)' }}
-      className="fixed top-11 bottom-0 right-0 w-[400px] max-w-full z-40 bg-surface flex flex-col"
+      className={`vox-drawer fixed top-11 bottom-0 right-0 w-[400px] max-w-full z-40 bg-surface flex flex-col ${
+        state === 'exit' ? 'pointer-events-none' : ''
+      }`}
     >
       <div className="h-12 pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
         <h2 className="text-[14px] font-semibold text-primary">{t.editClip}</h2>
@@ -193,16 +219,16 @@ export function ClipEditorDrawer() {
           <Field label={t.name}>
             <input
               type="text"
-              value={draft.name}
+              value={activeDraft.name}
               onChange={(e) => patchDraft({ name: e.target.value })}
               className="field w-full"
-              title={draft.filePath}
+              title={activeDraft.filePath}
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-4">
             <Field label={t.category}>
-              <Select value={draft.categoryId} onChange={(categoryId) => patchDraft({ categoryId })} className="w-full">
+              <Select value={activeDraft.categoryId} onChange={(categoryId) => patchDraft({ categoryId })} className="w-full">
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
@@ -219,7 +245,7 @@ export function ClipEditorDrawer() {
                     onClick={() => patchDraft({ color: hex })}
                     style={{ backgroundColor: hex }}
                     className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
-                      draft.color.toLowerCase() === hex.toLowerCase()
+                      activeDraft.color.toLowerCase() === hex.toLowerCase()
                         ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)] ring-[var(--text-secondary)]'
                         : 'hover:scale-110'
                     }`}
@@ -228,19 +254,36 @@ export function ClipEditorDrawer() {
               </div>
             </Field>
           </div>
+
+          <Field label={t.sourceFile}>
+            <div className="flex items-center gap-2">
+              <span className="field flex-1 min-w-0 flex items-center text-[12px] text-muted truncate" title={activeDraft.filePath}>
+                <span className="truncate">{activeDraft.filePath.split(/[\\/]/).pop() || activeDraft.filePath}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void callSafe(api.revealFile(activeDraft.filePath))}
+                title={t.revealFile}
+                className="btn btn-outline h-[30px] shrink-0"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>{t.revealFile}</span>
+              </button>
+            </div>
+          </Field>
         </div>
 
         <div className="p-5 space-y-4 border-b border-subtle">
-          <Field label={t.trim} value={`${draft.durationSec.toFixed(2)}s`}>
+          <Field label={t.trim} value={`${activeDraft.durationSec.toFixed(2)}s`}>
             <WaveformCanvas
-              peaks={draft.waveformPeaks}
-              durationSec={draft.durationSec}
-              trimStartSec={draft.trimStartSec}
-              trimEndSec={endSec}
-              fadeInSec={draft.fadeInSec}
-              fadeOutSec={draft.fadeOutSec}
+              peaks={activeDraft.waveformPeaks}
+              durationSec={activeDraft.durationSec}
+              trimStartSec={activeDraft.trimStartSec}
+              trimEndSec={shownEndSec}
+              fadeInSec={activeDraft.fadeInSec}
+              fadeOutSec={activeDraft.fadeOutSec}
               playheadSec={activeVoice ? activeVoice.positionSec : null}
-              accentColor={draft.color}
+              accentColor={activeDraft.color}
               onTrimChange={(start, end) => patchDraft({ trimStartSec: start, trimEndSec: end })}
               onSeek={(sec) => {
                 if (activeVoice) void callSafe(api.seekVoice(activeVoice.voiceId, sec))
@@ -254,9 +297,25 @@ export function ClipEditorDrawer() {
                 type="number"
                 step="0.05"
                 min={0}
-                max={Math.max(0, endSec - 0.05)}
-                value={Number(draft.trimStartSec.toFixed(2))}
-                onChange={(e) => patchDraft({ trimStartSec: Math.max(0, Number(e.target.value)) })}
+                max={Math.max(0, shownEndSec - 0.05)}
+                value={startText}
+                onFocus={(e) => {
+                  startFocusedRef.current = true
+                  e.currentTarget.select()
+                }}
+                onChange={(e) => setStartText(e.target.value)}
+                onBlur={() => {
+                  startFocusedRef.current = false
+                  commitStart()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur()
+                  } else if (e.key === 'Escape') {
+                    setStartText(activeDraft.trimStartSec.toFixed(2))
+                    e.currentTarget.blur()
+                  }
+                }}
                 className="field w-full tnum"
               />
             </Field>
@@ -264,33 +323,45 @@ export function ClipEditorDrawer() {
               <input
                 type="number"
                 step="0.05"
-                min={draft.trimStartSec + 0.05}
-                max={draft.durationSec}
-                value={Number(endSec.toFixed(2))}
-                onChange={(e) =>
-                  patchDraft({
-                    trimEndSec: Math.min(draft.durationSec, Math.max(draft.trimStartSec + 0.05, Number(e.target.value))),
-                  })
-                }
+                min={activeDraft.trimStartSec + 0.05}
+                max={activeDraft.durationSec}
+                value={endText}
+                onFocus={(e) => {
+                  endFocusedRef.current = true
+                  e.currentTarget.select()
+                }}
+                onChange={(e) => setEndText(e.target.value)}
+                onBlur={() => {
+                  endFocusedRef.current = false
+                  commitEnd()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur()
+                  } else if (e.key === 'Escape') {
+                    setEndText(shownEndSec.toFixed(2))
+                    e.currentTarget.blur()
+                  }
+                }}
                 className="field w-full tnum"
               />
             </Field>
-            <Field label={t.fadeIn} value={`${draft.fadeInSec.toFixed(2)}s`}>
+            <Field label={t.fadeIn} value={`${activeDraft.fadeInSec.toFixed(2)}s`}>
               <StudioSlider
                 min={0}
                 max={3}
                 step={0.05}
-                value={draft.fadeInSec}
+                value={activeDraft.fadeInSec}
                 onChange={(fadeInSec) => patchDraft({ fadeInSec })}
                 className="w-full"
               />
             </Field>
-            <Field label={t.fadeOut} value={`${draft.fadeOutSec.toFixed(2)}s`}>
+            <Field label={t.fadeOut} value={`${activeDraft.fadeOutSec.toFixed(2)}s`}>
               <StudioSlider
                 min={0}
                 max={3}
                 step={0.05}
-                value={draft.fadeOutSec}
+                value={activeDraft.fadeOutSec}
                 onChange={(fadeOutSec) => patchDraft({ fadeOutSec })}
                 className="w-full"
               />
@@ -299,27 +370,27 @@ export function ClipEditorDrawer() {
         </div>
 
         <div className="p-5 space-y-4 border-b border-subtle">
-          <Field label={t.gain} value={`${signed(draft.gainDb)} dB`}>
+          <Field label={t.gain} value={`${signed(activeDraft.gainDb)} dB`}>
             <div className="flex items-center gap-3">
               <StudioSlider
                 min={-24}
                 max={18}
                 step={0.5}
-                value={draft.gainDb}
+                value={activeDraft.gainDb}
                 onChange={(gainDb) => patchDraft({ gainDb })}
                 onDoubleClick={() => patchDraft({ gainDb: 0 })}
                 className="flex-1"
               />
-              <button type="button" onClick={() => void normalizeClip(draft.id)} className="btn btn-outline h-7 shrink-0">
+              <button type="button" onClick={() => void normalizeClip(activeDraft.id)} className="btn btn-outline h-7 shrink-0">
                 {t.normalize}
               </button>
             </div>
-            {draft.peakDb > -90 && (
+            {activeDraft.peakDb > -90 && (
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <span className="text-[11px] text-muted tnum">
-                  {t.clipPeakRms(draft.peakDb.toFixed(1), draft.rmsDb.toFixed(1))}
+                  {t.clipPeakRms(activeDraft.peakDb.toFixed(1), activeDraft.rmsDb.toFixed(1))}
                 </span>
-                {(draft.rmsDb > -9 || draft.peakDb >= -0.2) && draft.gainDb > -0.5 && (
+                {(activeDraft.rmsDb > -9 || activeDraft.peakDb >= -0.2) && activeDraft.gainDb > -0.5 && (
                   <span className="text-[11px] text-warning">{t.clipTooLoudHint}</span>
                 )}
               </div>
@@ -327,23 +398,23 @@ export function ClipEditorDrawer() {
           </Field>
 
           <div className="grid grid-cols-2 gap-4">
-            <Field label={t.speed} value={`${draft.speed.toFixed(2)}×`}>
+            <Field label={t.speed} value={`${activeDraft.speed.toFixed(2)}×`}>
               <StudioSlider
                 min={0.5}
                 max={2.0}
                 step={0.05}
-                value={draft.speed}
+                value={activeDraft.speed}
                 onChange={(speed) => patchDraft({ speed })}
                 onDoubleClick={() => patchDraft({ speed: 1 })}
                 className="w-full"
               />
             </Field>
-            <Field label={t.pitch} value={`${signed(draft.pitchSemitones, 0)} st`}>
+            <Field label={t.pitch} value={`${signed(activeDraft.pitchSemitones, 0)} st`}>
               <StudioSlider
                 min={-12}
                 max={12}
                 step={1}
-                value={draft.pitchSemitones}
+                value={activeDraft.pitchSemitones}
                 onChange={(pitchSemitones) => patchDraft({ pitchSemitones })}
                 onDoubleClick={() => patchDraft({ pitchSemitones: 0 })}
                 className="w-full"
@@ -360,7 +431,7 @@ export function ClipEditorDrawer() {
                   <button
                     key={mode}
                     type="button"
-                    data-active={draft.playMode === mode}
+                    data-active={activeDraft.playMode === mode}
                     onClick={() => patchDraft({ playMode: mode })}
                     className="seg-item flex-1"
                   >
@@ -370,8 +441,8 @@ export function ClipEditorDrawer() {
               </div>
               <button
                 type="button"
-                data-active={draft.loop}
-                onClick={() => patchDraft({ loop: !draft.loop })}
+                data-active={activeDraft.loop}
+                onClick={() => patchDraft({ loop: !activeDraft.loop })}
                 title={t.loop}
                 className="icon-btn w-[30px] h-[30px] border border-subtle"
               >
@@ -384,7 +455,7 @@ export function ClipEditorDrawer() {
             <span className="text-[12px] text-secondary pt-1.5">{t.hotkey}</span>
             <div className="flex flex-col items-end gap-1">
               <HotkeyInput
-                value={draft.hotkey}
+                value={activeDraft.hotkey}
                 onChange={(hotkey) => patchDraft({ hotkey })}
                 conflictLabel={hotkeyConflict}
                 width={200}
@@ -400,26 +471,37 @@ export function ClipEditorDrawer() {
       <div className="h-14 px-4 border-t border-subtle flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
-          onClick={handleDelete}
+          onClick={() => {
+            if (!confirmDelete) {
+              setConfirmDelete(true)
+              window.clearTimeout(confirmDeleteTimerRef.current)
+              confirmDeleteTimerRef.current = window.setTimeout(() => setConfirmDelete(false), 3000)
+              return
+            }
+            window.clearTimeout(confirmDeleteTimerRef.current)
+            setConfirmDelete(false)
+            handleDelete()
+          }}
           title={t.delete}
-          className="icon-btn hover:!text-danger"
+          className={confirmDelete ? 'btn btn-danger h-7 text-[12px]' : 'icon-btn hover:!text-danger'}
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className={confirmDelete ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+          {confirmDelete && <span>{t.deleteConfirm}</span>}
         </button>
 
         <div className="flex items-center gap-2">
           {activeVoice ? (
-            <button type="button" onClick={() => void stopClip(draft.id)} className="btn btn-outline">
+            <button type="button" onClick={() => void stopClip(activeDraft.id)} className="btn btn-outline">
               <Square className="w-3 h-3 fill-current" />
               <span>{t.stop}</span>
             </button>
           ) : (
             <>
-              <button type="button" onClick={() => void playClip(draft.id, true)} className="btn btn-outline">
+              <button type="button" onClick={() => void playClip(activeDraft.id, true)} className="btn btn-outline">
                 <Headphones className="w-3.5 h-3.5" />
                 <span>{t.preview}</span>
               </button>
-              <button type="button" onClick={() => void playClip(draft.id, false)} className="btn btn-primary">
+              <button type="button" onClick={() => void playClip(activeDraft.id, false)} className="btn btn-primary">
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>{t.play}</span>
               </button>

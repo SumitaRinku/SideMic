@@ -116,23 +116,23 @@ public static class SoundPack
     {
         using var zip = ZipFile.OpenRead(path);
         var manifestEntry = zip.GetEntry(ManifestName)
-                            ?? throw new InvalidDataException("这不是 VoxDeck 音效包：缺少 pack.json。");
+                            ?? throw new InvalidDataException(BackendText.L("这不是 VoxDeck 音效包：缺少 pack.json。", "Not a VoxDeck sound pack: missing pack.json."));
         PackManifest manifest;
         using (var s = manifestEntry.Open())
         {
             manifest = JsonSerializer.Deserialize<PackManifest>(s, Json)
-                       ?? throw new InvalidDataException("音效包的 pack.json 无法读取。");
+                       ?? throw new InvalidDataException(BackendText.L("音效包的 pack.json 无法读取。", "Could not read pack.json in the sound pack."));
         }
-        if (manifest.Format != Format) throw new InvalidDataException("这不是 VoxDeck 音效包。");
-        if (manifest.Version > Version) throw new InvalidDataException("这个音效包来自更新版本的 VoxDeck，请先更新。");
-        if (manifest.Sounds.Count > MaxSounds) throw new InvalidDataException($"音效包里的音效太多（超过 {MaxSounds} 个）。");
+        if (manifest.Format != Format) throw new InvalidDataException(BackendText.L("这不是 VoxDeck 音效包。", "Not a valid VoxDeck sound pack."));
+        if (manifest.Version > Version) throw new InvalidDataException(BackendText.L("这个音效包来自更新版本的 VoxDeck，请先更新。", "This sound pack was created by a newer version of VoxDeck. Please update first."));
+        if (manifest.Sounds.Count > MaxSounds) throw new InvalidDataException(BackendText.L($"音效包里的音效太多（超过 {MaxSounds} 个）。", $"Too many sounds in pack (exceeds {MaxSounds})."));
 
         long total = manifest.Sounds
             .Select(snd => zip.GetEntry(snd.File)?.Length ?? 0)
             .Sum();
-        if (total > MaxTotalBytes) throw new InvalidDataException("音效包太大（解压后超过 2 GB）。");
+        if (total > MaxTotalBytes) throw new InvalidDataException(BackendText.L("音效包太大（解压后超过 2 GB）。", "Sound pack is too large (exceeds 2 GB uncompressed)."));
 
-        string name = UniqueName(string.IsNullOrWhiteSpace(manifest.Name) ? "导入的音效包" : manifest.Name.Trim(), existingCategoryNames);
+        string name = UniqueName(string.IsNullOrWhiteSpace(manifest.Name) ? BackendText.L("导入的音效包", "Imported Sound Pack") : manifest.Name.Trim(), existingCategoryNames);
         var category = new Category { Name = name, Color = IsColor(manifest.Color) ? manifest.Color : "#8E9AAF" };
 
         string targetDir = Path.Combine(packsDirectory, $"{SafeFileName(name)}-{category.Id[..8]}");
@@ -186,7 +186,7 @@ public static class SoundPack
         if (clips.Count == 0)
         {
             try { Directory.Delete(targetDir, recursive: true); } catch { }
-            throw new InvalidDataException("音效包里没有可用的音频文件。");
+            throw new InvalidDataException(BackendText.L("音效包里没有可用的音频文件。", "No usable audio files found in the sound pack."));
         }
         return new ImportResult(category, clips, skipped);
     }

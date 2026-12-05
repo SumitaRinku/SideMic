@@ -1,11 +1,13 @@
 import type {
   ActiveVoiceState,
   AppSettings,
+  AudioEngineStatus,
   BrowserState,
   BrowserViewport,
   Category,
   DeviceInventory,
   DriverInstallProgress,
+  FfmpegInstallProgress,
   InitialAppState,
   LoopbackTestResult,
   MeterSnapshot,
@@ -90,11 +92,11 @@ class VoxDeckBridge {
     return () => set!.delete(wrapped)
   }
 
-  public postDroppedFiles(files: FileList | File[]): void {
+  public postDroppedFiles(files: FileList | File[], categoryId?: string): void {
     const wv = window.chrome?.webview
     const arr = Array.from(files)
     if (wv?.postMessageWithAdditionalObjects && arr.length > 0) {
-      wv.postMessageWithAdditionalObjects({ type: 'dropFiles' }, arr)
+      wv.postMessageWithAdditionalObjects({ type: 'dropFiles', categoryId: categoryId ?? 'default' }, arr)
     }
   }
 
@@ -134,20 +136,34 @@ export const api = {
   verifyLoopback: (renderDeviceId?: string | null, captureDeviceId?: string | null) =>
     bridge.call<LoopbackTestResult>('devices.verifyLoopback', { renderDeviceId, captureDeviceId }),
   playMonitorTestTone: () => bridge.call<boolean>('audio.playMonitorTestTone'),
+  reconfigureAudio: () => bridge.call<AudioEngineStatus>('audio.reconfigure'),
 
   installDriverOnline: () => bridge.call<boolean>('driver.installOnline'),
   installDriverFromZip: () => bridge.call<boolean>('driver.installFromZip'),
   openDriverOfficialPage: () => bridge.call<boolean>('driver.openOfficialPage'),
+
+  installFfmpeg: () => bridge.call<boolean>('ffmpeg.install'),
+  cancelFfmpegInstall: () => bridge.call<boolean>('ffmpeg.cancel'),
+  importLocalFfmpeg: () => bridge.call<boolean>('ffmpeg.importLocal'),
 
   importClipsDialog: (categoryId: string) =>
     bridge.call<SoundClip[]>('clips.importDialog', { categoryId }),
   generateDemoClips: () => bridge.call<SoundClip[]>('clips.generateDemo'),
   updateClip: (clip: SoundClip) => bridge.call<SoundClip>('clips.update', { clip }),
   deleteClip: (clipId: string) => bridge.call<boolean>('clips.delete', { clipId }),
+  restoreClip: (clip: SoundClip) => bridge.call<SoundClip>('clips.restore', { clip }),
+  batchUpdateClips: (
+    clipIds: string[],
+    patch: { categoryId?: string; playMode?: SoundClip['playMode']; loop?: boolean; favorite?: boolean },
+  ) => bridge.call<{ count: number; clips: SoundClip[] }>('clips.batchUpdate', { clipIds, ...patch }),
+  batchDeleteClips: (clipIds: string[]) => bridge.call<{ count: number }>('clips.batchDelete', { clipIds }),
+  batchRestoreClips: (clips: SoundClip[]) => bridge.call<{ count: number; clips: SoundClip[] }>('clips.batchRestore', { clips }),
   duplicateClip: (clipId: string) => bridge.call<SoundClip>('clips.duplicate', { clipId }),
   reorderClips: (clipIds: string[]) => bridge.call<SoundClip[]>('clips.reorder', { clipIds }),
   normalizeClip: (clipId: string) => bridge.call<SoundClip>('clips.normalize', { clipId }),
   normalizeAllClips: () => bridge.call<{ count: number; clips: SoundClip[] }>('clips.normalizeAll'),
+  normalizeSelectedClips: (clipIds: string[]) =>
+    bridge.call<{ count: number; clips: SoundClip[] }>('clips.normalizeSelected', { clipIds }),
   getClipWaveform: (clipId: string) => bridge.call<SoundClip>('clips.getWaveform', { clipId }),
 
   createCategory: (name: string, color: string) =>
@@ -218,6 +234,7 @@ export const api = {
   ttsReturnFocus: () => bridge.call<boolean>('tts.returnFocus'),
   neuralTtsState: () => bridge.call<NeuralPackState[]>('tts.neuralState'),
   neuralTtsInstall: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralInstall', { id }),
+  neuralTtsImportArchive: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralImportArchiveDialog', { id }),
   neuralTtsCancel: (id: string) => bridge.call<boolean>('tts.neuralCancel', { id }),
   neuralTtsRemove: (id: string) => bridge.call<NeuralPackState[]>('tts.neuralRemove', { id }),
   customTtsList: () => bridge.call<CustomTtsState>('tts.customList'),
@@ -234,6 +251,9 @@ export const api = {
   gsvOpenLog: () => bridge.call<boolean>('tts.gsvOpenLog'),
   applyUpdate: () => bridge.call<boolean>('update.apply'),
   openExternalUrl: (url: string) => bridge.call<boolean>('system.openExternalUrl', { url }),
+  openDataFolder: () => bridge.call<boolean>('system.openDataFolder'),
+  revealFile: (path: string) => bridge.call<boolean>('system.revealFile', { path }),
+  restartAsAdmin: () => bridge.call<boolean>('system.restartAsAdmin'),
   setBrowserViewport: (viewport: BrowserViewport) => bridge.call<boolean>('browser.viewport', { viewport }),
   navigateBrowser: (input: string) => bridge.call<boolean>('browser.navigate', { input }),
   browserCommand: (command: 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'exitFullscreen', flag?: boolean) =>
@@ -255,6 +275,7 @@ export type BridgeEventTypes = {
   settingsUpdated: AppSettings
   hotkeyRecorded: { hotkey: string }
   driverInstallProgress: DriverInstallProgress
+  ffmpegInstallProgress: FfmpegInstallProgress
   browserState: BrowserState
   closeRequested: null
   showView: AppView

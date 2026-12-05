@@ -69,6 +69,7 @@ public sealed class AppSettings
 
     public bool DuckingEnabled { get; set; } = false;
     public float DuckingAmountDb { get; set; } = -12f;
+    public float DuckingThresholdDb { get; set; } = -38f;
 
     public float NormalizeTargetDb { get; set; } = -14f;
     public bool AutoNormalizeOnImport { get; set; } = false;
@@ -136,6 +137,8 @@ public sealed class AppSettings
     public string TtsGsvUrl { get; set; } = "http://127.0.0.1:9880";
     /// <summary>The GPT-SoVITS folder VoxDeck may start the API from; empty to only connect.</summary>
     public string TtsGsvFolder { get; set; } = string.Empty;
+    /// <summary>Optional mirror/proxy prefix for built-in neural voice downloads.</summary>
+    public string TtsDownloadMirror { get; set; } = string.Empty;
 
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "zh-CN";

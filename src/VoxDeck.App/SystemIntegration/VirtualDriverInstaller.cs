@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -56,7 +57,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             {
                 Stage = "resolving",
                 Percent = 5,
-                Message = "正在获取下载地址…"
+                Message = BackendText.L("正在获取下载地址…", "Resolving download URL…")
             });
 
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
@@ -77,7 +78,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             {
                 Stage = "downloading",
                 Percent = 12,
-                Message = "正在下载…"
+                Message = BackendText.L("正在下载…", "Downloading…")
             });
 
             using (var resp = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
@@ -101,7 +102,9 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                         {
                             Stage = "downloading",
                             Percent = Math.Clamp(pct, 12, 65),
-                            Message = $"正在下载（{totalRead / 1024} / {totalBytes.Value / 1024} KB）"
+                            Message = BackendText.L(
+                                $"正在下载（{totalRead / 1024} / {totalBytes.Value / 1024} KB）",
+                                $"Downloading ({totalRead / 1024} / {totalBytes.Value / 1024} KB)")
                         });
                     }
                 }
@@ -117,7 +120,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                 Percent = 100,
                 Completed = true,
                 Success = false,
-                Message = $"安装失败: {ex.Message}"
+                Message = BackendText.L($"安装失败: {ex.Message}", $"Install failed: {ex.Message}")
             });
             return false;
         }
@@ -140,7 +143,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                 Percent = 100,
                 Completed = true,
                 Success = false,
-                Message = "找不到 ZIP 文件。"
+                Message = BackendText.L("找不到 ZIP 文件。", "ZIP file not found.")
             });
             return false;
         }
@@ -159,7 +162,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                 Percent = 100,
                 Completed = true,
                 Success = false,
-                Message = $"安装失败: {ex.Message}"
+                Message = BackendText.L($"安装失败: {ex.Message}", $"Install failed: {ex.Message}")
             });
             return false;
         }
@@ -179,7 +182,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         {
             Stage = "extracting",
             Percent = 68,
-            Message = "正在解压…"
+            Message = BackendText.L("正在解压…", "Extracting…")
         });
 
         var extractDir = Path.Combine(tempRoot, "extracted");
@@ -191,27 +194,37 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
 
         if (setupExe is null)
         {
-            throw new InvalidOperationException("驱动压缩包中未找到 VBCABLE_Setup_x64.exe。");
+            throw new InvalidOperationException(BackendText.L(
+                "驱动压缩包中未找到 VBCABLE_Setup_x64.exe。",
+                "VBCABLE_Setup_x64.exe was not found in the driver archive."));
         }
 
         progress.Report(new DriverInstallProgress
         {
             Stage = "verifying",
             Percent = 74,
-            Message = "正在校验数字签名…"
+            Message = BackendText.L("正在校验数字签名…", "Verifying digital signature…")
         });
 
         if (!VerifyAuthenticodePublisher(setupExe, "VB-AUDIO", out string sigReason))
         {
-            throw new InvalidOperationException($"数字签名校验失败（{sigReason}），已取消安装。");
+            throw new InvalidOperationException(BackendText.L(
+                $"数字签名校验失败（{sigReason}），已取消安装。",
+                $"Signature verification failed ({sigReason}). Installation cancelled."));
         }
 
         progress.Report(new DriverInstallProgress
         {
             Stage = "installing",
             Percent = 80,
-            Message = "请在系统弹窗中允许安装…"
+            Message = BackendText.L("请在系统弹窗中允许安装…", "Please allow the administrator prompt to install…")
         });
+
+        string? beforeDefaultRenderId;
+        using (var devBefore = deviceService.GetDefaultRenderDevice())
+        {
+            beforeDefaultRenderId = devBefore?.ID;
+        }
 
         var psi = new ProcessStartInfo
         {
@@ -222,20 +235,31 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             Verb = "runas"
         };
 
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("未能启动安装程序。");
-        await proc.WaitForExitAsync(ct);
+        Process proc;
+        try
+        {
+            proc = Process.Start(psi) ?? throw new InvalidOperationException(BackendText.L("未能启动安装程序。", "Could not start installer."));
+        }
+        catch (Win32Exception wex) when (wex.NativeErrorCode == 1223)
+        {
+            throw new InvalidOperationException(BackendText.L("已取消管理员授权，未安装驱动。", "Administrator prompt cancelled; driver not installed."));
+        }
+        using (proc)
+        {
+            await proc.WaitForExitAsync(ct);
+        }
 
         progress.Report(new DriverInstallProgress
         {
             Stage = "detecting",
             Percent = 90,
-            Message = "正在检测设备…"
+            Message = BackendText.L("正在检测设备…", "Detecting audio devices…")
         });
 
         for (int i = 0; i < 20; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var inv = deviceService.GetInventory();
+            var inv = deviceService.GetInventory(forceRefresh: true);
             var vbPair = inv.VirtualPairs.FirstOrDefault(p =>
                 p.Family.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase) &&
                 p.RenderDevice is not null);
@@ -248,13 +272,27 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                     deviceService.FixEndpointAudioHealth(vbPair.RenderDevice.Id);
                 }
 
+                string? afterDefaultRenderId;
+                using (var devAfter = deviceService.GetDefaultRenderDevice())
+                {
+                    afterDefaultRenderId = devAfter?.ID;
+                }
+                bool hijacked = !string.IsNullOrWhiteSpace(afterDefaultRenderId) &&
+                                !string.Equals(beforeDefaultRenderId, afterDefaultRenderId, StringComparison.OrdinalIgnoreCase) &&
+                                inv.RenderDevices.Any(d =>
+                                    string.Equals(d.Id, afterDefaultRenderId, StringComparison.OrdinalIgnoreCase) &&
+                                    d.IsVirtual);
+
                 progress.Report(new DriverInstallProgress
                 {
                     Stage = "done",
                     Percent = 100,
                     Completed = true,
                     Success = true,
-                    Message = $"安装完成：{vbPair.CaptureDevice.FriendlyName}"
+                    DefaultPlaybackHijacked = hijacked,
+                    Message = BackendText.L(
+                        $"安装完成：{vbPair.CaptureDevice.FriendlyName}",
+                        $"Installed: {vbPair.CaptureDevice.FriendlyName}")
                 });
                 return true;
             }
@@ -267,7 +305,9 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
             Percent = 100,
             Completed = true,
             Success = false,
-            Message = "安装完成，但尚未检测到设备。可能需要重启电脑。"
+            Message = BackendText.L(
+                "安装完成，但暂未检测到设备，重启电脑后再试。",
+                "Installed, but the device isn't visible yet. Try restarting your PC.")
         });
         return false;
     }
@@ -278,14 +318,14 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         {
             if (!WinTrustVerifyFile(exePath))
             {
-                reason = "Windows Authenticode 签名链验证失败";
+                reason = BackendText.L("Windows Authenticode 签名链验证失败", "Windows Authenticode signature chain check failed");
                 return false;
             }
 
             using var cert = X509CertificateLoader.LoadCertificateFromFile(exePath);
             if (!cert.Subject.Contains(expectedPublisherSubstring, StringComparison.OrdinalIgnoreCase))
             {
-                reason = $"签名证书主体不匹配: {cert.Subject}";
+                reason = BackendText.L($"签名证书主体不匹配: {cert.Subject}", $"Signer subject mismatch: {cert.Subject}");
                 return false;
             }
 

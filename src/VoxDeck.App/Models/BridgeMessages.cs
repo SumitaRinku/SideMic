@@ -89,6 +89,19 @@ public sealed class DriverInstallProgress
     public string Message { get; set; } = string.Empty;
     public bool Completed { get; set; }
     public bool Success { get; set; }
+    public bool DefaultPlaybackHijacked { get; set; }
+}
+
+public sealed class FfmpegInstallProgress
+{
+    public string Stage { get; set; } = string.Empty;
+    public int Percent { get; set; }
+    public long ReceivedBytes { get; set; }
+    public long TotalBytes { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public bool Completed { get; set; }
+    public bool Success { get; set; }
+    public bool Available { get; set; }
 }
 
 public sealed class LoopbackTestResult
@@ -105,16 +118,28 @@ public sealed class LibraryData
     public List<SoundClip> Clips { get; set; } = [];
 }
 
+public sealed class AudioEngineStatus
+{
+    public bool VirtualOutActive { get; set; }
+    public string? VirtualOutError { get; set; }
+    public bool MonitorActive { get; set; }
+    public string? MonitorError { get; set; }
+    public bool MicActive { get; set; }
+    public string? MicError { get; set; }
+}
+
 public sealed class InitialAppState
 {
     public AppSettings Settings { get; set; } = new();
     public List<Category> Categories { get; set; } = [];
     public List<SoundClip> Clips { get; set; } = [];
     public DeviceInventory Devices { get; set; } = new();
+    public AudioEngineStatus AudioStatus { get; set; } = new();
     public List<ActiveVoiceState> ActiveVoices { get; set; } = [];
     public bool FfmpegAvailable { get; set; }
     public string DataDirectory { get; set; } = string.Empty;
     public string AppVersion { get; set; } = "1.0.0";
+    public bool IsElevated { get; set; }
     public BrowserState Browser { get; set; } = new();
     public VoxDeck.App.SystemIntegration.UpdateState Update { get; set; } = new();
     public VoxDeck.App.Audio.PlaylistState Playlist { get; set; } = new();

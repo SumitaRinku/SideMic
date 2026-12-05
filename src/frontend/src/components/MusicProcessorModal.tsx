@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { Sparkles } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
 import type { AppSettings, MusicProcessingPreset } from '../types/voxdeck'
@@ -62,15 +60,20 @@ const signedDb = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`
 export function MusicProcessorModal() {
   const show = useVoxDeckStore((s) => s.showMusicModal)
   const setShow = useVoxDeckStore((s) => s.setShowMusicModal)
+  const returnToSettings = useVoxDeckStore((s) => s.musicReturnToSettings)
+  const setReturnToSettings = useVoxDeckStore((s) => s.setMusicReturnToSettings)
+  const openSettingsAt = useVoxDeckStore((s) => s.openSettingsAt)
   const settings = useVoxDeckStore((s) => s.settings)
-  const clips = useVoxDeckStore((s) => s.clips)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const normalizeAllClips = useVoxDeckStore((s) => s.normalizeAllClips)
   const t = useT(settings.language)
 
-  const [normalizingAll, setNormalizingAll] = useState(false)
-
-  if (!show) return null
+  const closeModal = () => {
+    setShow(false)
+    if (returnToSettings) {
+      setReturnToSettings(false)
+      openSettingsAt('audio')
+    }
+  }
 
   const selectPreset = (preset: MusicProcessingPreset) => {
     if (preset === 'Off' || preset === 'Custom') {
@@ -84,27 +87,18 @@ export function MusicProcessorModal() {
     void updateSettings({ ...partial, musicPreset: 'Custom' }, immediate)
   }
 
-  const handleNormalizeAll = async () => {
-    if (normalizingAll) return
-    setNormalizingAll(true)
-    try {
-      await normalizeAllClips()
-    } finally {
-      setNormalizingAll(false)
-    }
-  }
-
   const isOff = settings.musicPreset === 'Off'
 
   return (
     <Modal
+      open={show}
       title={t.musicProcessing}
-      onClose={() => setShow(false)}
+      onClose={closeModal}
       width={560}
       footer={
         <>
           <span className="text-[11.5px] text-muted">{t.musicPresets[settings.musicPreset]}</span>
-          <button type="button" onClick={() => setShow(false)} className="btn btn-primary">
+          <button type="button" onClick={closeModal} className="btn btn-primary">
             {t.finish}
           </button>
         </>
@@ -126,6 +120,7 @@ export function MusicProcessorModal() {
             ))}
           </div>
           <StatusNote tone={isOff ? 'warn' : 'ok'}>{t.musicPresetHints[settings.musicPreset]}</StatusNote>
+          <p className="text-[11.5px] text-muted leading-snug">{t.musicScopeHint}</p>
         </div>
       </Section>
 
@@ -213,35 +208,6 @@ export function MusicProcessorModal() {
           onChange={(musicLimiterCeilingDb) => updateCustom({ musicLimiterCeilingDb })}
           onDoubleClick={() => updateCustom({ musicLimiterCeilingDb: -1.5 }, true)}
         />
-      </Section>
-
-      <Section title={t.musicLoudness}>
-        <SliderRow
-          label={t.normalizeTarget}
-          value={settings.normalizeTargetDb}
-          min={-24}
-          max={-8}
-          step={1}
-          format={(v) => `${v} dB`}
-          onChange={(normalizeTargetDb) => void updateSettings({ normalizeTargetDb })}
-        />
-        <Row label={t.autoNormalizeOnImport}>
-          <Toggle
-            checked={settings.autoNormalizeOnImport}
-            onChange={(autoNormalizeOnImport) => void updateSettings({ autoNormalizeOnImport }, true)}
-          />
-        </Row>
-        <div className="pt-1 flex justify-end">
-          <button
-            type="button"
-            disabled={normalizingAll || clips.length === 0}
-            onClick={() => void handleNormalizeAll()}
-            className="btn btn-outline h-8"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-accent" />
-            <span>{normalizingAll ? t.normalizingAll : t.normalizeAll}</span>
-          </button>
-        </div>
       </Section>
     </Modal>
   )

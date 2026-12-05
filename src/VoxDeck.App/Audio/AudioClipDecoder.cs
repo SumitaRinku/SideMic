@@ -36,6 +36,7 @@ public sealed class AudioClipDecoder
         ".opus", ".webm", ".mp4", ".mkv", ".mov", ".avi", ".m4v", ".mka"
     };
 
+    private readonly string _dataDirectory;
     private readonly string _decodedCacheDir;
     private readonly object _cacheLock = new();
     private readonly ConcurrentDictionary<string, object> _decodeLocks = new(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +48,7 @@ public sealed class AudioClipDecoder
 
     public AudioClipDecoder(string cacheDirectory)
     {
+        _dataDirectory = cacheDirectory;
         _decodedCacheDir = Path.Combine(cacheDirectory, "decoded-cache");
         Directory.CreateDirectory(_decodedCacheDir);
     }
@@ -60,8 +62,14 @@ public sealed class AudioClipDecoder
                FfmpegFallbackExtensions.Contains(ext);
     }
 
-    public static string? FindFfmpegPath()
+    public static string? FindFfmpegPath(string? dataDirectory = null)
     {
+        if (!string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            var dataTool = Path.Combine(dataDirectory, "tools", "ffmpeg.exe");
+            if (File.Exists(dataTool)) return dataTool;
+        }
+
         var bundled = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
         if (File.Exists(bundled)) return bundled;
 
@@ -90,7 +98,9 @@ public sealed class AudioClipDecoder
     {
         if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException($"找不到音频文件: {filePath}", filePath);
+            throw new FileNotFoundException(
+                VoxDeck.App.SystemIntegration.BackendText.L($"找不到音频文件: {filePath}", $"Audio file not found: {filePath}"),
+                filePath);
         }
 
         string effectivePath = ResolvePlayablePath(filePath);
@@ -412,11 +422,13 @@ public sealed class AudioClipDecoder
                 return cachedWav;
             }
 
-            var ffmpeg = FindFfmpegPath();
+            var ffmpeg = FindFfmpegPath(_dataDirectory);
             if (ffmpeg is null)
             {
                 throw new NotSupportedException(
-                    $"格式 {ext} 需要 FFmpeg 解码支持。请安装 FFmpeg 并将其加入 PATH 或放入软件目录 tools\\ffmpeg.exe，或先转为 WAV/MP3/OGG/FLAC。");
+                    VoxDeck.App.SystemIntegration.BackendText.L(
+                        $"格式 {ext} 需要 FFmpeg 解码支持。请安装 FFmpeg 并将其加入 PATH 或放入软件目录 tools\\ffmpeg.exe，或先转为 WAV/MP3/OGG/FLAC。",
+                        $"Format {ext} requires FFmpeg. Install FFmpeg on PATH or place tools\\ffmpeg.exe in the app folder, or convert to WAV/MP3/OGG/FLAC."));
             }
 
             var tempWav = Path.Combine(_decodedCacheDir, $"{hash}.{Guid.NewGuid():N}.tmp.wav");
@@ -431,12 +443,14 @@ public sealed class AudioClipDecoder
 
             try
             {
-                using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 FFmpeg 进程。");
+                using var proc = Process.Start(psi) ?? throw new InvalidOperationException(
+                    VoxDeck.App.SystemIntegration.BackendText.L("无法启动 FFmpeg 进程。", "Failed to start FFmpeg process."));
                 var stderr = proc.StandardError.ReadToEnd();
                 proc.WaitForExit(60000);
                 if (proc.ExitCode != 0 || !File.Exists(tempWav))
                 {
-                    throw new InvalidOperationException($"FFmpeg 解码失败: {stderr}");
+                    throw new InvalidOperationException(
+                        VoxDeck.App.SystemIntegration.BackendText.L($"FFmpeg 解码失败: {stderr}", $"FFmpeg decode failed: {stderr}"));
                 }
 
                 File.Move(tempWav, cachedWav, overwrite: true);

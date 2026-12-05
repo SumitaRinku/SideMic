@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronRight, Languages, MessageSquareText, Minus, Moon, Square, Sun, X } from 'lucide-react'
+import { ArrowUpCircle, Cable, ChevronRight, MessageSquareText, Minus, Square, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -14,12 +14,13 @@ function shortDeviceName(name: string | undefined): string | undefined {
 
 export function TitleBar() {
   const language = useVoxDeckStore((s) => s.settings.language)
-  const theme = useVoxDeckStore((s) => s.settings.theme)
   const ttsBarOpen = useVoxDeckStore((s) => s.settings.ttsBarOpen)
+  const ttsHotkey = useVoxDeckStore((s) => s.settings.ttsHotkey)
   const targetVirtualMicId = useVoxDeckStore((s) => s.settings.targetVirtualMicId)
   const manualRenderMode = useVoxDeckStore((s) => s.settings.manualRenderMode)
   const targetVirtualRenderId = useVoxDeckStore((s) => s.settings.targetVirtualRenderId)
   const devices = useVoxDeckStore((s) => s.devices)
+  const audioStatus = useVoxDeckStore((s) => s.audioStatus)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
   const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
   const updateReady = useVoxDeckStore((s) => (s.updateState.status === 'ready' ? s.updateState.newVersion : null))
@@ -30,17 +31,36 @@ export function TitleBar() {
   const t = useT(language)
 
   const selectedPair = devices.virtualPairs.find((p) => p.captureDevice.id === targetVirtualMicId)
-  const hasVirtualMic = Boolean(selectedPair?.renderDevice || (manualRenderMode && targetVirtualRenderId))
-  const isHealthy = selectedPair ? selectedPair.isHealthy : false
+  const manualDevice = manualRenderMode && targetVirtualRenderId
+    ? devices.renderDevices.find((d) => d.id === targetVirtualRenderId)
+    : undefined
+  const hasVirtualMic = Boolean(selectedPair?.renderDevice || manualDevice)
+  const isHealthy = manualDevice
+    ? !manualDevice.isMuted && manualDevice.volumeScalar >= 0.5 && !audioStatus.virtualOutError
+    : Boolean(selectedPair?.isHealthy && !audioStatus.virtualOutError)
 
-  const status = hasVirtualMic && isHealthy ? 'ok' : hasVirtualMic ? 'warn' : 'error'
+  const status = audioStatus.virtualOutError
+    ? 'error'
+    : hasVirtualMic && isHealthy
+      ? 'ok'
+      : hasVirtualMic
+        ? 'warn'
+        : 'error'
   const statusDot = { ok: 'bg-success', warn: 'bg-warning', error: 'bg-danger' }[status]
-  const statusText =
-    status === 'ok'
-      ? (shortDeviceName(selectedPair?.captureDevice.friendlyName) ?? t.virtualMicReady)
+  const deviceLabel = shortDeviceName(manualDevice?.friendlyName ?? selectedPair?.captureDevice.friendlyName)
+  const statusText = audioStatus.virtualOutError
+    ? t.virtualMicIssue
+    : status === 'ok'
+      ? (deviceLabel ?? t.virtualMicReady)
       : status === 'warn'
         ? t.virtualMicIssue
         : t.virtualMicMissing
+  const deviceName = manualDevice?.friendlyName ?? selectedPair?.captureDevice.friendlyName
+  const statusTooltip = audioStatus.virtualOutError
+    ? t.audioVirtualOutFailed(audioStatus.virtualOutError)
+    : deviceName
+      ? `${t.audioDevices} · ${deviceName}`
+      : t.audioDevices
 
   return (
     <header
@@ -74,16 +94,17 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => setShowRoutingModal(true)}
-          title={selectedPair?.captureDevice.friendlyName ?? t.audioDevices}
-          className="group h-7 pl-2.5 pr-1.5 rounded-full flex items-center gap-2 text-[12px] text-secondary hover:text-primary hover-surface border border-transparent hover:border-[var(--border-subtle)] transition-colors cursor-pointer min-w-0"
+          title={statusTooltip}
+          className="group h-7 pl-2 pr-1.5 rounded-full flex items-center gap-2 text-[12px] text-secondary hover:text-primary bg-elevated/70 border border-subtle hover:border-strong hover:bg-[var(--bg-hover)] active:scale-[0.98] transition-all cursor-pointer min-w-0"
         >
+          <Cable className="w-3.5 h-3.5 text-muted shrink-0" />
           <span className="relative flex w-2 h-2 shrink-0">
             {status !== 'ok' && (
               <span className={`absolute inset-0 rounded-full ${statusDot} animate-vox-pulse`} />
             )}
             <span className={`relative w-2 h-2 rounded-full ${statusDot}`} />
           </span>
-          <span className="truncate max-w-[280px]">{statusText}</span>
+          <span className="truncate max-w-[260px]">{statusText}</span>
           <ChevronRight className="w-3.5 h-3.5 text-muted group-hover:text-secondary shrink-0" />
         </button>
       </div>
@@ -94,7 +115,7 @@ export function TitleBar() {
             type="button"
             onClick={() => setShowSettingsModal(true)}
             title={t.updateDownloadingShort(updateDownloadPercent)}
-            className="h-7 pl-2 pr-2.5 mr-2 rounded-full text-[12px] text-secondary flex items-center gap-2 cursor-pointer hover-surface hover:text-primary"
+            className="h-7 pl-2 pr-2.5 mr-2 rounded-full text-[12px] text-secondary flex items-center gap-2 cursor-pointer hover-surface hover:text-primary transition-colors"
           >
             <span className="w-14 h-1 rounded-full bg-[var(--border-strong)] overflow-hidden">
               <span
@@ -110,7 +131,7 @@ export function TitleBar() {
             type="button"
             onClick={() => void callSafe(api.applyUpdate())}
             title={t.restartToUpdate}
-            className="h-7 px-2.5 mr-2 rounded-full text-[12px] font-medium flex items-center gap-1.5 cursor-pointer bg-[var(--accent-soft)] text-accent border border-[var(--accent)]/40 hover:border-[var(--accent)]"
+            className="h-7 px-2.5 mr-2 rounded-full text-[12px] font-medium flex items-center gap-1.5 cursor-pointer bg-[var(--accent-soft)] text-accent border border-[var(--accent)]/40 hover:border-[var(--accent)] transition-colors active:scale-95"
           >
             <ArrowUpCircle className="w-3.5 h-3.5" />
             <span>{t.updateTitleButton(updateReady)}</span>
@@ -119,49 +140,43 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => void updateSettings({ ttsBarOpen: !ttsBarOpen }, true)}
-          title={t.ttsToggle}
-          data-active={ttsBarOpen}
-          className="icon-btn mr-0.5"
+          title={ttsHotkey ? `${t.ttsToggle} · ${ttsHotkey}` : t.ttsToggle}
+          aria-pressed={ttsBarOpen}
+          className={`h-7 px-2.5 mr-2 rounded-full text-[12px] font-medium flex items-center gap-1.5 border cursor-pointer transition-all duration-150 active:scale-95 ${
+            ttsBarOpen
+              ? 'bg-[var(--accent-soft)] text-accent border-[var(--accent)]/45 shadow-xs'
+              : 'bg-elevated text-primary border-strong hover:bg-[var(--bg-hover)] hover:border-[var(--accent)]/40'
+          }`}
         >
-          <MessageSquareText className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void updateSettings({ language: language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)}
-          title={t.switchLanguage}
-          className="h-7 px-2 mr-0.5 rounded-md text-[12px] font-medium text-secondary hover-surface hover:text-primary flex items-center gap-1.5 cursor-pointer"
-        >
-          <Languages className="w-3.5 h-3.5" />
-          <span>{language === 'zh-CN' ? '中文' : 'EN'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' }, true)}
-          title={t.toggleTheme}
-          className="icon-btn mr-2"
-        >
-          {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          <MessageSquareText className={`w-3.5 h-3.5 ${ttsBarOpen ? 'text-accent' : 'text-accent/85'}`} />
+          <span>{t.ttsShort}</span>
+          {ttsBarOpen && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />}
         </button>
 
         <button
           type="button"
           onClick={() => void callSafe(api.minimizeWindow())}
-          className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
+          title={t.winMinimize}
+          aria-label={t.winMinimize}
+          className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer transition-colors"
         >
           <Minus className="w-4 h-4" strokeWidth={1.5} />
         </button>
         <button
           type="button"
           onClick={() => void callSafe(api.toggleMaximizeWindow())}
-          className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer"
+          title={t.winMaximize}
+          aria-label={t.winMaximize}
+          className="w-11 h-full flex items-center justify-center text-secondary hover-surface hover:text-primary cursor-pointer transition-colors"
         >
           <Square className="w-3 h-3" strokeWidth={1.5} />
         </button>
         <button
           type="button"
           onClick={() => void callSafe(api.closeWindow())}
-          className="w-11 h-full flex items-center justify-center text-secondary hover:bg-[var(--close-hover)] hover:text-white cursor-pointer"
+          title={t.winClose}
+          aria-label={t.winClose}
+          className="w-11 h-full flex items-center justify-center text-secondary hover:bg-[var(--close-hover)] hover:text-white cursor-pointer transition-colors"
         >
           <X className="w-4 h-4" strokeWidth={1.5} />
         </button>

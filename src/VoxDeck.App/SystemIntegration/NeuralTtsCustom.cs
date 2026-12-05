@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace VoxDeck.App.SystemIntegration;
 
 /// <summary>Files a sherpa-onnx voice model needs, found by looking at its folder.</summary>
-public sealed record ModelSpec(string Kind, string Model, string? Voices, string Tokens, string[] Lexicons, string[] RuleFsts);
+public sealed record ModelSpec(string Kind, string Model, string? Voices, string Tokens, string[] Lexicons, string[] RuleFsts, string? DataDir = null);
 
 public sealed class CustomModelInfo
 {
@@ -144,7 +144,7 @@ public sealed partial class NeuralTts
     {
         lock (_lock)
         {
-            if (_import.Busy) throw new InvalidOperationException("正在导入另一个模型，请稍候。");
+            if (_import.Busy) throw new InvalidOperationException(BackendText.L("正在导入另一个模型，请稍候。", "Another model import is in progress. Please wait."));
             _import = new CustomImportState { Busy = true, Stage = "copying" };
         }
         CustomChanged?.Invoke();
@@ -159,7 +159,9 @@ public sealed partial class NeuralTts
             }
             catch (Exception ex)
             {
-                error = ex is HttpRequestException ? "下载语音引擎失败：连不上 GitHub。检查网络或代理后重试。" : ex.Message;
+                error = ex is HttpRequestException
+                    ? BackendText.L("下载语音引擎失败：连不上 GitHub。检查网络或代理后重试。", "Failed to download voice engine: cannot reach GitHub. Check your network, proxy, or mirror.")
+                    : ex.Message;
             }
             lock (_lock) _import = new CustomImportState { Error = error, Imported = imported };
             CustomChanged?.Invoke();
@@ -221,14 +223,23 @@ public sealed partial class NeuralTts
             var spec = DetectModel(sourceDir);
             var files = FilesToKeep(sourceDir, spec);
             long size = files.Sum(f => new FileInfo(f).Length);
-            if (size > MaxCustomBytes) throw new InvalidDataException("模型太大（超过 2 GB）。");
+            if (spec.DataDir is not null && Directory.Exists(spec.DataDir))
+            {
+                size += Directory.EnumerateFiles(spec.DataDir, "*", SearchOption.AllDirectories)
+                    .Sum(f => new FileInfo(f).Length);
+            }
+            if (size > MaxCustomBytes) throw new InvalidDataException(BackendText.L("模型太大（超过 2 GB）。", "Model is too large (exceeds 2 GB)."));
 
             Directory.CreateDirectory(target);
             foreach (var f in files) File.Copy(f, Path.Combine(target, Path.GetFileName(f)));
+            if (spec.DataDir is not null && Directory.Exists(spec.DataDir))
+            {
+                CopyDirectoryRecursive(spec.DataDir, Path.Combine(target, "espeak-ng-data"));
+            }
 
             SetImportStage("checking");
             int speakers = await CheckModel(target);
-            if (speakers < 1) throw new InvalidDataException("模型加载失败，可能不是 sherpa-onnx 格式或文件已损坏。");
+            if (speakers < 1) throw new InvalidDataException(BackendText.L("模型加载失败，可能不是 sherpa-onnx 格式或文件已损坏。", "Failed to load model: unsupported format or corrupted files."));
 
             var info = new CustomModelInfo
             {
@@ -312,7 +323,7 @@ public sealed partial class NeuralTts
     {
         lock (_lock)
         {
-            if (_import.Busy) throw new InvalidOperationException("正在导入另一个模型，请稍候。");
+            if (_import.Busy) throw new InvalidOperationException(BackendText.L("正在导入另一个模型，请稍候。", "Another model import is in progress. Please wait."));
             _import = new CustomImportState { Busy = true, Stage = "copying" };
         }
         CustomChanged?.Invoke();
@@ -338,15 +349,15 @@ public sealed partial class NeuralTts
     internal static void ValidateGsvRequest(GsvImportRequest r)
     {
         if (!File.Exists(r.GptPath) || !r.GptPath.EndsWith(".ckpt", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("请选择 GPT 模型文件（.ckpt）。");
+            throw new InvalidDataException(BackendText.L("请选择 GPT 模型文件（.ckpt）。", "Please select a GPT model file (.ckpt)."));
         if (!File.Exists(r.SovitsPath) || !r.SovitsPath.EndsWith(".pth", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("请选择 SoVITS 模型文件（.pth）。");
+            throw new InvalidDataException(BackendText.L("请选择 SoVITS 模型文件（.pth）。", "Please select a SoVITS model file (.pth)."));
         if (!File.Exists(r.RefAudioPath) || !AudioExtensions.Contains(Path.GetExtension(r.RefAudioPath).ToLowerInvariant()))
-            throw new InvalidDataException("请选择参考音频（wav / mp3 / flac / ogg / m4a）。");
+            throw new InvalidDataException(BackendText.L("请选择参考音频（wav / mp3 / flac / ogg / m4a）。", "Please select a reference audio clip (wav / mp3 / flac / ogg / m4a)."));
         if (string.IsNullOrWhiteSpace(r.RefText))
-            throw new InvalidDataException("请填写参考音频里说的话，GPT-SoVITS 要靠它模仿语气。");
+            throw new InvalidDataException(BackendText.L("请填写参考音频文本。", "Please enter the reference text."));
         if (!GsvLanguages.Contains(r.RefLang))
-            throw new InvalidDataException("参考音频的语言无效。");
+            throw new InvalidDataException(BackendText.L("参考音频的语言无效。", "Invalid reference audio language."));
     }
 
     private async Task<(string Name, string? Warning)> ImportGsvAsync(GsvImportRequest r)
@@ -355,10 +366,12 @@ public sealed partial class NeuralTts
         double seconds = AudioSeconds(r.RefAudioPath);
         // GPT-SoVITS refuses clips outside 3-10 s (checked at 16 kHz); allow for rounding.
         if (seconds is > 0 and (< 2.95 or > 10.05))
-            throw new InvalidDataException($"参考音频要在 3～10 秒之间，这段是 {seconds:0.#} 秒。");
+            throw new InvalidDataException(BackendText.L(
+                $"参考音频要在 3～10 秒之间，这段是 {seconds:0.#} 秒。",
+                $"Reference audio must be 3–10 seconds long (this clip is {seconds:0.#} s)."));
 
         long size = new FileInfo(r.GptPath).Length + new FileInfo(r.SovitsPath).Length + new FileInfo(r.RefAudioPath).Length;
-        if (size > MaxCustomBytes) throw new InvalidDataException("模型太大（超过 2 GB）。");
+        if (size > MaxCustomBytes) throw new InvalidDataException(BackendText.L("模型太大（超过 2 GB）。", "Model is too large (exceeds 2 GB)."));
 
         string id = Guid.NewGuid().ToString("N")[..10];
         string target = CustomDir(id);
@@ -400,7 +413,9 @@ public sealed partial class NeuralTts
             }
             else
             {
-                warning = "GPT-SoVITS 没有运行，还没试过这个模型。启动它（或在下方选择它的文件夹）后再试听。";
+                warning = BackendText.L(
+                    "模型已导入，但 GPT-SoVITS 未运行，启动后再试听。",
+                    "Imported, but GPT-SoVITS isn't running — start it to preview.");
             }
 
             File.WriteAllText(Path.Combine(target, CustomInfoFile), JsonSerializer.Serialize(info, InfoJson));
@@ -436,7 +451,7 @@ public sealed partial class NeuralTts
 
     public void RemoveCustom(string id)
     {
-        if (!IsSafeId(id)) throw new ArgumentException("模型编号无效。");
+        if (!IsSafeId(id)) throw new ArgumentException(BackendText.L("模型编号无效。", "Invalid model ID."));
         _synthLock.Wait();
         try
         {
@@ -454,9 +469,10 @@ public sealed partial class NeuralTts
 
     public void RenameCustom(string id, string name)
     {
-        if (!IsSafeId(id)) throw new ArgumentException("模型编号无效。");
+        if (!IsSafeId(id)) throw new ArgumentException(BackendText.L("模型编号无效。", "Invalid model ID."));
         string file = Path.Combine(CustomDir(id), CustomInfoFile);
-        var info = JsonSerializer.Deserialize<CustomModelInfo>(File.ReadAllText(file)) ?? throw new InvalidDataException("模型信息损坏。");
+        var info = JsonSerializer.Deserialize<CustomModelInfo>(File.ReadAllText(file))
+                   ?? throw new InvalidDataException(BackendText.L("模型信息损坏。", "Model metadata is corrupted."));
         info.Name = CleanName(name);
         File.WriteAllText(file, JsonSerializer.Serialize(info, InfoJson));
         CustomChanged?.Invoke();
@@ -473,11 +489,15 @@ public sealed partial class NeuralTts
         string? Find(string name) => files.FirstOrDefault(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase));
 
         var onnx = files.Where(f => f.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (onnx.Count == 0) throw new InvalidDataException("没找到 .onnx 模型文件。");
+        if (onnx.Count == 0) throw new InvalidDataException(BackendText.L("没找到 .onnx 模型文件。", "No .onnx model file found."));
         string tokens = Find("tokens.txt") ?? throw new InvalidDataException(
-            "缺少 tokens.txt，不是 sherpa-onnx 格式的模型。只有 .onnx 和 .onnx.json 的 Piper 原始模型要先用 sherpa-onnx 的脚本转换。");
+            BackendText.L(
+                "缺少 tokens.txt（非 sherpa-onnx 格式；原始 Piper 模型需先转换）。",
+                "Missing tokens.txt (not sherpa-onnx format; raw Piper models must be converted first)."));
         if (onnx.Any(f => Path.GetFileName(f).Contains("vocoder", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(f).Contains("vocos", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("暂不支持需要单独声码器的模型（如 Matcha）。目前支持 VITS（含转换后的 Piper）和 Kokoro。");
+            throw new InvalidDataException(BackendText.L(
+                "暂不支持需独立声码器的模型（如 Matcha），仅支持 VITS / Kokoro。",
+                "Models needing a separate vocoder (like Matcha) aren't supported; only VITS and Kokoro work."));
 
         string? voices = Find("voices.bin");
         string model = Find("model.onnx")
@@ -500,7 +520,23 @@ public sealed partial class NeuralTts
                         .OrderBy(Rank).ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
                         .ToArray();
 
-        return new ModelSpec(voices is null ? "vits" : "kokoro", model, voices, tokens, [.. lexicons], fsts);
+        string? espeakDir = Path.Combine(dir, "espeak-ng-data");
+        if (!Directory.Exists(espeakDir)) espeakDir = null;
+
+        return new ModelSpec(voices is null ? "vits" : "kokoro", model, voices, tokens, [.. lexicons], fsts, espeakDir);
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            File.Copy(file, Path.Combine(targetDir, Path.GetFileName(file)), overwrite: true);
+        }
+        foreach (var subDir in Directory.GetDirectories(sourceDir))
+        {
+            CopyDirectoryRecursive(subDir, Path.Combine(targetDir, Path.GetFileName(subDir)));
+        }
     }
 
     private static List<string> FilesToKeep(string dir, ModelSpec spec)
@@ -526,9 +562,9 @@ public sealed partial class NeuralTts
                                   .ToList();
         return candidates.Count switch
         {
-            0 => throw new InvalidDataException("压缩包里没找到模型（缺少 tokens.txt）。"),
+            0 => throw new InvalidDataException(BackendText.L("压缩包里没找到模型（缺少 tokens.txt）。", "No model found in archive (missing tokens.txt).")),
             1 => candidates[0]!,
-            _ => throw new InvalidDataException("压缩包里有多个模型，请分开导入。")
+            _ => throw new InvalidDataException(BackendText.L("压缩包里有多个模型，请分开导入。", "Archive contains multiple models; please import them separately."))
         };
     }
 
@@ -550,7 +586,7 @@ public sealed partial class NeuralTts
             if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && name.Length > prefix.Length) name = name[prefix.Length..];
         }
         if (name.Length > 40) name = name[..40];
-        return name.Length == 0 ? "导入的模型" : name;
+        return name.Length == 0 ? BackendText.L("导入的模型", "Imported Model") : name;
     }
 
     private static bool IsSafeId(string id) => id.Length is > 0 and <= 32 && id.All(char.IsAsciiLetterOrDigit);
@@ -558,7 +594,7 @@ public sealed partial class NeuralTts
     /// <summary>Runs <c>VoxDeck.exe --tts-check runtime model</c>: a crash there can't take this process down.</summary>
     private async Task<int> CheckInChildProcess(string modelDir)
     {
-        string exe = Environment.ProcessPath ?? throw new InvalidOperationException("找不到程序路径。");
+        string exe = Environment.ProcessPath ?? throw new InvalidOperationException(BackendText.L("找不到程序路径。", "Executable path not found."));
         var psi = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
@@ -569,7 +605,7 @@ public sealed partial class NeuralTts
         psi.ArgumentList.Add("--tts-check");
         psi.ArgumentList.Add(_runtimeDir);
         psi.ArgumentList.Add(modelDir);
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("无法启动模型检查。");
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException(BackendText.L("无法启动模型检查。", "Failed to start model check process."));
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         string output;
         try
@@ -580,13 +616,15 @@ public sealed partial class NeuralTts
         catch (OperationCanceledException)
         {
             try { p.Kill(entireProcessTree: true); } catch { }
-            throw new InvalidDataException("模型加载超时。");
+            throw new InvalidDataException(BackendText.L("模型加载超时。", "Model loading timed out."));
         }
         var line = output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("speakers=", StringComparison.Ordinal));
         if (p.ExitCode != 0 || line is null || !int.TryParse(line["speakers=".Length..], out int speakers))
         {
             var err = output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("error=", StringComparison.Ordinal));
-            throw new InvalidDataException(err is not null ? err["error=".Length..] : "模型加载失败，可能不是 sherpa-onnx 格式或文件已损坏。");
+            throw new InvalidDataException(err is not null
+                ? err["error=".Length..]
+                : BackendText.L("模型加载失败：格式不兼容或文件损坏。", "Failed to load model: incompatible format or corrupted file."));
         }
         return speakers;
     }
@@ -603,7 +641,15 @@ public sealed partial class NeuralTts
         {
             var native = new Native(runtimeDir);
             using var model = new LoadedModel(native, "check", DetectModel(modelDir));
-            model.Generate("你好", 0, 1f);
+            var (samples, _) = model.Generate("你好", 0, 1f);
+            if (samples.Length == 0)
+            {
+                (samples, _) = model.Generate("Hello.", 0, 1f);
+            }
+            if (samples.Length == 0)
+            {
+                throw new InvalidDataException(BackendText.L("模型未能生成音频，可能缺少词表或 espeak-ng-data。", "Model produced no audio — lexicon or espeak-ng-data may be missing."));
+            }
             output.WriteLine($"speakers={model.Speakers}");
             return 0;
         }

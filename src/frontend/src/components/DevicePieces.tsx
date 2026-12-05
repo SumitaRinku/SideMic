@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Check, Copy, Download, FolderArchive } from 'lucide-react'
+import { Activity, Check, Copy, Download, ExternalLink, FolderArchive, FolderOpen, X } from 'lucide-react'
 import { api, errorMessage } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -72,19 +72,36 @@ export function DriverInstaller() {
   const language = useVoxDeckStore((s) => s.settings.language)
   const driverProgress = useVoxDeckStore((s) => s.driverProgress)
   const t = useT(language)
-  const failed = driverProgress?.completed && !driverProgress.success
+  const installing = Boolean(driverProgress && !driverProgress.completed)
+  const failed = Boolean(driverProgress?.completed && !driverProgress.success)
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={() => void callSafe(api.installDriverOnline())} className="btn btn-primary">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={installing}
+          onClick={() => void callSafe(api.installDriverOnline())}
+          className="btn btn-primary"
+        >
           <Download className="w-3.5 h-3.5" />
           <span>{t.installOnline}</span>
         </button>
-        <button type="button" onClick={() => void callSafe(api.installDriverFromZip())} className="btn btn-outline">
+        <button
+          type="button"
+          disabled={installing}
+          onClick={() => void callSafe(api.installDriverFromZip())}
+          className="btn btn-outline"
+        >
           <FolderArchive className="w-3.5 h-3.5" />
           <span>{t.installFromZip}</span>
         </button>
+        {failed && (
+          <button type="button" onClick={() => void callSafe(api.openDriverOfficialPage())} className="btn btn-ghost">
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{t.openDriverOfficialPage}</span>
+          </button>
+        )}
       </div>
 
       {driverProgress && (
@@ -99,6 +116,16 @@ export function DriverInstaller() {
               style={{ width: `${driverProgress.percent}%` }}
             />
           </div>
+        </div>
+      )}
+
+      {driverProgress?.defaultPlaybackHijacked && (
+        <div className="space-y-2 pt-1">
+          <StatusNote tone="warn">{t.defaultPlaybackHijackedWarning}</StatusNote>
+          <button type="button" onClick={() => void callSafe(api.openSoundSettings())} className="btn btn-outline h-7">
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{t.soundSettings}</span>
+          </button>
         </div>
       )}
     </div>
@@ -172,6 +199,74 @@ export function InputDeviceHint() {
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
         <span>{copied ? t.copied : t.copy}</span>
       </button>
+    </div>
+  )
+}
+
+export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
+  const ffmpegAvailable = useVoxDeckStore((s) => s.ffmpegAvailable)
+  const ffmpegProgress = useVoxDeckStore((s) => s.ffmpegProgress)
+  const language = useVoxDeckStore((s) => s.settings.language)
+  const t = useT(language)
+
+  const installing = Boolean(ffmpegProgress && !ffmpegProgress.completed)
+  const failed = Boolean(ffmpegProgress?.completed && !ffmpegProgress.success && ffmpegProgress.stage === 'error')
+
+  if (ffmpegAvailable) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[12px] text-success">
+        <Check className="w-3.5 h-3.5" />
+        <span>{t.ffmpegFound}</span>
+      </span>
+    )
+  }
+
+  if (installing && ffmpegProgress) {
+    return (
+      <div className={`flex items-center gap-2 ${compact ? '' : 'w-full'}`}>
+        <div className={compact ? 'w-32 space-y-1' : 'flex-1 min-w-0 space-y-1'}>
+          <div className="flex items-center justify-between gap-2 text-[11.5px]">
+            <span className="text-secondary truncate">{ffmpegProgress.message}</span>
+            <span className="tnum text-muted shrink-0">{ffmpegProgress.percent}%</span>
+          </div>
+          <div className="h-1 rounded-full bg-[var(--border-subtle)] overflow-hidden">
+            <div
+              className="h-full bg-[var(--accent)] transition-all duration-150"
+              style={{ width: `${Math.max(4, ffmpegProgress.percent)}%` }}
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void callSafe(api.cancelFfmpegInstall())}
+          title={t.cancel}
+          className="icon-btn w-7 h-7 shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex items-center gap-1.5">
+        <button type="button" onClick={() => void callSafe(api.installFfmpeg())} className="btn btn-outline h-7">
+          <Download className="w-3.5 h-3.5" />
+          <span>{failed ? t.retry : t.ffmpegDownload}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void callSafe(api.importLocalFfmpeg())}
+          title={t.ffmpegImportLocal}
+          className="icon-btn w-7 h-7 border border-subtle"
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {failed && ffmpegProgress?.message && (
+        <span className="text-[11.5px] text-danger text-right max-w-[260px] leading-snug">{ffmpegProgress.message}</span>
+      )}
     </div>
   )
 }

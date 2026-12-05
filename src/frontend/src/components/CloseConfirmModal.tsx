@@ -19,8 +19,6 @@ export function CloseConfirmModal() {
     if (show) setRemember(false)
   }, [show])
 
-  if (!show) return null
-
   const handleMinimizeToTray = async () => {
     if (remember) {
       await updateSettings({ closeBehavior: 'MinimizeToTray', minimizeToTray: true }, true)
@@ -39,6 +37,7 @@ export function CloseConfirmModal() {
 
   return (
     <Modal
+      open={show}
       title={t.closeTitle}
       onClose={() => setShow(false)}
       width={430}

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookmarkPlus, Loader2, SendHorizontal, X } from 'lucide-react'
+import { BookmarkPlus, Headphones, Loader2, SendHorizontal, SlidersHorizontal, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
 import { useT } from '../i18n/translations'
 import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import { Select } from './ui'
+import { Collapse, Select } from './ui'
 import { splitVoices, useTtsVoices, voiceDisplayName, voiceSource } from './tts'
 
 /**
@@ -22,6 +22,7 @@ export function TtsBar() {
   const categories = useVoxDeckStore((s) => s.categories)
   const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
   const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const openSettingsAt = useVoxDeckStore((s) => s.openSettingsAt)
   const showToast = useVoxDeckStore((s) => s.showToast)
   const t = useT(language)
   const { voices, effectiveId } = useTtsVoices(voiceId)
@@ -29,7 +30,7 @@ export function TtsBar() {
   const quickVoices = splitVoices(voices, effectiveId).featured
 
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState<'speak' | 'save' | null>(null)
+  const [busy, setBusy] = useState<'speak' | 'preview' | 'save' | null>(null)
   const [slow, setSlow] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const fromHotkey = useRef(false)
@@ -44,21 +45,19 @@ export function TtsBar() {
     })
   }, [focusTick])
 
-  if (!open) return null
-
-  const speak = async (line: string) => {
+  const speak = async (line: string, preview = false) => {
     const value = line.trim()
     if (!value || busy) return
-    setBusy('speak')
-    const returnFocus = fromHotkey.current
-    fromHotkey.current = false
+    setBusy(preview ? 'preview' : 'speak')
+    const returnFocus = !preview && fromHotkey.current
+    if (!preview) fromHotkey.current = false
     // A neural model that isn't loaded yet takes a few seconds; say so instead of looking stuck.
     const slowTimer = window.setTimeout(() => setSlow(true), 1500)
-    const ok = await callSafe(api.ttsSpeak(value, { returnFocus }))
+    const ok = await callSafe(api.ttsSpeak(value, { preview, returnFocus }))
     window.clearTimeout(slowTimer)
     setSlow(false)
     setBusy(null)
-    if (ok && line === text) setText('')
+    if (!preview && ok && line === text) setText('')
   }
 
   const save = async () => {
@@ -71,53 +70,55 @@ export function TtsBar() {
     if (clip) showToast(t.ttsSaved(clip.name))
   }
 
+  const activeRole = roles.find((r) => r.id === activeRoleId)
+  const pickerValue = activeRole ? `role:${activeRole.id}` : `voice:${effectiveId}`
+  const hasPicker = roles.length > 0 || quickVoices.length > 1 || Boolean(currentVoice)
+
   return (
-    <div className="shrink-0 border-t border-subtle bg-surface px-3 py-2 flex flex-col gap-1.5">
+    <Collapse open={open} className="shrink-0">
+    <div className="border-t border-subtle bg-surface px-3 py-2 flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
-        {roles.length > 0 ? (
-          // With characters saved, the picker switches between them; single voices are picked in Settings.
+        {hasPicker && (
           <Select
             size="sm"
-            value={roles.some((r) => r.id === activeRoleId) ? `role:${activeRoleId}` : 'current'}
+            value={pickerValue}
             onChange={(v) => {
-              const role = roles.find((r) => `role:${r.id}` === v)
-              if (role) {
-                void updateSettings(
-                  { ttsVoiceId: role.voiceId, ttsRate: role.rate, ttsPitch: role.pitch, ttsVolume: role.volume, ttsActiveRoleId: role.id },
-                  true
-                )
+              if (v.startsWith('role:')) {
+                const id = v.slice('role:'.length)
+                const role = roles.find((r) => r.id === id)
+                if (role) {
+                  void updateSettings(
+                    { ttsVoiceId: role.voiceId, ttsRate: role.rate, ttsPitch: role.pitch, ttsVolume: role.volume, ttsActiveRoleId: role.id },
+                    true,
+                  )
+                }
+              } else if (v.startsWith('voice:')) {
+                const id = v.slice('voice:'.length)
+                void updateSettings({ ttsVoiceId: id, ttsActiveRoleId: '' }, true)
               }
             }}
-            title={t.ttsRoles}
-            className="w-[140px] shrink-0"
+            title={roles.length > 0 ? t.ttsRoles : t.ttsVoice}
+            className="w-[148px] shrink-0"
           >
-            {roles.map((r) => (
-              <option key={r.id} value={`role:${r.id}`}>
-                {r.name}
-              </option>
-            ))}
-            {!roles.some((r) => r.id === activeRoleId) && currentVoice && (
-              <option value="current">{t.ttsCurrentVoice(voiceDisplayName(currentVoice, t))}</option>
+            {roles.length > 0 && (
+              <optgroup label={t.ttsRoles}>
+                {roles.map((r) => (
+                  <option key={r.id} value={`role:${r.id}`}>
+                    {r.name}
+                  </option>
+                ))}
+              </optgroup>
             )}
-          </Select>
-        ) : (
-          quickVoices.length > 1 && (
-            <Select
-              size="sm"
-              value={effectiveId}
-              onChange={(ttsVoiceId) => void updateSettings({ ttsVoiceId, ttsActiveRoleId: '' }, true)}
-              title={t.ttsVoice}
-              className="w-[140px] shrink-0"
-            >
+            <optgroup label={t.ttsVoice}>
               {quickVoices.map((v) => (
-                <option key={v.id} value={v.id}>
+                <option key={v.id} value={`voice:${v.id}`}>
                   {v.engine === 'windows' || (v.engine === 'custom' && v.name === v.model)
                     ? voiceDisplayName(v, t)
                     : `${voiceSource(v)} ${voiceDisplayName(v, t)}`}
                 </option>
               ))}
-            </Select>
-          )
+            </optgroup>
+          </Select>
         )}
         <input
           ref={input}
@@ -139,14 +140,28 @@ export function TtsBar() {
           placeholder={t.ttsPlaceholder}
           className="field flex-1 min-w-0 h-8 select-text"
         />
+        {text.length >= 400 && (
+          <span className={`text-[11px] tnum shrink-0 ${text.length >= 490 ? 'text-warning' : 'text-muted'}`}>
+            {text.length}/500
+          </span>
+        )}
         <button
           type="button"
-          onClick={() => void speak(text)}
+          onClick={() => void speak(text, false)}
           disabled={!text.trim() || busy !== null}
           className="btn btn-primary h-8"
         >
           {busy === 'speak' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <SendHorizontal className="w-3.5 h-3.5" />}
           <span>{t.ttsSend}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void speak(text, true)}
+          disabled={!text.trim() || busy !== null}
+          title={`${t.ttsPreview} · ${t.ttsPreviewHint}`}
+          className="icon-btn disabled:opacity-40"
+        >
+          {busy === 'preview' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Headphones className="w-3.5 h-3.5" />}
         </button>
         <button
           type="button"
@@ -157,6 +172,14 @@ export function TtsBar() {
         >
           {busy === 'save' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
         </button>
+        <button
+          type="button"
+          onClick={() => openSettingsAt('tts')}
+          title={t.ttsSettings}
+          className="icon-btn"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+        </button>
         <button type="button" onClick={() => void updateSettings({ ttsBarOpen: false }, true)} title={t.ttsClose} className="icon-btn">
           <X className="w-3.5 h-3.5" />
         </button>
@@ -165,7 +188,7 @@ export function TtsBar() {
       {recent.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
           {recent.map((line) => (
-            <span key={line} className="group shrink-0 flex items-center h-6 rounded-md border border-subtle text-[12px] text-secondary">
+            <span key={line} className="group shrink-0 flex items-center h-6 rounded-md border border-subtle text-[12px] text-secondary transition-colors hover:border-strong">
               <button
                 type="button"
                 onClick={() => void speak(line)}
@@ -178,7 +201,7 @@ export function TtsBar() {
                 type="button"
                 onClick={() => void callSafe(api.ttsForget(line))}
                 title={t.ttsForget}
-                className="pr-1.5 h-full text-muted opacity-0 group-hover:opacity-100 hover:text-primary cursor-pointer"
+                className="pr-1.5 h-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-primary cursor-pointer transition-opacity duration-150"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -187,5 +210,6 @@ export function TtsBar() {
         </div>
       )}
     </div>
+    </Collapse>
   )
 }

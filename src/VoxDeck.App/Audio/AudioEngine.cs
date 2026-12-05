@@ -93,6 +93,9 @@ public sealed class AudioEngine : IDisposable
     private WasapiOut? _monitorOut;
     private string? _activeVirtualRenderId;
     private string? _activeMonitorId;
+    private string? _virtualOutError;
+    private string? _monitorError;
+    private AudioEngineStatus? _lastEmittedStatus;
     private RoutingKey? _lastRoutingKey;
 
     private volatile AppSettings _settings = new();
@@ -133,6 +136,7 @@ public sealed class AudioEngine : IDisposable
 
     public event Action<MeterSnapshot>? MetersUpdated;
     public event Action<List<ActiveVoiceState>>? PlaybackStateUpdated;
+    public event Action<AudioEngineStatus>? StatusChanged;
 
     public AudioEngine(AudioDeviceService deviceService, AudioClipDecoder decoder)
     {
@@ -240,8 +244,27 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    public AudioEngineStatus GetStatus()
+    {
+        lock (_outputLock)
+        {
+            return GetStatusLocked();
+        }
+    }
+
+    private AudioEngineStatus GetStatusLocked() => new()
+    {
+        VirtualOutActive = _virtualOut is not null,
+        VirtualOutError = _virtualOutError,
+        MonitorActive = _monitorOut is not null,
+        MonitorError = _monitorError,
+        MicActive = _micProvider.Enabled && _micProvider.ActiveDeviceId is not null && _micProvider.LastError is null,
+        MicError = _micProvider.Enabled ? _micProvider.LastError : null
+    };
+
     private void ReconfigureDevicesCore()
     {
+        AudioEngineStatus? changedStatus = null;
         lock (_outputLock)
         {
             if (_disposed) return;
@@ -269,6 +292,23 @@ public sealed class AudioEngine : IDisposable
 
             ConfigureVirtualOutputLocked(resolvedVirtualRenderId);
             ConfigureMonitorOutputLocked(s.MonitorEnabled ? s.MonitorDeviceId : null, resolvedVirtualRenderId);
+
+            var currentStatus = GetStatusLocked();
+            if (_lastEmittedStatus is null ||
+                _lastEmittedStatus.VirtualOutActive != currentStatus.VirtualOutActive ||
+                _lastEmittedStatus.VirtualOutError != currentStatus.VirtualOutError ||
+                _lastEmittedStatus.MonitorActive != currentStatus.MonitorActive ||
+                _lastEmittedStatus.MonitorError != currentStatus.MonitorError ||
+                _lastEmittedStatus.MicActive != currentStatus.MicActive ||
+                _lastEmittedStatus.MicError != currentStatus.MicError)
+            {
+                _lastEmittedStatus = currentStatus;
+                changedStatus = currentStatus;
+            }
+        }
+        if (changedStatus is not null)
+        {
+            StatusChanged?.Invoke(changedStatus);
         }
     }
 
@@ -307,12 +347,17 @@ public sealed class AudioEngine : IDisposable
 
         DisposeOut(ref _virtualOut);
         _activeVirtualRenderId = null;
+        _virtualOutError = null;
         _monitorTeeRing.Clear();
 
         if (string.IsNullOrWhiteSpace(renderDeviceId)) return;
 
         using var dev = _deviceService.GetDeviceById(renderDeviceId);
-        if (dev is null) return;
+        if (dev is null)
+        {
+            _virtualOutError = VoxDeck.App.SystemIntegration.BackendText.L("虚拟声卡输出不可用或已断开", "Virtual mic output unavailable or disconnected");
+            return;
+        }
 
         try
         {
@@ -324,12 +369,14 @@ public sealed class AudioEngine : IDisposable
             // checking _virtualOut, so a gap here let both device threads advance the same voices.
             Volatile.Write(ref _virtualOut, output);
             _activeVirtualRenderId = renderDeviceId;
+            _virtualOutError = null;
             output.Play();
         }
-        catch
+        catch (Exception ex)
         {
             DisposeOut(ref _virtualOut);
             _activeVirtualRenderId = null;
+            _virtualOutError = ex.Message;
         }
     }
 
@@ -358,12 +405,17 @@ public sealed class AudioEngine : IDisposable
 
         DisposeOut(ref _monitorOut);
         _activeMonitorId = null;
+        _monitorError = null;
         _monitorTeeRing.Clear();
 
         if (string.IsNullOrWhiteSpace(monitorDeviceId)) return;
 
         using var dev = _deviceService.GetDeviceById(monitorDeviceId);
-        if (dev is null) return;
+        if (dev is null)
+        {
+            _monitorError = VoxDeck.App.SystemIntegration.BackendText.L("监听设备不可用或已断开", "Monitor device unavailable or disconnected");
+            return;
+        }
 
         try
         {
@@ -373,12 +425,14 @@ public sealed class AudioEngine : IDisposable
             output.Init(safe);
             Volatile.Write(ref _monitorOut, output);
             _activeMonitorId = monitorDeviceId;
+            _monitorError = null;
             output.Play();
         }
-        catch
+        catch (Exception ex)
         {
             DisposeOut(ref _monitorOut);
             _activeMonitorId = null;
+            _monitorError = ex.Message;
         }
     }
 
@@ -802,7 +856,7 @@ public sealed class AudioEngine : IDisposable
         }
 
         float micRms = _micProvider.Rms;
-        bool speaking = _micProvider.Enabled && !IsMicEffectivelyMuted(s, _pttActive) && micRms > AudioMath.DbToLinear(-38f);
+        bool speaking = _micProvider.Enabled && !IsMicEffectivelyMuted(s, _pttActive) && micRms > AudioMath.DbToLinear(Math.Clamp(s.DuckingThresholdDb, -60f, -10f));
         float targetDuck = (s.DuckingEnabled && speaking)
             ? AudioMath.DbToLinear(Math.Clamp(s.DuckingAmountDb, -30f, 0f))
             : 1.0f;
