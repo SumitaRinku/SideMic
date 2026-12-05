@@ -5,8 +5,8 @@ import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { findClipHotkeyConflict } from '../lib/hotkeyConflicts'
 import { usePresence } from '../lib/usePresence'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { PlayMode, SoundClip } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { PlayMode, SoundClip } from '../types/sidemic'
 import { HotkeyInput } from './HotkeyInput'
 import { Select } from './Select'
 import { StudioSlider } from './StudioSlider'
@@ -30,24 +30,24 @@ function Field({ label, value, children }: { label: string; value?: string; chil
 }
 
 export function ClipEditorDrawer() {
-  const editingClipId = useVoxDeckStore((s) => s.editingClipId)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const settings = useVoxDeckStore((s) => s.settings)
+  const editingClipId = useSideMicStore((s) => s.editingClipId)
+  const clips = useSideMicStore((s) => s.clips)
+  const categories = useSideMicStore((s) => s.categories)
+  const settings = useSideMicStore((s) => s.settings)
   const language = settings.language
   const randomizeSharedHotkeys = settings.randomizeSharedHotkeys
   const scopeHotkeysToCategory = settings.scopeHotkeysToCategory
-  const activeVoices = useVoxDeckStore((s) => s.activeVoices)
-  const modalOpen = useVoxDeckStore(
+  const activeVoices = useSideMicStore((s) => s.activeVoices)
+  const modalOpen = useSideMicStore(
     (s) => s.showRoutingModal || s.showSettingsModal || s.showMusicModal || s.showCloseModal || s.showOnboardingWizard
   )
 
-  const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
-  const updateClip = useVoxDeckStore((s) => s.updateClip)
-  const normalizeClip = useVoxDeckStore((s) => s.normalizeClip)
-  const deleteClip = useVoxDeckStore((s) => s.deleteClip)
-  const playClip = useVoxDeckStore((s) => s.playClip)
-  const stopClip = useVoxDeckStore((s) => s.stopClip)
+  const setEditingClipId = useSideMicStore((s) => s.setEditingClipId)
+  const updateClip = useSideMicStore((s) => s.updateClip)
+  const normalizeClip = useSideMicStore((s) => s.normalizeClip)
+  const deleteClip = useSideMicStore((s) => s.deleteClip)
+  const playClip = useSideMicStore((s) => s.playClip)
+  const stopClip = useSideMicStore((s) => s.stopClip)
 
   const clip = clips.find((c) => c.id === editingClipId) ?? null
   const [draft, setDraft] = useState<SoundClip | null>(null)
@@ -97,7 +97,7 @@ export function ClipEditorDrawer() {
   useEffect(() => () => window.clearTimeout(confirmDeleteTimerRef.current), [])
 
   useEffect(() => {
-    const current = useVoxDeckStore.getState().clips.find((c) => c.id === editingClipId) ?? null
+    const current = useSideMicStore.getState().clips.find((c) => c.id === editingClipId) ?? null
     setDraft(current ? { ...current } : null)
     if (!current || (current.waveformPeaks && current.waveformPeaks.length > 0)) return
 

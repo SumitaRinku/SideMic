@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: './',
   build: {
-    outDir: path.resolve(__dirname, '../VoxDeck.App/wwwroot'),
+    outDir: path.resolve(__dirname, '../SideMic.App/wwwroot'),
     emptyOutDir: true,
     sourcemap: false,
     rollupOptions: {

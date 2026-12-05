@@ -3,14 +3,14 @@ import { Activity, Check, Copy, Download, ExternalLink, FolderArchive, FolderOpe
 import { api, errorMessage } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { LoopbackTestResult, VirtualMicPair } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { LoopbackTestResult, VirtualMicPair } from '../types/sidemic'
 import { StatusNote } from './ui'
 
 /** The pair the app routes to: the selected one, else the first usable one. */
 export function useActivePair(): VirtualMicPair | undefined {
-  const devices = useVoxDeckStore((s) => s.devices)
-  const targetId = useVoxDeckStore((s) => s.settings.targetVirtualMicId)
+  const devices = useSideMicStore((s) => s.devices)
+  const targetId = useSideMicStore((s) => s.settings.targetVirtualMicId)
   return (
     devices.virtualPairs.find((p) => p.captureDevice.id === targetId) ??
     devices.virtualPairs.find((p) => p.renderDevice !== null)
@@ -18,9 +18,9 @@ export function useActivePair(): VirtualMicPair | undefined {
 }
 
 export function VirtualMicPicker() {
-  const devices = useVoxDeckStore((s) => s.devices)
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const devices = useSideMicStore((s) => s.devices)
+  const language = useSideMicStore((s) => s.settings.language)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
   const active = useActivePair()
   const t = useT(language)
 
@@ -69,8 +69,8 @@ export function VirtualMicPicker() {
 }
 
 export function DriverInstaller() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const driverProgress = useVoxDeckStore((s) => s.driverProgress)
+  const language = useSideMicStore((s) => s.settings.language)
+  const driverProgress = useSideMicStore((s) => s.driverProgress)
   const t = useT(language)
   const installing = Boolean(driverProgress && !driverProgress.completed)
   const failed = Boolean(driverProgress?.completed && !driverProgress.success)
@@ -133,7 +133,7 @@ export function DriverInstaller() {
 }
 
 export function RouteTest() {
-  const settings = useVoxDeckStore((s) => s.settings)
+  const settings = useSideMicStore((s) => s.settings)
   const active = useActivePair()
   const t = useT(settings.language)
   const [testing, setTesting] = useState(false)
@@ -167,8 +167,8 @@ export function RouteTest() {
 
 /** "Set your voice app's input to X" with a copy button. */
 export function InputDeviceHint() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const showToast = useVoxDeckStore((s) => s.showToast)
+  const language = useSideMicStore((s) => s.settings.language)
+  const showToast = useSideMicStore((s) => s.showToast)
   const active = useActivePair()
   const t = useT(language)
   const [copied, setCopied] = useState(false)
@@ -204,9 +204,9 @@ export function InputDeviceHint() {
 }
 
 export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
-  const ffmpegAvailable = useVoxDeckStore((s) => s.ffmpegAvailable)
-  const ffmpegProgress = useVoxDeckStore((s) => s.ffmpegProgress)
-  const language = useVoxDeckStore((s) => s.settings.language)
+  const ffmpegAvailable = useSideMicStore((s) => s.ffmpegAvailable)
+  const ffmpegProgress = useSideMicStore((s) => s.ffmpegProgress)
+  const language = useSideMicStore((s) => s.settings.language)
   const t = useT(language)
 
   const installing = Boolean(ffmpegProgress && !ffmpegProgress.completed)

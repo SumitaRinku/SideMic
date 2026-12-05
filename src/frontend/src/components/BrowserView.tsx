@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Globe, RotateCw, Volume2, VolumeX, X } from 'lucide-react'
 import { api, bridge } from '../api/bridge'
 import { useT } from '../i18n/translations'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { BrowserViewport } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { BrowserViewport } from '../types/sidemic'
 import { VuMeterCanvas } from './VuMeterCanvas'
 
 const QUICK_LINKS = [
@@ -16,7 +16,7 @@ const QUICK_LINKS = [
  * control above this web page, so it has to step aside for modals, drawers and dropdowns.
  */
 function useOverlayOpen() {
-  return useVoxDeckStore(
+  return useSideMicStore(
     (s) =>
       s.overlayCount > 0 ||
       s.editingClipId !== null ||
@@ -67,11 +67,11 @@ function useNativeViewport(target: React.RefObject<HTMLDivElement | null>, visib
 }
 
 export function BrowserView() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const browserState = useVoxDeckStore((s) => s.browserState)
-  const browserMixEnabled = useVoxDeckStore((s) => s.settings.browserMixEnabled)
-  const openBrowser = useVoxDeckStore((s) => s.openBrowser)
-  const closeBrowser = useVoxDeckStore((s) => s.closeBrowser)
+  const language = useSideMicStore((s) => s.settings.language)
+  const browserState = useSideMicStore((s) => s.browserState)
+  const browserMixEnabled = useSideMicStore((s) => s.settings.browserMixEnabled)
+  const openBrowser = useSideMicStore((s) => s.openBrowser)
+  const closeBrowser = useSideMicStore((s) => s.closeBrowser)
   const overlayOpen = useOverlayOpen()
   const t = useT(language)
 

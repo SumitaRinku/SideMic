@@ -1,4 +1,4 @@
-import type { Category, SoundClip } from '../types/voxdeck'
+import type { Category, SoundClip } from '../types/sidemic'
 
 // Browser-only preview data (vite dev without the WebView2 host). Never used in the native app.
 

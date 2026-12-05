@@ -3,18 +3,18 @@ import { Smartphone } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { usePresence } from '../lib/usePresence'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 
 /**
- * A phone scanned the code and asks to control VoxDeck: ask here, over whatever page is open,
+ * A phone scanned the code and asks to control SideMic: ask here, over whatever page is open,
  * until someone answers or the phone gives up.
  */
 export function RemoteApprovalPrompt() {
-  const enabled = useVoxDeckStore((s) => s.settings.remoteEnabled)
-  const pending = useVoxDeckStore((s) => s.remoteDevices.pending)
-  const load = useVoxDeckStore((s) => s.loadRemoteDevices)
-  const run = useVoxDeckStore((s) => s.remoteDeviceAction)
-  const t = useT(useVoxDeckStore((s) => s.settings.language))
+  const enabled = useSideMicStore((s) => s.settings.remoteEnabled)
+  const pending = useSideMicStore((s) => s.remoteDevices.pending)
+  const load = useSideMicStore((s) => s.loadRemoteDevices)
+  const run = useSideMicStore((s) => s.remoteDeviceAction)
+  const t = useT(useSideMicStore((s) => s.settings.language))
   const isOpen = enabled && pending.length > 0
   const { mounted, state } = usePresence(isOpen, 150)
   const lastPending = useRef(pending)

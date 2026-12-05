@@ -25,8 +25,8 @@ import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { formatSec } from '../lib/format'
 import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { TransitionMode } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { TransitionMode } from '../types/sidemic'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
@@ -188,16 +188,16 @@ const percentSlider = {
  * and the headphone monitor is what only you hear. Subscribes to settings, never to playback ticks.
  */
 const MixerChannels = memo(function MixerChannels() {
-  const s = useVoxDeckStore((st) => st.settings)
-  const clips = useVoxDeckStore((st) => st.clips)
-  const categories = useVoxDeckStore((st) => st.categories)
-  const pttActive = useVoxDeckStore((st) => st.pttActive)
-  const browserState = useVoxDeckStore((st) => st.browserState)
+  const s = useSideMicStore((st) => st.settings)
+  const clips = useSideMicStore((st) => st.clips)
+  const categories = useSideMicStore((st) => st.categories)
+  const pttActive = useSideMicStore((st) => st.pttActive)
+  const browserState = useSideMicStore((st) => st.browserState)
   const browserIsOpen = browserState.isOpen
   const browserMuted = Boolean(browserState.isMuted)
-  const updateSettings = useVoxDeckStore((st) => st.updateSettings)
-  const setShowMusicModal = useVoxDeckStore((st) => st.setShowMusicModal)
-  const openBrowser = useVoxDeckStore((st) => st.openBrowser)
+  const updateSettings = useSideMicStore((st) => st.updateSettings)
+  const setShowMusicModal = useSideMicStore((st) => st.setShowMusicModal)
+  const openBrowser = useSideMicStore((st) => st.openBrowser)
   const t = useT(s.language)
 
   const live = useCallback(
@@ -559,16 +559,16 @@ const MixerChannels = memo(function MixerChannels() {
 })
 
 export function MixerDock() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const stopAllHotkey = useVoxDeckStore((s) => s.settings.stopAllHotkey)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const activeVoices = useVoxDeckStore((s) => s.activeVoices)
-  const stopAll = useVoxDeckStore((s) => s.stopAll)
-  const playlist = useVoxDeckStore((s) => s.playlist)
-  const playlistNext = useVoxDeckStore((s) => s.playlistNext)
-  const playlistPrevious = useVoxDeckStore((s) => s.playlistPrevious)
-  const stopPlaylist = useVoxDeckStore((s) => s.stopPlaylist)
-  const setPlaylistOptions = useVoxDeckStore((s) => s.setPlaylistOptions)
+  const language = useSideMicStore((s) => s.settings.language)
+  const stopAllHotkey = useSideMicStore((s) => s.settings.stopAllHotkey)
+  const clips = useSideMicStore((s) => s.clips)
+  const activeVoices = useSideMicStore((s) => s.activeVoices)
+  const stopAll = useSideMicStore((s) => s.stopAll)
+  const playlist = useSideMicStore((s) => s.playlist)
+  const playlistNext = useSideMicStore((s) => s.playlistNext)
+  const playlistPrevious = useSideMicStore((s) => s.playlistPrevious)
+  const stopPlaylist = useSideMicStore((s) => s.stopPlaylist)
+  const setPlaylistOptions = useSideMicStore((s) => s.setPlaylistOptions)
   const t = useT(language)
 
   // While a list plays, its sound is the one shown; otherwise prefer the newest voice that is not fading out.

@@ -3,14 +3,14 @@ import { ArrowDownToLine, Power } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 import { Modal } from './ui'
 
 export function CloseConfirmModal() {
-  const show = useVoxDeckStore((s) => s.showCloseModal)
-  const setShow = useVoxDeckStore((s) => s.setShowCloseModal)
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const show = useSideMicStore((s) => s.showCloseModal)
+  const setShow = useSideMicStore((s) => s.setShowCloseModal)
+  const language = useSideMicStore((s) => s.settings.language)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
   const t = useT(language)
 
   const [remember, setRemember] = useState(false)

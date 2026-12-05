@@ -16,8 +16,8 @@ import {
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { findCategoryHotkeyConflict } from '../lib/hotkeyConflicts'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { Category } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { Category } from '../types/sidemic'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
 import { Collapse } from './ui'
@@ -29,13 +29,13 @@ const menuItem =
 
 /** Rename, hotkey, export and delete for one category, behind a single button. */
 function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }) {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const settings = useVoxDeckStore((s) => s.settings)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const updateCategory = useVoxDeckStore((s) => s.updateCategory)
-  const deleteCategory = useVoxDeckStore((s) => s.deleteCategory)
-  const exportPack = useVoxDeckStore((s) => s.exportPack)
+  const language = useSideMicStore((s) => s.settings.language)
+  const settings = useSideMicStore((s) => s.settings)
+  const clips = useSideMicStore((s) => s.clips)
+  const categories = useSideMicStore((s) => s.categories)
+  const updateCategory = useSideMicStore((s) => s.updateCategory)
+  const deleteCategory = useSideMicStore((s) => s.deleteCategory)
+  const exportPack = useSideMicStore((s) => s.exportPack)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const t = useT(language)
 
@@ -125,24 +125,24 @@ const navItem = (active: boolean) =>
   }`
 
 export function Sidebar() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const selectedFilter = useVoxDeckStore((s) => (s.view === 'soundboard' ? s.selectedFilter : ''))
-  const setSelectedFilter = useVoxDeckStore((s) => s.setSelectedFilter)
-  const importClipsDialog = useVoxDeckStore((s) => s.importClipsDialog)
-  const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
-  const createCategory = useVoxDeckStore((s) => s.createCategory)
-  const importPack = useVoxDeckStore((s) => s.importPack)
-  const scopeHotkeys = useVoxDeckStore((s) => s.settings.scopeHotkeysToCategory)
-  const hotkeyCategoryId = useVoxDeckStore((s) => s.settings.hotkeyCategoryId)
-  const renameCategory = useVoxDeckStore((s) => s.renameCategory)
-  const updateClip = useVoxDeckStore((s) => s.updateClip)
-  const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
-  const openBrowser = useVoxDeckStore((s) => s.openBrowser)
-  const browserIsOpen = useVoxDeckStore((s) => s.browserState.isOpen)
-  const view = useVoxDeckStore((s) => s.view)
-  const browserMixEnabled = useVoxDeckStore((s) => s.settings.browserMixEnabled)
+  const language = useSideMicStore((s) => s.settings.language)
+  const categories = useSideMicStore((s) => s.categories)
+  const clips = useSideMicStore((s) => s.clips)
+  const selectedFilter = useSideMicStore((s) => (s.view === 'soundboard' ? s.selectedFilter : ''))
+  const setSelectedFilter = useSideMicStore((s) => s.setSelectedFilter)
+  const importClipsDialog = useSideMicStore((s) => s.importClipsDialog)
+  const generateDemoClips = useSideMicStore((s) => s.generateDemoClips)
+  const createCategory = useSideMicStore((s) => s.createCategory)
+  const importPack = useSideMicStore((s) => s.importPack)
+  const scopeHotkeys = useSideMicStore((s) => s.settings.scopeHotkeysToCategory)
+  const hotkeyCategoryId = useSideMicStore((s) => s.settings.hotkeyCategoryId)
+  const renameCategory = useSideMicStore((s) => s.renameCategory)
+  const updateClip = useSideMicStore((s) => s.updateClip)
+  const setShowSettingsModal = useSideMicStore((s) => s.setShowSettingsModal)
+  const openBrowser = useSideMicStore((s) => s.openBrowser)
+  const browserIsOpen = useSideMicStore((s) => s.browserState.isOpen)
+  const view = useSideMicStore((s) => s.view)
+  const browserMixEnabled = useSideMicStore((s) => s.settings.browserMixEnabled)
 
   const [addingCat, setAddingCat] = useState(false)
   const [newCatName, setNewCatName] = useState('')
@@ -174,7 +174,7 @@ export function Sidebar() {
   const handleDropClipToCategory = async (e: React.DragEvent, categoryId: string) => {
     e.preventDefault()
     setDragOverCatId(null)
-    const clipId = e.dataTransfer.getData('application/x-voxdeck-clip-id')
+    const clipId = e.dataTransfer.getData('application/x-sidemic-clip-id')
     if (!clipId) return
     const clip = clips.find((c) => c.id === clipId)
     const targetCat = categories.find((c) => c.id === categoryId)
@@ -303,7 +303,7 @@ export function Sidebar() {
                 <div
                   key={cat.id}
                   onDragOver={(e) => {
-                    if (e.dataTransfer.types.includes('application/x-voxdeck-clip-id')) {
+                    if (e.dataTransfer.types.includes('application/x-sidemic-clip-id')) {
                       e.preventDefault()
                       setDragOverCatId(cat.id)
                     }

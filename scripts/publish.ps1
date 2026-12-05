@@ -2,11 +2,11 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $frontendDir = Join-Path $repoRoot "src\frontend"
-$slnPath = Join-Path $repoRoot "VoxDeck.sln"
-$appProj = Join-Path $repoRoot "src\VoxDeck.App\VoxDeck.App.csproj"
+$slnPath = Join-Path $repoRoot "SideMic.sln"
+$appProj = Join-Path $repoRoot "src\SideMic.App\SideMic.App.csproj"
 $distRoot = Join-Path $repoRoot "dist"
-$publishDir = Join-Path $distRoot "VoxDeck-win-x64"
-$zipPath = Join-Path $distRoot "VoxDeck-win-x64.zip"
+$publishDir = Join-Path $distRoot "SideMic-win-x64"
+$zipPath = Join-Path $distRoot "SideMic-win-x64.zip"
 
 Write-Host "[1/4] Building React frontend..." -ForegroundColor Cyan
 Push-Location $frontendDir

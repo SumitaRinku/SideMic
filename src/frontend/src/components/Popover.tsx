@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePresence } from '../lib/usePresence'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 
 const GAP = 6
 const MARGIN = 8
@@ -30,8 +30,8 @@ export function Popover({
   const [pos, setPos] = useState<{ left: number; bottom?: number; top?: number; maxHeight: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const pushOverlay = useVoxDeckStore((s) => s.pushOverlay)
-  const popOverlay = useVoxDeckStore((s) => s.popOverlay)
+  const pushOverlay = useSideMicStore((s) => s.pushOverlay)
+  const popOverlay = useSideMicStore((s) => s.popOverlay)
 
   useEffect(() => {
     if (!mounted) return

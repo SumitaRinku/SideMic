@@ -1,7 +1,7 @@
 export const remoteText = {
   zh: {
     connecting: '正在连接…',
-    offline: '连不上电脑，请确认 VoxDeck 已打开且在同一网络',
+    offline: '连不上电脑，请确认 SideMic 已打开且在同一网络',
     reconnecting: '连接断开，正在重试…',
     badKey: '链接已失效，请在电脑上重新扫码。',
     noSounds: '这里还没有音效。',
@@ -54,7 +54,7 @@ export const remoteText = {
   },
   en: {
     connecting: 'Connecting…',
-    offline: "Can't reach PC — check that VoxDeck is open on the same network",
+    offline: "Can't reach PC — check that SideMic is open on the same network",
     reconnecting: 'Connection lost, retrying…',
     badKey: 'This link has expired. Scan the code on the PC again.',
     noSounds: 'No sounds here yet.',

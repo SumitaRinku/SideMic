@@ -24,7 +24,7 @@ import type {
   GsvStatus,
   GsvImportRequest,
   GsvGuess,
-} from '../types/voxdeck'
+} from '../types/sidemic'
 
 interface WebView2Bridge {
   postMessage: (message: unknown) => void
@@ -42,7 +42,7 @@ declare global {
 
 type EventHandler = (payload: unknown) => void
 
-class VoxDeckBridge {
+class SideMicBridge {
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
   private listeners = new Map<string, Set<EventHandler>>()
   private seq = 0
@@ -117,7 +117,7 @@ class VoxDeckBridge {
   }
 }
 
-export const bridge = new VoxDeckBridge()
+export const bridge = new SideMicBridge()
 
 export const api = {
   getInitialState: () => bridge.call<InitialAppState>('app.getInitialState'),

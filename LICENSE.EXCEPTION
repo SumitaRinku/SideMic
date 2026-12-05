@@ -1,9 +1,9 @@
-VoxDeck linking exception
+SideMic linking exception
 Copyright (C) 2026 SumitaRinku
 
-VoxDeck is licensed under the GNU General Public License version 2 only
+SideMic is licensed under the GNU General Public License version 2 only
 (see LICENSE). In addition, as a special exception, the copyright holder
-of VoxDeck gives permission to link, load and run VoxDeck together with
+of SideMic gives permission to link, load and run SideMic together with
 the following components, and to distribute the resulting combination,
 regardless of the licenses of those components:
 
@@ -13,9 +13,9 @@ regardless of the licenses of those components:
 
 provided that you follow the license of each of those components for the
 components themselves. You must comply with the GNU General Public
-License in all respects for all of the code of VoxDeck other than those
+License in all respects for all of the code of SideMic other than those
 components.
 
-If you modify VoxDeck, you may extend this exception to your version,
+If you modify SideMic, you may extend this exception to your version,
 but you are not obligated to do so. If you do not wish to do so, delete
 this exception statement from your version.

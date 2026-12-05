@@ -3,7 +3,7 @@ import { BookmarkPlus, Headphones, Loader2, SendHorizontal, SlidersHorizontal, X
 import { api } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
 import { useT } from '../i18n/translations'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 import { Collapse, Select } from './ui'
 import { splitVoices, useTtsVoices, voiceDisplayName, voiceSource } from './tts'
 
@@ -12,18 +12,18 @@ import { splitVoices, useTtsVoices, voiceDisplayName, voiceSource } from './tts'
  * up with the box focused; sending from there hands focus back to the game.
  */
 export function TtsBar() {
-  const open = useVoxDeckStore((s) => s.settings.ttsBarOpen)
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const voiceId = useVoxDeckStore((s) => s.settings.ttsVoiceId)
-  const recent = useVoxDeckStore((s) => s.settings.ttsRecent)
-  const roles = useVoxDeckStore((s) => s.settings.ttsRoles)
-  const activeRoleId = useVoxDeckStore((s) => s.settings.ttsActiveRoleId)
-  const focusTick = useVoxDeckStore((s) => s.ttsFocusTick)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const openSettingsAt = useVoxDeckStore((s) => s.openSettingsAt)
-  const showToast = useVoxDeckStore((s) => s.showToast)
+  const open = useSideMicStore((s) => s.settings.ttsBarOpen)
+  const language = useSideMicStore((s) => s.settings.language)
+  const voiceId = useSideMicStore((s) => s.settings.ttsVoiceId)
+  const recent = useSideMicStore((s) => s.settings.ttsRecent)
+  const roles = useSideMicStore((s) => s.settings.ttsRoles)
+  const activeRoleId = useSideMicStore((s) => s.settings.ttsActiveRoleId)
+  const focusTick = useSideMicStore((s) => s.ttsFocusTick)
+  const categories = useSideMicStore((s) => s.categories)
+  const selectedFilter = useSideMicStore((s) => s.selectedFilter)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const openSettingsAt = useSideMicStore((s) => s.openSettingsAt)
+  const showToast = useSideMicStore((s) => s.showToast)
   const t = useT(language)
   const { voices, effectiveId } = useTtsVoices(voiceId)
   const currentVoice = voices.find((v) => v.id === effectiveId)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 
 interface WaveformCanvasProps {
   peaks: number[]
@@ -30,7 +30,7 @@ export function WaveformCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [dragging, setDragging] = useState<'start' | 'end' | null>(null)
   const [size, setSize] = useState({ width: 420, height: 104 })
-  const theme = useVoxDeckStore((s) => s.settings.theme)
+  const theme = useSideMicStore((s) => s.settings.theme)
 
   const effectiveEnd = trimEndSec > 0 ? Math.min(durationSec, trimEndSec) : durationSec
 

@@ -10,7 +10,7 @@ PublishProfiles/
 # Frontend
 src/frontend/node_modules/
 src/frontend/dist/
-src/VoxDeck.App/wwwroot/
+src/SideMic.App/wwwroot/
 
 # Distribution & local runtime data
 dist/

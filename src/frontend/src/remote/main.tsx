@@ -43,7 +43,7 @@ const FAVORITES = '__favorites'
 function useLocalPref<T>(name: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
     try {
-      const raw = localStorage.getItem(`voxdeck.remote.${name}`)
+      const raw = localStorage.getItem(`sidemic.remote.${name}`)
       return raw === null ? initial : (JSON.parse(raw) as T)
     } catch {
       return initial
@@ -52,7 +52,7 @@ function useLocalPref<T>(name: string, initial: T) {
   const set = (next: T) => {
     setValue(next)
     try {
-      localStorage.setItem(`voxdeck.remote.${name}`, JSON.stringify(next))
+      localStorage.setItem(`sidemic.remote.${name}`, JSON.stringify(next))
     } catch {
       // Private mode: keep it for this visit only.
     }
@@ -79,7 +79,7 @@ function GateScreen({ gate, t, pcName }: { gate: DeviceGate; t: RemoteText; pcNa
   }[gate]
   return (
     <div className="min-h-dvh flex flex-col items-center justify-center gap-3 px-8 text-center">
-      <span className="font-semibold text-[16px] text-primary">VoxDeck{pcName ? ` · ${pcName}` : ''}</span>
+      <span className="font-semibold text-[16px] text-primary">SideMic{pcName ? ` · ${pcName}` : ''}</span>
       <span className={`w-10 h-10 rounded-full grid place-items-center ${gate === 'pending' ? 'bg-elevated' : 'bg-[var(--danger-soft)]'}`}>
         {gate === 'pending' ? (
           <span className="w-4 h-4 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin" />
@@ -229,7 +229,7 @@ function RemoteApp() {
 
   // Window title: which PC this is, so two open remotes can be told apart.
   useEffect(() => {
-    document.title = state?.pcName ? `VoxDeck · ${state.pcName}` : 'VoxDeck'
+    document.title = state?.pcName ? `SideMic · ${state.pcName}` : 'SideMic'
   }, [state?.pcName])
 
   // The PC hasn't let this phone in, or stopped letting it: say why, and keep asking.
@@ -280,7 +280,7 @@ function RemoteApp() {
           ) : (
             <>
               <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight">
-                <span className="font-semibold text-[15px] text-primary">VoxDeck</span>
+                <span className="font-semibold text-[15px] text-primary">SideMic</span>
                 <span className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-muted">
                   <span
                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${problem ? 'bg-danger' : 'bg-success'}`}

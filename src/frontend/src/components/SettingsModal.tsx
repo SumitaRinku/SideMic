@@ -25,17 +25,17 @@ import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { findCategoryHotkeyConflict, findGlobalHotkeyConflict, type GlobalHotkeyField } from '../lib/hotkeyConflicts'
-import { type SettingsPage, useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { CloseBehavior, TransitionMode } from '../types/voxdeck'
+import { type SettingsPage, useSideMicStore } from '../store/useSideMicStore'
+import type { CloseBehavior, TransitionMode } from '../types/sidemic'
 import { FfmpegInstaller } from './DevicePieces'
 import { HotkeyInput } from './HotkeyInput'
 import { RemoteSettings } from './RemoteSettings'
 import { TtsSettings } from './TtsSettings'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
-import { VoxDeckLogo } from './VoxDeckLogo'
+import { SideMicLogo } from './SideMicLogo'
 
-const REPO_URL = 'https://github.com/SumitaRinku/VoxDeck'
+const REPO_URL = 'https://github.com/SumitaRinku/SideMic'
 const RELEASES_URL = `${REPO_URL}/releases`
 const ISSUES_URL = `${REPO_URL}/issues`
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`
@@ -57,25 +57,25 @@ function openExternal(url: string) {
 }
 
 export function SettingsModal() {
-  const show = useVoxDeckStore((s) => s.showSettingsModal)
-  const setShow = useVoxDeckStore((s) => s.setShowSettingsModal)
-  const page = useVoxDeckStore((s) => s.settingsPage)
-  const setPage = useVoxDeckStore((s) => s.setSettingsPage)
-  const setShowMusicModal = useVoxDeckStore((s) => s.setShowMusicModal)
-  const setMusicReturnToSettings = useVoxDeckStore((s) => s.setMusicReturnToSettings)
-  const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
-  const setShowOnboardingWizard = useVoxDeckStore((s) => s.setShowOnboardingWizard)
-  const settings = useVoxDeckStore((s) => s.settings)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const ffmpegAvailable = useVoxDeckStore((s) => s.ffmpegAvailable)
-  const dataDirectory = useVoxDeckStore((s) => s.dataDirectory)
-  const isElevated = useVoxDeckStore((s) => s.isElevated)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const updateCategory = useVoxDeckStore((s) => s.updateCategory)
-  const normalizeAllClips = useVoxDeckStore((s) => s.normalizeAllClips)
-  const showToast = useVoxDeckStore((s) => s.showToast)
-  const updateState = useVoxDeckStore((s) => s.updateState)
+  const show = useSideMicStore((s) => s.showSettingsModal)
+  const setShow = useSideMicStore((s) => s.setShowSettingsModal)
+  const page = useSideMicStore((s) => s.settingsPage)
+  const setPage = useSideMicStore((s) => s.setSettingsPage)
+  const setShowMusicModal = useSideMicStore((s) => s.setShowMusicModal)
+  const setMusicReturnToSettings = useSideMicStore((s) => s.setMusicReturnToSettings)
+  const setShowRoutingModal = useSideMicStore((s) => s.setShowRoutingModal)
+  const setShowOnboardingWizard = useSideMicStore((s) => s.setShowOnboardingWizard)
+  const settings = useSideMicStore((s) => s.settings)
+  const clips = useSideMicStore((s) => s.clips)
+  const categories = useSideMicStore((s) => s.categories)
+  const ffmpegAvailable = useSideMicStore((s) => s.ffmpegAvailable)
+  const dataDirectory = useSideMicStore((s) => s.dataDirectory)
+  const isElevated = useSideMicStore((s) => s.isElevated)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const updateCategory = useSideMicStore((s) => s.updateCategory)
+  const normalizeAllClips = useSideMicStore((s) => s.normalizeAllClips)
+  const showToast = useSideMicStore((s) => s.showToast)
+  const updateState = useSideMicStore((s) => s.updateState)
   const t = useT(settings.language)
 
   const [includeAudioInBackup, setIncludeAudioInBackup] = useState(true)
@@ -569,10 +569,10 @@ export function SettingsModal() {
           <>
             <div className="px-5 py-5 border-b border-subtle bg-[linear-gradient(180deg,var(--accent-soft)_0%,transparent_100%)]">
               <div className="flex items-start gap-4">
-                <VoxDeckLogo className="w-14 h-14 shrink-0 drop-shadow-[0_6px_14px_rgba(234,88,12,0.28)]" />
+                <SideMicLogo className="w-14 h-14 shrink-0 drop-shadow-[0_6px_14px_rgba(234,88,12,0.28)]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-[18px] font-semibold tracking-tight text-primary leading-none">VoxDeck</h3>
+                    <h3 className="text-[18px] font-semibold tracking-tight text-primary leading-none">SideMic</h3>
                     <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-elevated border border-strong text-secondary tnum">
                       {updateState.currentVersion ? `v${updateState.currentVersion}` : 'dev'}
                     </span>
@@ -642,7 +642,7 @@ export function SettingsModal() {
                     onClick={() => openExternal(REPO_URL)}
                     className="inline-flex items-center gap-1 font-mono text-[12px] text-accent hover:underline cursor-pointer"
                   >
-                    <span>github.com/SumitaRinku/VoxDeck</span>
+                    <span>github.com/SumitaRinku/SideMic</span>
                     <ExternalLink className="w-3 h-3" />
                   </button>
                   <button

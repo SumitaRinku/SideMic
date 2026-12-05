@@ -2,9 +2,9 @@ import { ArrowUpCircle, Cable, ChevronRight, MessageSquareText, Minus, Square, X
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 import { downloadRatio } from './UpdateProgress'
-import { VoxDeckLogo } from './VoxDeckLogo'
+import { SideMicLogo } from './SideMicLogo'
 
 /** Device names carry the driver in parentheses, which is redundant next to the health dot. */
 function shortDeviceName(name: string | undefined): string | undefined {
@@ -13,21 +13,21 @@ function shortDeviceName(name: string | undefined): string | undefined {
 }
 
 export function TitleBar() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const ttsBarOpen = useVoxDeckStore((s) => s.settings.ttsBarOpen)
-  const ttsHotkey = useVoxDeckStore((s) => s.settings.ttsHotkey)
-  const targetVirtualMicId = useVoxDeckStore((s) => s.settings.targetVirtualMicId)
-  const manualRenderMode = useVoxDeckStore((s) => s.settings.manualRenderMode)
-  const targetVirtualRenderId = useVoxDeckStore((s) => s.settings.targetVirtualRenderId)
-  const devices = useVoxDeckStore((s) => s.devices)
-  const audioStatus = useVoxDeckStore((s) => s.audioStatus)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
-  const updateReady = useVoxDeckStore((s) => (s.updateState.status === 'ready' ? s.updateState.newVersion : null))
-  const updateDownloadPercent = useVoxDeckStore((s) =>
+  const language = useSideMicStore((s) => s.settings.language)
+  const ttsBarOpen = useSideMicStore((s) => s.settings.ttsBarOpen)
+  const ttsHotkey = useSideMicStore((s) => s.settings.ttsHotkey)
+  const targetVirtualMicId = useSideMicStore((s) => s.settings.targetVirtualMicId)
+  const manualRenderMode = useSideMicStore((s) => s.settings.manualRenderMode)
+  const targetVirtualRenderId = useSideMicStore((s) => s.settings.targetVirtualRenderId)
+  const devices = useSideMicStore((s) => s.devices)
+  const audioStatus = useSideMicStore((s) => s.audioStatus)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const setShowRoutingModal = useSideMicStore((s) => s.setShowRoutingModal)
+  const updateReady = useSideMicStore((s) => (s.updateState.status === 'ready' ? s.updateState.newVersion : null))
+  const updateDownloadPercent = useSideMicStore((s) =>
     s.updateState.status === 'downloading' ? Math.round(downloadRatio(s.updateState) * 100) : null
   )
-  const setShowSettingsModal = useVoxDeckStore((s) => s.setShowSettingsModal)
+  const setShowSettingsModal = useSideMicStore((s) => s.setShowSettingsModal)
   const t = useT(language)
 
   const selectedPair = devices.virtualPairs.find((p) => p.captureDevice.id === targetVirtualMicId)
@@ -86,8 +86,8 @@ export function TitleBar() {
       />
 
       <div className="flex items-center gap-3 min-w-0">
-        <VoxDeckLogo className="w-6 h-6 shrink-0" />
-        <span className="font-semibold tracking-tight text-[13.5px] text-primary">VoxDeck</span>
+        <SideMicLogo className="w-6 h-6 shrink-0" />
+        <span className="font-semibold tracking-tight text-[13.5px] text-primary">SideMic</span>
 
         <div className="w-px h-4 bg-[var(--border-strong)] mx-1" />
 

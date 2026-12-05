@@ -48,11 +48,11 @@ jobs:
       # Some tests open real audio endpoints, which hosted runners don't have; report, don't block.
       - name: Test
         continue-on-error: true
-        run: dotnet test VoxDeck.sln -c Release
+        run: dotnet test SideMic.sln -c Release
 
       - name: Publish app
         run: >
-          dotnet publish src/VoxDeck.App/VoxDeck.App.csproj -c Release -r win-x64 --self-contained true
+          dotnet publish src/SideMic.App/SideMic.App.csproj -c Release -r win-x64 --self-contained true
           -p:Version=${{ env.VERSION }} -p:DebugType=None -p:DebugSymbols=false -o publish
 
       - name: Install vpk
@@ -65,12 +65,12 @@ jobs:
 
       - name: Pack installer
         run: >
-          vpk pack --packId VoxDeck --packVersion ${{ env.VERSION }} --packDir publish
-          --mainExe VoxDeck.exe --packTitle VoxDeck --packAuthors VoxDeck
-          --icon src/VoxDeck.App/Assets/VoxDeck.ico --framework webview2
+          vpk pack --packId SideMic --packVersion ${{ env.VERSION }} --packDir publish
+          --mainExe SideMic.exe --packTitle SideMic --packAuthors SideMic
+          --icon src/SideMic.App/Assets/SideMic.ico --framework webview2
 
       - name: Publish GitHub release
         run: >
           vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }}
           --token ${{ secrets.GITHUB_TOKEN }} --publish
-          --releaseName "VoxDeck ${{ env.VERSION }}" --tag ${{ github.ref_name }}
+          --releaseName "SideMic ${{ env.VERSION }}" --tag ${{ github.ref_name }}

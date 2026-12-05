@@ -1,4 +1,4 @@
-import type { AppSettings, Category, SoundClip } from '../types/voxdeck'
+import type { AppSettings, Category, SoundClip } from '../types/sidemic'
 
 export type GlobalHotkeyField =
   | 'stopAllHotkey'

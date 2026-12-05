@@ -16,19 +16,19 @@ import { SoundboardView } from './components/SoundboardView'
 import { TitleBar } from './components/TitleBar'
 import { useT } from './i18n/translations'
 import { usePresence } from './lib/usePresence'
-import { useVoxDeckStore } from './store/useVoxDeckStore'
+import { useSideMicStore } from './store/useSideMicStore'
 
 export default function App() {
-  const init = useVoxDeckStore((s) => s.init)
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const toastMessage = useVoxDeckStore((s) => s.toastMessage)
-  const toastAction = useVoxDeckStore((s) => s.toastAction)
-  const dismissToast = useVoxDeckStore((s) => s.dismissToast)
-  const view = useVoxDeckStore((s) => s.view)
-  const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const pushOverlay = useVoxDeckStore((s) => s.pushOverlay)
-  const popOverlay = useVoxDeckStore((s) => s.popOverlay)
+  const init = useSideMicStore((s) => s.init)
+  const language = useSideMicStore((s) => s.settings.language)
+  const toastMessage = useSideMicStore((s) => s.toastMessage)
+  const toastAction = useSideMicStore((s) => s.toastAction)
+  const dismissToast = useSideMicStore((s) => s.dismissToast)
+  const view = useSideMicStore((s) => s.view)
+  const selectedFilter = useSideMicStore((s) => s.selectedFilter)
+  const categories = useSideMicStore((s) => s.categories)
+  const pushOverlay = useSideMicStore((s) => s.pushOverlay)
+  const popOverlay = useSideMicStore((s) => s.popOverlay)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
   const { mounted: dragMounted, state: dragState } = usePresence(dragActive, 140)
@@ -72,7 +72,7 @@ export default function App() {
 
   const isExternalFileDrag = (e: React.DragEvent) =>
     e.dataTransfer.types.includes('Files') &&
-    !e.dataTransfer.types.includes('application/x-voxdeck-clip-id')
+    !e.dataTransfer.types.includes('application/x-sidemic-clip-id')
 
   return (
     <div
@@ -96,7 +96,7 @@ export default function App() {
         dragDepth.current = 0
         setDragActive(false)
         if (e.dataTransfer.files?.length > 0) {
-          const { selectedFilter, categories } = useVoxDeckStore.getState()
+          const { selectedFilter, categories } = useSideMicStore.getState()
           const targetCategory =
             selectedFilter !== 'all' && selectedFilter !== 'favorites' && categories.some((c) => c.id === selectedFilter)
               ? selectedFilter

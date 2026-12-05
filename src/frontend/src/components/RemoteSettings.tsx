@@ -3,25 +3,25 @@ import QRCode from 'qrcode'
 import { Check, Copy, KeyRound, Pencil, Smartphone, Trash2, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { RemoteDeviceView } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { RemoteDeviceView } from '../types/sidemic'
 import { Row, Section, Toggle } from './ui'
 
 type T = ReturnType<typeof useT>
 
 /** Settings › Phone remote: switch, QR code of the first LAN address, the other addresses, key rotation. */
 export function RemoteSettings() {
-  const settings = useVoxDeckStore((s) => s.settings)
-  const remote = useVoxDeckStore((s) => s.remoteInfo)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const regenerate = useVoxDeckStore((s) => s.regenerateRemoteToken)
-  const showToast = useVoxDeckStore((s) => s.showToast)
+  const settings = useSideMicStore((s) => s.settings)
+  const remote = useSideMicStore((s) => s.remoteInfo)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const regenerate = useSideMicStore((s) => s.regenerateRemoteToken)
+  const showToast = useSideMicStore((s) => s.showToast)
   const t = useT(settings.language)
   const [qrSvg, setQrSvg] = useState<string>('')
   const [selectedUrlIndex, setSelectedUrlIndex] = useState(0)
   const [portText, setPortText] = useState(String(settings.remotePort))
-  const devices = useVoxDeckStore((s) => s.remoteDevices)
-  const loadDevices = useVoxDeckStore((s) => s.loadRemoteDevices)
+  const devices = useSideMicStore((s) => s.remoteDevices)
+  const loadDevices = useSideMicStore((s) => s.loadRemoteDevices)
 
   useEffect(() => {
     void loadDevices()
@@ -166,11 +166,11 @@ export function RemoteSettings() {
   )
 }
 
-/** Phones that asked to control VoxDeck: allow, block, rename, forget; and a switch to turn new ones away. */
+/** Phones that asked to control SideMic: allow, block, rename, forget; and a switch to turn new ones away. */
 function DevicesSection({ t }: { t: T }) {
-  const state = useVoxDeckStore((s) => s.remoteDevices)
-  const run = useVoxDeckStore((s) => s.remoteDeviceAction)
-  const language = useVoxDeckStore((s) => s.settings.language)
+  const state = useSideMicStore((s) => s.remoteDevices)
+  const run = useSideMicStore((s) => s.remoteDeviceAction)
+  const language = useSideMicStore((s) => s.settings.language)
 
   return (
     <Section title={t.remoteDevices}>
@@ -204,7 +204,7 @@ function DevicesSection({ t }: { t: T }) {
 }
 
 function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; language: string }) {
-  const run = useVoxDeckStore((s) => s.remoteDeviceAction)
+  const run = useSideMicStore((s) => s.remoteDeviceAction)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(device.name)
   const [confirming, setConfirming] = useState(false)

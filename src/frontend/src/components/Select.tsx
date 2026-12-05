@@ -2,7 +2,7 @@ import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, u
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 import { usePresence } from '../lib/usePresence'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 
 interface OptionItem {
   value: string
@@ -74,8 +74,8 @@ export function Select({
   const listRef = useRef<HTMLDivElement | null>(null)
   const typeahead = useRef({ text: '', at: 0 })
   const listId = useId()
-  const pushOverlay = useVoxDeckStore((s) => s.pushOverlay)
-  const popOverlay = useVoxDeckStore((s) => s.popOverlay)
+  const pushOverlay = useSideMicStore((s) => s.pushOverlay)
+  const popOverlay = useSideMicStore((s) => s.popOverlay)
 
   // The embedded browser is a native layer on top of the page; it hides while a list is open.
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { MeterSnapshot } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { MeterSnapshot } from '../types/sidemic'
 
 export const METER_FLOOR_DB = -54
 
@@ -43,7 +43,7 @@ interface VuMeterCanvasProps {
  */
 export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: VuMeterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const theme = useVoxDeckStore((s) => s.settings.theme)
+  const theme = useSideMicStore((s) => s.settings.theme)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -143,9 +143,9 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
       }
     }
 
-    onMeters(useVoxDeckStore.getState().meters)
+    onMeters(useSideMicStore.getState().meters)
     draw()
-    const unsub = useVoxDeckStore.subscribe((s, prev) => {
+    const unsub = useSideMicStore.subscribe((s, prev) => {
       if (s.meters !== prev.meters) onMeters(s.meters)
     })
 

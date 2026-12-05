@@ -74,20 +74,30 @@ export class RemoteError extends Error {
 
 const key = new URLSearchParams(location.search).get('k') ?? ''
 
+const storageKey = 'sidemic.remote.device'
+/** Where phones paired before the rename kept their id; read so the PC still knows them. */
+const legacyStorageKey = 'voxdeck.remote.device'
+
+function readDevice(key: string): { id: string; name: string } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { id?: string; name?: string } | null
+    if (saved?.id && /^[0-9a-f]{32}$/.test(saved.id)) return { id: saved.id, name: saved.name || guessDeviceName() }
+  } catch {
+    // Unreadable: make a new one.
+  }
+  return null
+}
+
 /**
  * Who this phone is, kept in the browser: the PC allows or blocks a device by this id. The page is
  * served over plain http on the LAN, where crypto.randomUUID isn't available, so the id is made by hand.
  */
 function loadDevice(): { id: string; name: string } {
-  const storageKey = 'voxdeck.remote.device'
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as { id?: string; name?: string } | null
-    if (saved?.id && /^[0-9a-f]{32}$/.test(saved.id)) return { id: saved.id, name: saved.name || guessDeviceName() }
-  } catch {
-    // Unreadable: make a new one.
+  let device = readDevice(storageKey) ?? readDevice(legacyStorageKey)
+  if (!device) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    device = { id: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), name: guessDeviceName() }
   }
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  const device = { id: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), name: guessDeviceName() }
   try {
     localStorage.setItem(storageKey, JSON.stringify(device))
   } catch {
@@ -131,9 +141,9 @@ export async function rpc<T = unknown>(method: string, params?: unknown): Promis
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-VoxDeck-Key': key,
-      'X-VoxDeck-Device': device.id,
-      'X-VoxDeck-Device-Name': encodeURIComponent(device.name),
+      'X-SideMic-Key': key,
+      'X-SideMic-Device': device.id,
+      'X-SideMic-Device-Name': encodeURIComponent(device.name),
     },
     body: JSON.stringify({ id: String(++rpcId), method, params: params ?? {} }),
   })

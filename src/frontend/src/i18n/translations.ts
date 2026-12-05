@@ -1,4 +1,4 @@
-import type { CloseBehavior, LanguageCode, MusicProcessingPreset, PlayMode, TransitionMode } from '../types/voxdeck'
+import type { CloseBehavior, LanguageCode, MusicProcessingPreset, PlayMode, TransitionMode } from '../types/sidemic'
 
 const zh = {
   // Status
@@ -360,7 +360,7 @@ const zh = {
   audioMicFailed: (msg: string) => `麦克风采集失败：${msg}`,
 
   // Wizard
-  welcome: '欢迎使用 VoxDeck',
+  welcome: '欢迎使用 SideMic',
   skip: '跳过',
   back: '上一步',
   next: '下一步',
@@ -378,7 +378,7 @@ const zh = {
   onboardingExtrasHint: '按需下载，点下一步也会在后台继续，随时可跳过。',
   onboardingFfmpegDesc: '支持导入 OPUS、WEBM、MP4、MKV 等格式',
   onboardingMirrorPlaceholder: 'GitHub 下载慢？可选填镜像前缀（如 https://gh-proxy.com/）',
-  onboardingRebootHint: '如提示需要重启，重启电脑后重新打开 VoxDeck 即可继续。',
+  onboardingRebootHint: '如提示需要重启，重启电脑后重新打开 SideMic 即可继续。',
   ffmpegDownload: '下载',
   ffmpegImportLocal: '从本地导入 ffmpeg.exe 或 ZIP',
 
@@ -422,12 +422,12 @@ const zh = {
   configure: '配置',
 
   // Close confirmation & UI preferences
-  closeTitle: '关闭 VoxDeck',
+  closeTitle: '关闭 SideMic',
   closeSubtitle: '关闭窗口时：',
   closeMinimizeToTray: '最小化到托盘',
   closeMinimizeHint: '退到后台，虚拟麦与热键继续运行',
   closeExitApp: '直接退出',
-  closeExitHint: '退出 VoxDeck 并停止音频输出',
+  closeExitHint: '退出 SideMic 并停止音频输出',
   rememberChoice: '记住选择',
   cancel: '取消',
   closeBehaviorLabel: '关闭主窗口时',
@@ -901,7 +901,7 @@ const en: Dict = {
   audioMonitorFailed: (msg: string) => `Monitor output failed: ${msg}`,
   audioMicFailed: (msg: string) => `Microphone capture failed: ${msg}`,
 
-  welcome: 'Welcome to VoxDeck',
+  welcome: 'Welcome to SideMic',
   skip: 'Skip',
   back: 'Back',
   next: 'Next',
@@ -919,7 +919,7 @@ const en: Dict = {
   onboardingExtrasHint: 'Optional downloads keep running in the background — skip anytime.',
   onboardingFfmpegDesc: 'Needed for OPUS, WEBM, MP4, MKV imports',
   onboardingMirrorPlaceholder: 'GitHub slow? Optional mirror prefix',
-  onboardingRebootHint: 'If a reboot is required, reopen VoxDeck after restarting.',
+  onboardingRebootHint: 'If a reboot is required, reopen SideMic after restarting.',
   ffmpegDownload: 'Download',
   ffmpegImportLocal: 'Import local ffmpeg.exe or ZIP',
 
@@ -963,12 +963,12 @@ const en: Dict = {
   configure: 'Configure',
 
   // Close confirmation & UI preferences
-  closeTitle: 'Close VoxDeck',
+  closeTitle: 'Close SideMic',
   closeSubtitle: 'When closing the window:',
   closeMinimizeToTray: 'Minimize to tray',
   closeMinimizeHint: 'Keep running in the background',
   closeExitApp: 'Exit',
-  closeExitHint: 'Quit VoxDeck and stop audio',
+  closeExitHint: 'Quit SideMic and stop audio',
   rememberChoice: 'Remember my choice',
   cancel: 'Cancel',
   closeBehaviorLabel: 'When closing window',

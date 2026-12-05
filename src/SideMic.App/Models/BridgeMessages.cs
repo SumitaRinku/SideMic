@@ -1,0 +1,157 @@
+using System.Text.Json;
+
+namespace SideMic.App.Models;
+
+public sealed class RpcRequest
+{
+    public string Id { get; set; } = string.Empty;
+    public string Method { get; set; } = string.Empty;
+    public JsonElement? Params { get; set; }
+}
+
+public sealed class RpcResponse
+{
+    public string Id { get; set; } = string.Empty;
+    public bool Ok { get; set; }
+    public object? Result { get; set; }
+    public string? Error { get; set; }
+    /// <summary>Phone remote only: why a device may not control (pending, blocked, paused, unknown).</summary>
+    public string? Code { get; set; }
+}
+
+public sealed class BridgeEvent
+{
+    public string Event { get; set; } = string.Empty;
+    public object? Payload { get; set; }
+}
+
+public sealed class ActiveVoiceState
+{
+    public string VoiceId { get; set; } = string.Empty;
+    public string ClipId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Color { get; set; } = "#8E9AAF";
+    public double PositionSec { get; set; }
+    public double TrimStartSec { get; set; }
+    public double TrimEndSec { get; set; }
+    public double DurationSec { get; set; }
+    public bool IsPaused { get; set; }
+    public bool IsLooping { get; set; }
+    public bool IsLocalPreviewOnly { get; set; }
+    public bool IsFadingOut { get; set; }
+}
+
+public sealed class MeterSnapshot
+{
+    public float SoundboardPeak { get; set; }
+    public float SoundboardRms { get; set; }
+    public float MicPeak { get; set; }
+    public float MicRms { get; set; }
+    public float VirtualOutPeak { get; set; }
+    public float VirtualOutRms { get; set; }
+    public float MonitorPeak { get; set; }
+    public float MonitorRms { get; set; }
+    public float BrowserPeak { get; set; }
+    public float BrowserRms { get; set; }
+    public bool MicGateOpen { get; set; }
+    public bool DuckingActive { get; set; }
+}
+
+public sealed class BrowserState
+{
+    public bool IsOpen { get; set; }
+    public bool IsCapturing { get; set; }
+    public bool CaptureSupported { get; set; } = true;
+    public string CurrentUrl { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string? CaptureError { get; set; }
+    public bool CanGoBack { get; set; }
+    public bool CanGoForward { get; set; }
+    public bool IsLoading { get; set; }
+    public bool IsMuted { get; set; }
+    public bool IsFullscreen { get; set; }
+}
+
+/// <summary>The box (CSS pixels, relative to the app page) the page reserves for the embedded browser.</summary>
+public sealed class BrowserViewport
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool Visible { get; set; }
+}
+
+public sealed class DriverInstallProgress
+{
+    public string Stage { get; set; } = string.Empty;
+    public int Percent { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public bool Completed { get; set; }
+    public bool Success { get; set; }
+    public bool DefaultPlaybackHijacked { get; set; }
+}
+
+public sealed class FfmpegInstallProgress
+{
+    public string Stage { get; set; } = string.Empty;
+    public int Percent { get; set; }
+    public long ReceivedBytes { get; set; }
+    public long TotalBytes { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public bool Completed { get; set; }
+    public bool Success { get; set; }
+    public bool Available { get; set; }
+}
+
+public sealed class LoopbackTestResult
+{
+    public bool Passed { get; set; }
+    public float PeakDb { get; set; }
+    public float RmsDb { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class LibraryData
+{
+    public List<Category> Categories { get; set; } = [];
+    public List<SoundClip> Clips { get; set; } = [];
+}
+
+public sealed class AudioEngineStatus
+{
+    public bool VirtualOutActive { get; set; }
+    public string? VirtualOutError { get; set; }
+    public bool MonitorActive { get; set; }
+    public string? MonitorError { get; set; }
+    public bool MicActive { get; set; }
+    public string? MicError { get; set; }
+}
+
+public sealed class InitialAppState
+{
+    public AppSettings Settings { get; set; } = new();
+    public List<Category> Categories { get; set; } = [];
+    public List<SoundClip> Clips { get; set; } = [];
+    public DeviceInventory Devices { get; set; } = new();
+    public AudioEngineStatus AudioStatus { get; set; } = new();
+    public List<ActiveVoiceState> ActiveVoices { get; set; } = [];
+    public bool FfmpegAvailable { get; set; }
+    public string DataDirectory { get; set; } = string.Empty;
+    public string AppVersion { get; set; } = "1.0.0";
+    public bool IsElevated { get; set; }
+    public BrowserState Browser { get; set; } = new();
+    public SideMic.App.SystemIntegration.UpdateState Update { get; set; } = new();
+    public SideMic.App.Audio.PlaylistState Playlist { get; set; } = new();
+    public RemoteInfo Remote { get; set; } = new();
+}
+
+public sealed class RemoteInfo
+{
+    public bool Enabled { get; set; }
+    public bool Running { get; set; }
+    public int Port { get; set; }
+    /// <summary>Full addresses including the secret, one per local network interface.</summary>
+    public List<string> Urls { get; set; } = [];
+    public string? Error { get; set; }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatSec } from '../lib/format'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 
 interface NowPlayingWaveformProps {
   peaks?: number[]
@@ -32,7 +32,7 @@ export function NowPlayingWaveform({
   const seekTimerRef = useRef<number | undefined>(undefined)
   const [containerWidth, setContainerWidth] = useState(400)
   const [dragging, setDragging] = useState(false)
-  const theme = useVoxDeckStore((s) => s.settings.theme)
+  const theme = useSideMicStore((s) => s.settings.theme)
 
   const span = Math.max(0.05, trimEndSec - trimStartSec)
   const progressRatio = isActive

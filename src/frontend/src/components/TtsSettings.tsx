@@ -4,8 +4,8 @@ import { api, bridge } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
 import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useT } from '../i18n/translations'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { AppSettings, CustomModelInfo, GsvImportRequest, GsvStatus, NeuralPackState, TtsRole, TtsVoice } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { AppSettings, CustomModelInfo, GsvImportRequest, GsvStatus, NeuralPackState, TtsRole, TtsVoice } from '../types/sidemic'
 import { HotkeyInput } from './HotkeyInput'
 import { Collapse, Row, Section, Select, SliderRow } from './ui'
 import { engineLabel, formatMb, roleSummary, splitVoices, useTtsVoices, voiceDisplayName, voiceLanguage } from './tts'
@@ -18,12 +18,12 @@ let lastTab: Tab = 'voice'
 
 /** Settings › Text to speech: voice packs, picking a voice by ear, tuning it, and saved characters. */
 export function TtsSettings() {
-  const settings = useVoxDeckStore((s) => s.settings)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const packs = useVoxDeckStore((s) => s.neuralPacks)
-  const loadPacks = useVoxDeckStore((s) => s.loadNeuralPacks)
+  const settings = useSideMicStore((s) => s.settings)
+  const clips = useSideMicStore((s) => s.clips)
+  const categories = useSideMicStore((s) => s.categories)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const packs = useSideMicStore((s) => s.neuralPacks)
+  const loadPacks = useSideMicStore((s) => s.loadNeuralPacks)
   const t = useT(settings.language)
   const { voices, effectiveId, loaded, reload } = useTtsVoices(settings.ttsVoiceId)
   const [previewing, setPreviewing] = useState<string | null>(null)
@@ -43,8 +43,8 @@ export function TtsSettings() {
     setMirrorDraft(settings.ttsDownloadMirror)
   }, [settings.ttsDownloadMirror])
 
-  const loadCustom = useVoxDeckStore((s) => s.loadCustomTts)
-  const customCount = useVoxDeckStore((s) => s.customTts.models.length)
+  const loadCustom = useSideMicStore((s) => s.loadCustomTts)
+  const customCount = useSideMicStore((s) => s.customTts.models.length)
 
   useEffect(() => {
     void loadPacks()
@@ -407,8 +407,8 @@ export function TtsSettings() {
 }
 
 function CustomModelsSection({ t }: { t: T }) {
-  const { models, import: state } = useVoxDeckStore((s) => s.customTts)
-  const setCustom = useVoxDeckStore((s) => s.setCustomTts)
+  const { models, import: state } = useSideMicStore((s) => s.customTts)
+  const setCustom = useSideMicStore((s) => s.setCustomTts)
   const [gsvOpen, setGsvOpen] = useState(false)
   const stage =
     state.stage === 'runtime'
@@ -476,7 +476,7 @@ const gsvLanguages = ['zh', 'en', 'ja', 'yue', 'ko'] as const
 
 /** GPT-SoVITS: two weight files and a 3-10 s reference clip with what it says. */
 function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
-  const setCustom = useVoxDeckStore((s) => s.setCustomTts)
+  const setCustom = useSideMicStore((s) => s.setCustomTts)
   const [form, setForm] = useState<GsvImportRequest>({
     name: '',
     gptPath: '',
@@ -578,10 +578,10 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
   )
 }
 
-/** Where VoxDeck finds the user's GPT-SoVITS, and whether it is up. */
+/** Where SideMic finds the user's GPT-SoVITS, and whether it is up. */
 function GsvServerPanel({ t }: { t: T }) {
-  const settings = useVoxDeckStore((s) => s.settings)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const settings = useSideMicStore((s) => s.settings)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
   const [status, setStatus] = useState<GsvStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [url, setUrl] = useState(settings.ttsGsvUrl)
@@ -713,7 +713,7 @@ function refTextFromName(path: string) {
 }
 
 function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
-  const setCustom = useVoxDeckStore((s) => s.setCustomTts)
+  const setCustom = useSideMicStore((s) => s.setCustomTts)
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(model.name)
@@ -786,7 +786,7 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
 
 function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
   const [confirming, setConfirming] = useState(false)
-  const loadPacks = useVoxDeckStore((s) => s.loadNeuralPacks)
+  const loadPacks = useSideMicStore((s) => s.loadNeuralPacks)
   const name = pack.id === 'kokoro' ? t.ttsKokoroName : t.ttsAishellName
   const desc = pack.id === 'kokoro' ? t.ttsKokoroDesc : t.ttsAishellDesc
   const ratio = pack.totalBytes > 0 ? pack.receivedBytes / pack.totalBytes : 0
@@ -861,9 +861,9 @@ function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
 }
 
 function RolesSection() {
-  const settings = useVoxDeckStore((s) => s.settings)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const showToast = useVoxDeckStore((s) => s.showToast)
+  const settings = useSideMicStore((s) => s.settings)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const showToast = useSideMicStore((s) => s.showToast)
   const t = useT(settings.language)
   const { voices, effectiveId } = useTtsVoices(settings.ttsVoiceId)
   const [name, setName] = useState('')

@@ -2,20 +2,20 @@ import { ExternalLink, RefreshCw } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 import { DriverInstaller, InputDeviceHint, RouteTest, VirtualMicPicker, useActivePair } from './DevicePieces'
 import { Modal, Row, Section, Select, StatusNote, Toggle } from './ui'
 
 export function RoutingSetupModal() {
-  const show = useVoxDeckStore((s) => s.showRoutingModal)
-  const setShow = useVoxDeckStore((s) => s.setShowRoutingModal)
-  const settings = useVoxDeckStore((s) => s.settings)
-  const devices = useVoxDeckStore((s) => s.devices)
-  const audioStatus = useVoxDeckStore((s) => s.audioStatus)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const refreshDevices = useVoxDeckStore((s) => s.refreshDevices)
-  const setDevices = useVoxDeckStore((s) => s.setDevices)
-  const showToast = useVoxDeckStore((s) => s.showToast)
+  const show = useSideMicStore((s) => s.showRoutingModal)
+  const setShow = useSideMicStore((s) => s.setShowRoutingModal)
+  const settings = useSideMicStore((s) => s.settings)
+  const devices = useSideMicStore((s) => s.devices)
+  const audioStatus = useSideMicStore((s) => s.audioStatus)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const refreshDevices = useSideMicStore((s) => s.refreshDevices)
+  const setDevices = useSideMicStore((s) => s.setDevices)
+  const showToast = useSideMicStore((s) => s.showToast)
   const activePair = useActivePair()
   const t = useT(settings.language)
 

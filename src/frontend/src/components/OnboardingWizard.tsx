@@ -3,7 +3,7 @@ import { Check, Download, ExternalLink, Languages, RefreshCw, X } from 'lucide-r
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 import {
   DriverInstaller,
   FfmpegInstaller,
@@ -18,18 +18,18 @@ import { Modal, Row, Select, StatusNote, Toggle } from './ui'
 import { VuMeterCanvas } from './VuMeterCanvas'
 
 export function OnboardingWizard() {
-  const show = useVoxDeckStore((s) => s.showOnboardingWizard)
-  const setShow = useVoxDeckStore((s) => s.setShowOnboardingWizard)
-  const settings = useVoxDeckStore((s) => s.settings)
-  const devices = useVoxDeckStore((s) => s.devices)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const neuralPacks = useVoxDeckStore((s) => s.neuralPacks)
-  const loadNeuralPacks = useVoxDeckStore((s) => s.loadNeuralPacks)
-  const refreshDevices = useVoxDeckStore((s) => s.refreshDevices)
-  const setDevices = useVoxDeckStore((s) => s.setDevices)
-  const showToast = useVoxDeckStore((s) => s.showToast)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
+  const show = useSideMicStore((s) => s.showOnboardingWizard)
+  const setShow = useSideMicStore((s) => s.setShowOnboardingWizard)
+  const settings = useSideMicStore((s) => s.settings)
+  const devices = useSideMicStore((s) => s.devices)
+  const clips = useSideMicStore((s) => s.clips)
+  const neuralPacks = useSideMicStore((s) => s.neuralPacks)
+  const loadNeuralPacks = useSideMicStore((s) => s.loadNeuralPacks)
+  const refreshDevices = useSideMicStore((s) => s.refreshDevices)
+  const setDevices = useSideMicStore((s) => s.setDevices)
+  const showToast = useSideMicStore((s) => s.showToast)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const generateDemoClips = useSideMicStore((s) => s.generateDemoClips)
   const activePair = useActivePair()
   const t = useT(settings.language)
 

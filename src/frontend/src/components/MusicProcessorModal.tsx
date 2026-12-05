@@ -1,6 +1,6 @@
 import { useT } from '../i18n/translations'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { AppSettings, MusicProcessingPreset } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { AppSettings, MusicProcessingPreset } from '../types/sidemic'
 import { Modal, Row, Section, SliderRow, StatusNote, Toggle } from './ui'
 
 const PRESETS: MusicProcessingPreset[] = ['Off', 'VoiceChat', 'Warm', 'Clarity', 'Custom']
@@ -58,13 +58,13 @@ const PRESET_VALUES: Record<
 const signedDb = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`
 
 export function MusicProcessorModal() {
-  const show = useVoxDeckStore((s) => s.showMusicModal)
-  const setShow = useVoxDeckStore((s) => s.setShowMusicModal)
-  const returnToSettings = useVoxDeckStore((s) => s.musicReturnToSettings)
-  const setReturnToSettings = useVoxDeckStore((s) => s.setMusicReturnToSettings)
-  const openSettingsAt = useVoxDeckStore((s) => s.openSettingsAt)
-  const settings = useVoxDeckStore((s) => s.settings)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
+  const show = useSideMicStore((s) => s.showMusicModal)
+  const setShow = useSideMicStore((s) => s.setShowMusicModal)
+  const returnToSettings = useSideMicStore((s) => s.musicReturnToSettings)
+  const setReturnToSettings = useSideMicStore((s) => s.setMusicReturnToSettings)
+  const openSettingsAt = useSideMicStore((s) => s.openSettingsAt)
+  const settings = useSideMicStore((s) => s.settings)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
   const t = useT(settings.language)
 
   const closeModal = () => {

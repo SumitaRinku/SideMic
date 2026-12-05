@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, bridge } from '../api/bridge'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { TtsRole, TtsVoice } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { TtsRole, TtsVoice } from '../types/sidemic'
 
 type VoiceList = { voices: TtsVoice[]; effectiveVoiceId: string }
 let cache: VoiceList | null = null
@@ -66,7 +66,7 @@ function load(refresh: boolean): Promise<VoiceList> {
  */
 export function useTtsVoices(selectedId: string) {
   const [data, setData] = useState<VoiceList | null>(cache)
-  const installed = useVoxDeckStore(
+  const installed = useSideMicStore(
     (s) =>
       s.neuralPacks
         .filter((p) => p.installed)

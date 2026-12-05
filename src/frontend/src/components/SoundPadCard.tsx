@@ -2,8 +2,8 @@ import { memo, useId, useMemo, useRef, useState } from 'react'
 import { Check, Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { formatSec } from '../lib/format'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { ActiveVoiceState, SoundClip } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { ActiveVoiceState, SoundClip } from '../types/sidemic'
 
 interface SoundPadCardProps {
   clip: SoundClip
@@ -23,7 +23,7 @@ const MINI_BARS = 44
  * Returns the voice object itself (or undefined) to keep the reference stable.
  */
 function useClipVoice(clipId: string): ActiveVoiceState | undefined {
-  return useVoxDeckStore((s) => {
+  return useSideMicStore((s) => {
     let found: ActiveVoiceState | undefined
     for (const v of s.activeVoices) {
       if (v.clipId !== clipId || v.isLocalPreviewOnly) continue
@@ -110,12 +110,12 @@ function SoundPadCardImpl({
   onContextMenu,
   onReorderDrop,
 }: SoundPadCardProps) {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const playClip = useVoxDeckStore((s) => s.playClip)
-  const releaseHoldClip = useVoxDeckStore((s) => s.releaseHoldClip)
-  const stopClip = useVoxDeckStore((s) => s.stopClip)
-  const updateClip = useVoxDeckStore((s) => s.updateClip)
-  const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
+  const language = useSideMicStore((s) => s.settings.language)
+  const playClip = useSideMicStore((s) => s.playClip)
+  const releaseHoldClip = useSideMicStore((s) => s.releaseHoldClip)
+  const stopClip = useSideMicStore((s) => s.stopClip)
+  const updateClip = useSideMicStore((s) => s.updateClip)
+  const setEditingClipId = useSideMicStore((s) => s.setEditingClipId)
   const t = useT(language)
 
   const activeVoice = useClipVoice(clip.id)
@@ -166,9 +166,9 @@ function SoundPadCardImpl({
 
   const common = {
     draggable: !selectMode && clip.playMode !== 'Hold',
-    onDragStart: (e: React.DragEvent) => e.dataTransfer.setData('application/x-voxdeck-clip-id', clip.id),
+    onDragStart: (e: React.DragEvent) => e.dataTransfer.setData('application/x-sidemic-clip-id', clip.id),
     onDragOver: (e: React.DragEvent) => {
-      if (!onReorderDrop || !e.dataTransfer.types.includes('application/x-voxdeck-clip-id')) return
+      if (!onReorderDrop || !e.dataTransfer.types.includes('application/x-sidemic-clip-id')) return
       e.preventDefault()
       if (!dragOver) setDragOver(true)
     },
@@ -177,7 +177,7 @@ function SoundPadCardImpl({
     },
     onDrop: (e: React.DragEvent) => {
       if (!onReorderDrop) return
-      const draggedId = e.dataTransfer.getData('application/x-voxdeck-clip-id')
+      const draggedId = e.dataTransfer.getData('application/x-sidemic-clip-id')
       if (!draggedId) return
       e.preventDefault()
       e.stopPropagation()

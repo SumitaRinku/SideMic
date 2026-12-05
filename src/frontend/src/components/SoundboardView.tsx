@@ -27,42 +27,42 @@ import {
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { usePresence } from '../lib/usePresence'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { PlayMode, SoundClip, SortMode } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { PlayMode, SoundClip, SortMode } from '../types/sidemic'
 import { Select } from './Select'
 import { SoundPadCard } from './SoundPadCard'
 import { Collapse } from './ui'
 
 export function SoundboardView() {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const viewMode = useVoxDeckStore((s) => s.settings.viewMode)
-  const showPadWaveforms = useVoxDeckStore((s) => s.settings.showPadWaveforms)
-  const clips = useVoxDeckStore((s) => s.clips)
-  const categories = useVoxDeckStore((s) => s.categories)
-  const devices = useVoxDeckStore((s) => s.devices)
-  const selectedFilter = useVoxDeckStore((s) => s.selectedFilter)
-  const searchQuery = useVoxDeckStore((s) => s.searchQuery)
-  const sortMode = useVoxDeckStore((s) => s.sortMode)
-  const modalOpen = useVoxDeckStore(
+  const language = useSideMicStore((s) => s.settings.language)
+  const viewMode = useSideMicStore((s) => s.settings.viewMode)
+  const showPadWaveforms = useSideMicStore((s) => s.settings.showPadWaveforms)
+  const clips = useSideMicStore((s) => s.clips)
+  const categories = useSideMicStore((s) => s.categories)
+  const devices = useSideMicStore((s) => s.devices)
+  const selectedFilter = useSideMicStore((s) => s.selectedFilter)
+  const searchQuery = useSideMicStore((s) => s.searchQuery)
+  const sortMode = useSideMicStore((s) => s.sortMode)
+  const modalOpen = useSideMicStore(
     (s) => s.showRoutingModal || s.showSettingsModal || s.showMusicModal || s.showCloseModal || s.showOnboardingWizard
   )
 
-  const setSearchQuery = useVoxDeckStore((s) => s.setSearchQuery)
-  const setSortMode = useVoxDeckStore((s) => s.setSortMode)
-  const updateSettings = useVoxDeckStore((s) => s.updateSettings)
-  const importClipsDialog = useVoxDeckStore((s) => s.importClipsDialog)
-  const generateDemoClips = useVoxDeckStore((s) => s.generateDemoClips)
-  const playClip = useVoxDeckStore((s) => s.playClip)
-  const updateClip = useVoxDeckStore((s) => s.updateClip)
-  const duplicateClip = useVoxDeckStore((s) => s.duplicateClip)
-  const reorderClips = useVoxDeckStore((s) => s.reorderClips)
-  const deleteClip = useVoxDeckStore((s) => s.deleteClip)
-  const batchUpdateClips = useVoxDeckStore((s) => s.batchUpdateClips)
-  const batchDeleteClips = useVoxDeckStore((s) => s.batchDeleteClips)
-  const normalizeSelectedClips = useVoxDeckStore((s) => s.normalizeSelectedClips)
-  const setEditingClipId = useVoxDeckStore((s) => s.setEditingClipId)
-  const setShowRoutingModal = useVoxDeckStore((s) => s.setShowRoutingModal)
-  const startPlaylist = useVoxDeckStore((s) => s.startPlaylist)
+  const setSearchQuery = useSideMicStore((s) => s.setSearchQuery)
+  const setSortMode = useSideMicStore((s) => s.setSortMode)
+  const updateSettings = useSideMicStore((s) => s.updateSettings)
+  const importClipsDialog = useSideMicStore((s) => s.importClipsDialog)
+  const generateDemoClips = useSideMicStore((s) => s.generateDemoClips)
+  const playClip = useSideMicStore((s) => s.playClip)
+  const updateClip = useSideMicStore((s) => s.updateClip)
+  const duplicateClip = useSideMicStore((s) => s.duplicateClip)
+  const reorderClips = useSideMicStore((s) => s.reorderClips)
+  const deleteClip = useSideMicStore((s) => s.deleteClip)
+  const batchUpdateClips = useSideMicStore((s) => s.batchUpdateClips)
+  const batchDeleteClips = useSideMicStore((s) => s.batchDeleteClips)
+  const normalizeSelectedClips = useSideMicStore((s) => s.normalizeSelectedClips)
+  const setEditingClipId = useSideMicStore((s) => s.setEditingClipId)
+  const setShowRoutingModal = useSideMicStore((s) => s.setShowRoutingModal)
+  const startPlaylist = useSideMicStore((s) => s.startPlaylist)
 
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; clip: SoundClip } | null>(null)
   const { mounted: ctxMounted, state: ctxState } = usePresence(Boolean(ctxMenu), 120)

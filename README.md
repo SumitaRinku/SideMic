@@ -1,10 +1,19 @@
-# VoxDeck
+# SideMic
 
-VoxDeck 是一个 Windows 音效台。它把音效和网页里的声音混进一个虚拟麦克风，你在 Discord、QQ、TeamSpeak 或游戏里选这个麦克风，对方就能同时听到你说话和你放的声音。
+SideMic 是一个 Windows 音效台。它把音效和网页里的声音混进一个虚拟麦克风，你在 Discord、QQ、TeamSpeak 或游戏里选这个麦克风，对方就能同时听到你说话和你放的声音。
 
-写它是因为 Windows 自己做不好这件事：「立体声混音」会把系统里所有声音都送出去，包括通知音和你耳机里对方的声音；而手动用 Voicemeeter 接线，每换一台电脑都要重新配一遍。VoxDeck 只发送你选的声音，并在首次启动时帮你装好虚拟声卡、测通线路。
+写它是因为 Windows 自己做不好这件事：「立体声混音」会把系统里所有声音都送出去，包括通知音和你耳机里对方的声音；而手动用 Voicemeeter 接线，每换一台电脑都要重新配一遍。SideMic 只发送你选的声音，并在首次启动时帮你装好虚拟声卡、测通线路。
 
-下载：[最新版本](https://github.com/SumitaRinku/VoxDeck/releases/latest)，运行 `VoxDeck-win-Setup.exe`。
+下载：[最新版本](https://github.com/SumitaRinku/SideMic/releases/latest)，运行 `SideMic-win-Setup.exe`。
+
+## 从 VoxDeck 改名的
+
+SideMic 原名 VoxDeck，因为和另一款工具重名而改名，程序本身没有变。
+
+- 第一次启动 SideMic 时，`%APPDATA%\VoxDeck` 里的设置、音效库和语音模型会自动搬到 `%APPDATA%\SideMic`，开机自启项也会一并接管。
+- 已安装的 VoxDeck 不会自动变成 SideMic（两者的安装包标识不同），需要单独安装 SideMic，之后可以把 VoxDeck 卸载掉。
+- 旧的 `.voxpack` 音效包照常能导入，已配对的手机也不用重新允许。
+- 便携版的数据在程序旁边而不是 `%APPDATA%`，需要手动把旧版的 `data/` 文件夹复制到新版旁边。
 
 ## 能做什么
 
@@ -17,7 +26,7 @@ VoxDeck 是一个 Windows 音效台。它把音效和网页里的声音混进一
 - 用热键切换分类；可以让音效热键只在当前分类生效，同一个键在不同分类放不同的音。
 - 手机遥控：在设置里打开后用手机扫码，同一局域网内就能点音效、切分类、搜索、连续播放、调发送音量和麦克风增益、全部停止。第一次打开时 Windows 防火墙会询问，需要允许。每台新手机第一次连接要在电脑上点「允许」，之后可以在设置里屏蔽或移除，也能暂停新设备连接。
 - 文字转语音：不方便说话时打字，对方从麦克风里听到。可以用 Windows 自带语音，也可以下载神经网络音色（Kokoro 103 个、AISHELL-3 174 个，在本机运行、不联网）。音色、语速、音调能存成"角色"一键切换；游戏里按热键打字，发送后自动切回游戏；手机遥控也能打字。
-- 导入自己的语音模型：sherpa-onnx 格式（VITS、转换后的 Piper、Kokoro）直接在 VoxDeck 里运行；GPT-SoVITS 模型通过你电脑上的 GPT-SoVITS（api_v2.py）合成，选了整合包文件夹就能自动启动。只导入你有权使用的声音。
+- 导入自己的语音模型：sherpa-onnx 格式（VITS、转换后的 Piper、Kokoro）直接在 SideMic 里运行；GPT-SoVITS 模型通过你电脑上的 GPT-SoVITS（api_v2.py）合成，选了整合包文件夹就能自动启动。只导入你有权使用的声音。
 - 把一个分类导出成 .voxpack 音效包分享给别人，导入时会新建分类；热键、收藏和播放次数不会带过去。
 - 安装版会在后台下载更新，重启后生效。
 
@@ -53,19 +62,19 @@ flowchart LR
 - 只支持 Windows 10 / 11 x64。
 - 需要第三方虚拟声卡，默认是 VB-Audio Virtual Cable（向导可以帮你装，装之前会校验它的官方签名）。
 - 安装程序没有代码签名，SmartScreen 会拦一次，点「更多信息 → 仍要运行」。
-- 游戏以管理员身份运行时，VoxDeck 也要以管理员身份运行，热键才收得到。
+- 游戏以管理员身份运行时，SideMic 也要以管理员身份运行，热键才收得到。
 - 更新下载显示的速度是按进度推算的，不是精确测量值。
 - 界面只有中文和英文。
 
 ## 常见问题
 
-**对方听不到音效。** 确认通话软件里的麦克风选的是 `CABLE Output`。然后点 VoxDeck 标题栏的设备状态，在「音频设备」里点「测试通路」，它会发一段提示音并检查虚拟麦克风有没有收到。
+**对方听不到音效。** 确认通话软件里的麦克风选的是 `CABLE Output`。然后点 SideMic 标题栏的设备状态，在「音频设备」里点「测试通路」，它会发一段提示音并检查虚拟麦克风有没有收到。
 
 **对方听不到我说话，或者声音很小。** 点底栏「麦克风」右上角的设置，确认「混入真实麦克风」是开的，再用这一路的滑块调增益（−18 到 +18 dB）。
 
 **网页的声音没发出去。** 看系统版本是不是 Windows 11 Build 20348 以上，以及底栏「网页」这一路有没有被静音。
 
-**不想装，能直接用吗？** 下载 `VoxDeck-win-Portable.zip` 解压即可，但便携版不会自动更新。在 `VoxDeck.exe` 旁边放一个空文件 `portable.flag`，配置和素材就存在程序旁边的 `data/` 里，而不是 `%APPDATA%\VoxDeck`。
+**不想装，能直接用吗？** 下载 `SideMic-win-Portable.zip` 解压即可，但便携版不会自动更新。在 `SideMic.exe` 旁边放一个空文件 `portable.flag`，配置和素材就存在程序旁边的 `data/` 里，而不是 `%APPDATA%\SideMic`。
 
 ## 构建
 
@@ -81,15 +90,15 @@ npm --prefix src/frontend run dev
 # 完整构建并跑测试
 npm --prefix src/frontend ci
 npm --prefix src/frontend run build
-dotnet test .\VoxDeck.sln -c Release
+dotnet test .\SideMic.sln -c Release
 
-# 便携包，输出到 dist/VoxDeck-win-x64.zip
+# 便携包，输出到 dist/SideMic-win-x64.zip
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 ```
 
-代码结构：`src/VoxDeck.App` 是 .NET 程序（WinForms 外壳、WebView2、NAudio 音频引擎），`src/frontend` 是 React 界面，构建结果放进 `VoxDeck.App/wwwroot`，`src/VoxDeck.Tests` 是 xUnit 测试。
+代码结构：`src/SideMic.App` 是 .NET 程序（WinForms 外壳、WebView2、NAudio 音频引擎），`src/frontend` 是 React 界面，构建结果放进 `SideMic.App/wwwroot`，`src/SideMic.Tests` 是 xUnit 测试。
 
-发新版本：改 `src/VoxDeck.App/VoxDeck.App.csproj` 里的 `<Version>`，提交后推送同名标签，比如 `git tag v1.6.0` 再 `git push origin main v1.6.0`。[Release 工作流](.github/workflows/release.yml) 会用 [Velopack](https://velopack.io) 打包并发布到 GitHub Releases。客户端从最新 Release 的下载链接读取更新信息，不调用 GitHub API，所以不受匿名请求的频率限制。
+发新版本：改 `src/SideMic.App/SideMic.App.csproj` 里的 `<Version>`，提交后推送同名标签，比如 `git tag v1.6.0` 再 `git push origin main v1.6.0`。[Release 工作流](.github/workflows/release.yml) 会用 [Velopack](https://velopack.io) 打包并发布到 GitHub Releases。客户端从最新 Release 的下载链接读取更新信息，不调用 GitHub API，所以不受匿名请求的频率限制。
 
 ## 致谢
 
@@ -99,4 +108,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 
 GPL-2.0-only，见 [LICENSE](LICENSE)。Copyright (C) 2026 SumitaRinku。
 
-附加例外：允许 VoxDeck 与 sherpa-onnx、ONNX Runtime 及其语音模型一起链接、运行和分发（这些组件本身按各自的协议），见 [LICENSE.EXCEPTION](LICENSE.EXCEPTION)。神经网络语音用到的这些组件不随安装包分发，在你第一次选用时才下载。
+附加例外：允许 SideMic 与 sherpa-onnx、ONNX Runtime 及其语音模型一起链接、运行和分发（这些组件本身按各自的协议），见 [LICENSE.EXCEPTION](LICENSE.EXCEPTION)。神经网络语音用到的这些组件不随安装包分发，在你第一次选用时才下载。

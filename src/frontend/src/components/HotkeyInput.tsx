@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { api, bridge, errorMessage } from '../api/bridge'
 import { useT } from '../i18n/translations'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
+import { useSideMicStore } from '../store/useSideMicStore'
 
 interface HotkeyInputProps {
   value: string
@@ -12,8 +12,8 @@ interface HotkeyInputProps {
 }
 
 export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: HotkeyInputProps) {
-  const language = useVoxDeckStore((s) => s.settings.language)
-  const showToast = useVoxDeckStore((s) => s.showToast)
+  const language = useSideMicStore((s) => s.settings.language)
+  const showToast = useSideMicStore((s) => s.showToast)
   const t = useT(language)
   const [recording, setRecording] = useState(false)
 

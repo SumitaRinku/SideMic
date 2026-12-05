@@ -1,7 +1,7 @@
 import { useT } from '../i18n/translations'
 import { formatBytes, splitDuration } from '../lib/format'
-import { useVoxDeckStore } from '../store/useVoxDeckStore'
-import type { UpdateState } from '../types/voxdeck'
+import { useSideMicStore } from '../store/useSideMicStore'
+import type { UpdateState } from '../types/sidemic'
 
 /** Share of the download that is done, 0–1: from bytes when the size is known, else Velopack's percent. */
 export function downloadRatio(u: UpdateState): number {
@@ -12,7 +12,7 @@ export function downloadRatio(u: UpdateState): number {
 
 /** Progress bar plus "12.3 MB / 49.9 MB · 2.1 MB/s · about 18 s left" for the settings page. */
 export function UpdateProgress({ state }: { state: UpdateState }) {
-  const language = useVoxDeckStore((s) => s.settings.language)
+  const language = useSideMicStore((s) => s.settings.language)
   const t = useT(language)
   const ratio = downloadRatio(state)
   const total = state.totalBytes ?? 0
