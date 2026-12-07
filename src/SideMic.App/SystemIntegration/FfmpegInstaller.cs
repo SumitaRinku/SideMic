@@ -96,7 +96,7 @@ public sealed class FfmpegInstaller(string dataDirectory)
 
                 if (totalBytes > 0 && received != totalBytes)
                 {
-                    throw new IOException(BackendText.L("下载中断，请重试。", "Download interrupted. Please retry."));
+                    throw new IOException(BackendText.L("下载中断，请重试。", "Download interrupted, please retry."));
                 }
             }
 
@@ -112,7 +112,7 @@ public sealed class FfmpegInstaller(string dataDirectory)
                 if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(zipPath); } catch { }
-                    throw new InvalidDataException(BackendText.L("文件校验失败，请重试。", "File verification failed. Please retry."));
+                    throw new InvalidDataException(BackendText.L("文件校验失败，请重试。", "File verification failed, please retry."));
                 }
             }
 

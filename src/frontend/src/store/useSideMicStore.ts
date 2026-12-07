@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { api, bridge, errorMessage } from '../api/bridge'
 import { tFor } from '../i18n/translations'
+import { applyTextScale } from '../lib/textScale'
 import type {
   ActiveVoiceState,
   AppView,
@@ -180,7 +181,7 @@ const defaultSettings: AppSettings = {
   hotkeyCueEnabled: true,
   theme: 'dark',
   language: 'zh-CN',
-  uiScale: 1,
+  textScale: 1,
   minimizeToTray: true,
   closeBehavior: 'Ask',
   showPadWaveforms: true,
@@ -247,7 +248,8 @@ let settingsFlushTimer: number | undefined
 let pendingSettingsSnapshot: AppSettings | null = null
 let initStarted = false
 
-function applyAppearanceToDom(theme: 'dark' | 'light', language?: LanguageCode) {
+function applyAppearanceToDom(theme: 'dark' | 'light', language?: LanguageCode, textScale = 1) {
+  applyTextScale(textScale)
   const root = document.documentElement
   if (theme === 'light') {
     root.classList.remove('dark')
@@ -321,7 +323,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
     )
     bridge.on<AppSettings>('settingsUpdated', (incoming) => {
       const settings = { ...defaultSettings, ...incoming }
-      applyAppearanceToDom(settings.theme, settings.language)
+      applyAppearanceToDom(settings.theme, settings.language, settings.textScale)
       set({ settings })
     })
     bridge.on<DriverInstallProgress>('driverInstallProgress', (driverProgress) => set({ driverProgress }))
@@ -410,7 +412,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
               voiceId: 'mock_voice',
               clipId: mockClips[3].id,
               name: mockClips[3].name,
-              color: mockClips[3].color,
+              color: '#9BBF3A',
               positionSec: 31.5,
               trimStartSec: 0,
               trimEndSec: mockClips[3].durationSec,
@@ -432,7 +434,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
     try {
       const state = await api.getInitialState()
       const mergedSettings = { ...defaultSettings, ...state.settings }
-      applyAppearanceToDom(mergedSettings.theme, mergedSettings.language)
+      applyAppearanceToDom(mergedSettings.theme, mergedSettings.language, mergedSettings.textScale)
       set({
         initialized: true,
         settings: mergedSettings,
@@ -517,7 +519,9 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
 
   updateSettings: async (partial, immediate = false) => {
     const next = { ...get().settings, ...partial }
-    if (partial.theme || partial.language) applyAppearanceToDom(next.theme, next.language)
+    if (partial.theme || partial.language || partial.textScale !== undefined) {
+      applyAppearanceToDom(next.theme, next.language, next.textScale)
+    }
     set({ settings: next })
 
     if (!bridge.isNativeHost) return

@@ -87,7 +87,7 @@ export function TitleBar() {
 
       <div className="flex items-center gap-3 min-w-0">
         <SideMicLogo className="w-6 h-6 shrink-0" />
-        <span className="font-semibold tracking-[-0.01em] text-[14px] text-primary [font-family:var(--font-display)]">SideMic</span>
+        <span className="font-semibold tracking-[-0.01em] text-(length:--fs-14) text-primary [font-family:var(--font-display)]">SideMic</span>
 
         <div className="w-px h-4 bg-[var(--border-strong)] mx-1" />
 
@@ -95,7 +95,7 @@ export function TitleBar() {
           type="button"
           onClick={() => setShowRoutingModal(true)}
           title={statusTooltip}
-          className="group h-7 pl-2 pr-1.5 rounded-full flex items-center gap-2 text-[12px] text-secondary hover:text-primary bg-elevated/70 border border-subtle hover:border-strong hover:bg-[var(--bg-hover)] active:scale-[0.98] transition-all cursor-pointer min-w-0"
+          className="group h-7 pl-2 pr-1.5 rounded-full flex items-center gap-2 text-(length:--fs-12) text-secondary hover:text-primary bg-elevated/70 border border-subtle hover:border-strong hover:bg-[var(--bg-hover)] active:scale-[0.98] transition-all cursor-pointer min-w-0"
         >
           <Cable className="w-3.5 h-3.5 text-muted shrink-0" />
           <span
@@ -114,7 +114,7 @@ export function TitleBar() {
             type="button"
             onClick={() => setShowSettingsModal(true)}
             title={t.updateDownloadingShort(updateDownloadPercent)}
-            className="h-7 pl-2 pr-2.5 mr-2 rounded-full text-[12px] text-secondary flex items-center gap-2 cursor-pointer hover-surface hover:text-primary transition-colors"
+            className="h-7 pl-2 pr-2.5 mr-2 rounded-full text-(length:--fs-12) text-secondary flex items-center gap-2 cursor-pointer hover-surface hover:text-primary transition-colors"
           >
             <span className="w-14 h-1 rounded-full bg-[var(--border-strong)] overflow-hidden">
               <span
@@ -130,7 +130,7 @@ export function TitleBar() {
             type="button"
             onClick={() => void callSafe(api.applyUpdate())}
             title={t.restartToUpdate}
-            className="h-7 px-2.5 mr-2 rounded-full text-[12px] font-medium flex items-center gap-1.5 cursor-pointer bg-[var(--accent-soft)] text-accent border border-[var(--accent)]/40 hover:border-[var(--accent)] transition-colors active:scale-95"
+            className="h-7 px-2.5 mr-2 rounded-full text-(length:--fs-12) font-medium flex items-center gap-1.5 cursor-pointer bg-[var(--accent-soft)] text-accent border border-[var(--accent)]/40 hover:border-[var(--accent)] transition-colors active:scale-95"
           >
             <ArrowUpCircle className="w-3.5 h-3.5" />
             <span>{t.updateTitleButton(updateReady)}</span>
@@ -141,7 +141,7 @@ export function TitleBar() {
           onClick={() => void updateSettings({ ttsBarOpen: !ttsBarOpen }, true)}
           title={ttsHotkey ? `${t.ttsToggle} · ${ttsHotkey}` : t.ttsToggle}
           aria-pressed={ttsBarOpen}
-          className={`h-7 px-2.5 mr-2 rounded-full text-[12px] font-medium flex items-center gap-1.5 border cursor-pointer transition-all duration-150 active:scale-95 ${
+          className={`h-7 px-2.5 mr-2 rounded-full text-(length:--fs-12) font-medium flex items-center gap-1.5 border cursor-pointer transition-all duration-150 active:scale-95 ${
             ttsBarOpen
               ? 'bg-[var(--accent-soft)] text-accent border-[var(--accent)]/45 shadow-xs'
               : 'bg-elevated text-primary border-strong hover:bg-[var(--bg-hover)] hover:border-[var(--accent)]/40'

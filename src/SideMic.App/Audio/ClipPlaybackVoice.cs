@@ -71,13 +71,13 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
 
     public WaveFormat WaveFormat => AudioClipDecoder.CanonicalFormat;
 
-    public static ClipPlaybackVoice Create(SoundClip clip, AudioClipDecoder decoder, bool localPreviewOnly)
+    public static ClipPlaybackVoice Create(SoundClip clip, AudioClipDecoder decoder, bool localPreviewOnly, string? color = null)
     {
         // Single lookup: two separate lookups could race with LRU eviction in between.
         var cached = decoder.TryGetCachedSamples(clip.FilePath);
         if (cached is not null)
         {
-            return new ClipPlaybackVoice(clip, cached, default, localPreviewOnly);
+            return new ClipPlaybackVoice(clip, cached, default, localPreviewOnly, color);
         }
 
         var stream = decoder.OpenCanonicalStream(clip.FilePath);
@@ -85,18 +85,19 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         {
             decoder.WarmCacheAsync(clip.FilePath);
         }
-        return new ClipPlaybackVoice(clip, null, stream, localPreviewOnly);
+        return new ClipPlaybackVoice(clip, null, stream, localPreviewOnly, color);
     }
 
     internal ClipPlaybackVoice(
         SoundClip clip,
         float[]? cachedSamples,
         (WaveStream Stream, ISampleProvider Provider) streamTuple,
-        bool localPreviewOnly)
+        bool localPreviewOnly,
+        string? color = null)
     {
         ClipId = clip.Id;
         Name = clip.Name;
-        Color = clip.Color;
+        Color = color ?? clip.Color;
         IsLocalPreviewOnly = localPreviewOnly;
         _cachedSamples = cachedSamples;
         _ownedStream = streamTuple.Stream;
@@ -113,16 +114,17 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
         // Always present so speed/pitch can be changed live from the editor; it bypasses itself at 1.0x / 0 st.
         _soundTouch = new SoundTouchSampleProvider(_segmentProvider, _speed, _pitchSemitones);
 
-        UpdateClipParameters(clip);
+        UpdateClipParameters(clip, color);
         _cursorFrame = _startFrame;
     }
 
-    public void UpdateClipParameters(SoundClip clip)
+    /// <param name="color">The color to show for this sound; defaults to <see cref="SoundClip.Color"/>.</param>
+    public void UpdateClipParameters(SoundClip clip, string? color = null)
     {
         lock (_stateLock)
         {
             Name = clip.Name;
-            Color = clip.Color;
+            Color = color ?? clip.Color;
             _gainLinear = AudioMath.DbToLinear(Math.Clamp(clip.GainDb, -24f, 18f));
             _loop = clip.Loop;
 

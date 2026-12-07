@@ -332,7 +332,7 @@ public sealed partial class NeuralTts : IDisposable
             try { File.Delete(partPath); } catch { }
             throw new InvalidDataException(BackendText.L(
                 "文件校验失败，请重试。",
-                "File verification failed. Please retry."));
+                "File verification failed, please retry."));
         }
 
         await ExtractAndInstallArchiveAsync(pack, partPath, jobId, ct);
@@ -540,7 +540,7 @@ public sealed partial class NeuralTts : IDisposable
 
                 if (total > 0 && received != total)
                 {
-                    throw new IOException(BackendText.L("下载中断，点击重试可继续。", "Download interrupted. Click Retry to resume."));
+                    throw new IOException(BackendText.L("下载中断，点击重试可继续。", "Download interrupted; click Retry to resume."));
                 }
             }
         }
@@ -611,7 +611,7 @@ public sealed partial class NeuralTts : IDisposable
             var model = EnsureLoaded(packId);
             if (sid < 0 || sid >= model.Speakers) throw new ArgumentException(BackendText.L("这个音色不存在。", "This voice speaker does not exist."));
             var (samples, rate) = await Task.Run(() => model.Generate(text, sid, speed));
-            if (samples.Length == 0) throw new InvalidOperationException(BackendText.L("没有生成出声音，换一句试试。", "No audio was generated. Try another phrase."));
+            if (samples.Length == 0) throw new InvalidOperationException(BackendText.L("没有生成出声音，换一句试试。", "No audio was generated; try another phrase."));
             WriteWav(path, samples, rate);
             _lastUse = DateTime.UtcNow;
         }

@@ -64,7 +64,7 @@ export function RoutingSetupModal() {
           <button
             type="button"
             onClick={() => void refreshDevices().then(() => showToast(t.devicesRefreshed))}
-            className="btn btn-ghost h-6 !px-1.5 text-[12px]"
+            className="btn btn-ghost h-6 !px-1.5 text-(length:--fs-12)"
           >
             <RefreshCw className="w-3 h-3" />
             <span>{t.refresh}</span>

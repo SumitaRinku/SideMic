@@ -157,7 +157,7 @@ public sealed partial class NeuralTts
     {
         lock (_lock)
         {
-            if (_import.Busy) throw new InvalidOperationException(BackendText.L("正在导入另一个模型，请稍候。", "Another model import is in progress. Please wait."));
+            if (_import.Busy) throw new InvalidOperationException(BackendText.L("另一个模型正在导入。", "Another model is still importing."));
             _import = new CustomImportState { Busy = true, Stage = "copying" };
         }
         CustomChanged?.Invoke();
@@ -173,7 +173,7 @@ public sealed partial class NeuralTts
             catch (Exception ex)
             {
                 error = ex is HttpRequestException
-                    ? BackendText.L("下载语音引擎失败：连不上 GitHub。检查网络或代理后重试。", "Failed to download voice engine: cannot reach GitHub. Check your network, proxy, or mirror.")
+                    ? BackendText.L("连不上 GitHub，请检查网络或代理后重试。", "Can't reach GitHub; check your network or proxy and retry.")
                     : ex.Message;
             }
             lock (_lock) _import = new CustomImportState { Error = error, Imported = imported };
@@ -336,7 +336,7 @@ public sealed partial class NeuralTts
     {
         lock (_lock)
         {
-            if (_import.Busy) throw new InvalidOperationException(BackendText.L("正在导入另一个模型，请稍候。", "Another model import is in progress. Please wait."));
+            if (_import.Busy) throw new InvalidOperationException(BackendText.L("另一个模型正在导入。", "Another model is still importing."));
             _import = new CustomImportState { Busy = true, Stage = "copying" };
         }
         CustomChanged?.Invoke();

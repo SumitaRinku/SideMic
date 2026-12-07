@@ -597,7 +597,7 @@ public sealed class AudioEngine : IDisposable
                     var existing = _soundboardVoices.FirstOrDefault(v => v.ClipId == clip.Id && !v.IsFinished && !v.IsFadingOut);
                     if (existing is not null)
                     {
-                        existing.UpdateClipParameters(clip);
+                        existing.UpdateClipParameters(clip, ClipColor(clip));
                         existing.Restart();
                         EmitPlaybackState();
                         return existing.VoiceId;
@@ -620,7 +620,7 @@ public sealed class AudioEngine : IDisposable
 
         var voice = VoiceFactory is not null
             ? VoiceFactory(clip, localPreviewOnly)
-            : ClipPlaybackVoice.Create(clip, _decoder, localPreviewOnly);
+            : ClipPlaybackVoice.Create(clip, _decoder, localPreviewOnly, ClipColor(clip));
 
         lock (_voicesLock)
         {
@@ -773,17 +773,23 @@ public sealed class AudioEngine : IDisposable
         EmitPlaybackState();
     }
 
+    /// <summary>
+    /// The color shown for a playing sound. The library sets this to resolve sounds that follow their category;
+    /// it must not block, since it runs while voices are locked.
+    /// </summary>
+    public Func<SoundClip, string> ClipColor { get; set; } = clip => string.IsNullOrWhiteSpace(clip.Color) ? ClipColors.Neutral : clip.Color;
+
     public void RefreshLiveClipParameters(SoundClip updated)
     {
         lock (_voicesLock)
         {
             foreach (var v in _soundboardVoices)
             {
-                if (v.ClipId == updated.Id) v.UpdateClipParameters(updated);
+                if (v.ClipId == updated.Id) v.UpdateClipParameters(updated, ClipColor(updated));
             }
             foreach (var v in _localPreviewVoices)
             {
-                if (v.ClipId == updated.Id) v.UpdateClipParameters(updated);
+                if (v.ClipId == updated.Id) v.UpdateClipParameters(updated, ClipColor(updated));
             }
         }
     }

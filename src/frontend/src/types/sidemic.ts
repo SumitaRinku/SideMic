@@ -89,8 +89,8 @@ export interface AppSettings {
   hotkeyCueEnabled: boolean
   theme: ThemeMode
   language: LanguageCode
-  /** Interface size, text and layout together; 1 is normal. */
-  uiScale: number
+  /** Text size relative to normal (1); only text grows, not the layout. */
+  textScale: number
   minimizeToTray: boolean
   closeBehavior: CloseBehavior
   showPadWaveforms: boolean

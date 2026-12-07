@@ -108,7 +108,7 @@ export function OnboardingWizard() {
             type="button"
             onClick={() => void updateSettings({ language: settings.language === 'zh-CN' ? 'en-US' : 'zh-CN' }, true)}
             title={t.switchLanguage}
-            className="btn btn-ghost h-7 !px-2 text-[12px]"
+            className="btn btn-ghost h-7 !px-2 text-(length:--fs-12)"
           >
             <Languages className="w-3.5 h-3.5" />
             <span>{settings.language === 'zh-CN' ? '中文' : 'EN'}</span>
@@ -154,7 +154,7 @@ export function OnboardingWizard() {
               className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer group rounded-md"
             >
               <span
-                className={`w-5 h-5 rounded-full text-[11px] tnum flex items-center justify-center shrink-0 transition-colors ${
+                className={`w-5 h-5 rounded-full text-(length:--fs-11) tnum flex items-center justify-center shrink-0 transition-colors ${
                   current
                     ? 'bg-[var(--accent-strong)] text-white'
                     : done
@@ -164,7 +164,7 @@ export function OnboardingWizard() {
               >
                 {done ? <Check className="w-3 h-3" /> : n}
               </span>
-              <span className={`text-[12.5px] truncate ${current ? 'text-primary font-medium' : 'text-muted group-hover:text-secondary'}`}>
+              <span className={`text-(length:--fs-12-5) truncate ${current ? 'text-primary font-medium' : 'text-muted group-hover:text-secondary'}`}>
                 {label}
               </span>
               {n < steps.length && (
@@ -177,10 +177,10 @@ export function OnboardingWizard() {
 
       <div key={step} className="px-5 pt-5 pb-5 min-h-[300px] animate-panel-in">
         <div className="mb-4">
-          <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-primary [font-family:var(--font-display)]">
+          <h3 className="text-(length:--fs-17) font-semibold tracking-[-0.01em] text-primary [font-family:var(--font-display)]">
             {t.stepIntros[step - 1][0]}
           </h3>
-          <p className="mt-1 text-[12.5px] leading-relaxed text-secondary max-w-[56ch]">{t.stepIntros[step - 1][1]}</p>
+          <p className="mt-1 text-(length:--fs-12-5) leading-relaxed text-secondary max-w-[56ch]">{t.stepIntros[step - 1][1]}</p>
         </div>
         {step === 1 &&
           (hasAnyVirtual ? (
@@ -211,7 +211,7 @@ export function OnboardingWizard() {
               <StatusNote tone="warn">{t.noVirtualDevice}</StatusNote>
               <DriverInstaller />
               <div className="flex items-center justify-between gap-3 pt-1">
-                <p className="text-[12px] text-muted">{t.onboardingRebootHint}</p>
+                <p className="text-(length:--fs-12) text-muted">{t.onboardingRebootHint}</p>
                 <button
                   type="button"
                   onClick={() => void refreshDevices().then(() => showToast(t.devicesRefreshed))}
@@ -250,7 +250,7 @@ export function OnboardingWizard() {
             <Row label={<span className="text-muted">{t.speakToTest}</span>}>
               <VuMeterCanvas channel="mic" width={180} height={6} />
             </Row>
-            <p className="text-[11.5px] text-muted pt-0.5">{t.onboardingMicNoEchoNote}</p>
+            <p className="text-(length:--fs-11-5) text-muted pt-0.5">{t.onboardingMicNoEchoNote}</p>
 
             <div className="h-px bg-[var(--border-subtle)] !my-3" />
 
@@ -284,7 +284,7 @@ export function OnboardingWizard() {
                 onChange={(monitorVolume) => void updateSettings({ monitorVolume })}
                 className="w-32"
               />
-              <span className="w-10 text-right text-[12px] tnum text-secondary">{Math.round(settings.monitorVolume * 100)}%</span>
+              <span className="w-10 text-right text-(length:--fs-12) tnum text-secondary">{Math.round(settings.monitorVolume * 100)}%</span>
               <button type="button" onClick={() => void callSafe(api.playMonitorTestTone())} className="btn btn-outline h-7">
                 {t.testTone}
               </button>
@@ -303,8 +303,8 @@ export function OnboardingWizard() {
 
             <div className="rounded-lg border border-subtle bg-inset px-3.5 py-2.5 space-y-2">
               <div>
-                <div className="text-[12.5px] font-medium text-primary">{t.ttsPacks}</div>
-                <div className="text-[11.5px] text-muted">{t.ttsPacksHint}</div>
+                <div className="text-(length:--fs-12-5) font-medium text-primary">{t.ttsPacks}</div>
+                <div className="text-(length:--fs-11-5) text-muted">{t.ttsPacksHint}</div>
               </div>
               {(['aishell3', 'kokoro'] as const).map((id) => {
                 const pack = neuralPacks.find((p) => p.id === id)
@@ -321,11 +321,11 @@ export function OnboardingWizard() {
                 return (
                   <div key={id} className="flex items-center gap-3 pt-1 border-t border-subtle">
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] text-primary flex items-center gap-2">
+                      <div className="text-(length:--fs-12-5) text-primary flex items-center gap-2">
                         <span>{name}</span>
-                        {pack?.installed && <span className="text-[11.5px] text-success">{t.ttsInstalled}</span>}
+                        {pack?.installed && <span className="text-(length:--fs-11-5) text-success">{t.ttsInstalled}</span>}
                       </div>
-                      <div className="text-[11.5px] text-muted leading-snug">{desc}</div>
+                      <div className="text-(length:--fs-11-5) text-muted leading-snug">{desc}</div>
                       {status && (
                         <div className="mt-1 flex items-center gap-2">
                           <span className="h-1 w-36 rounded-full bg-[var(--border-strong)] overflow-hidden">
@@ -334,10 +334,10 @@ export function OnboardingWizard() {
                               style={{ width: `${Math.max(3, ratio * 100)}%` }}
                             />
                           </span>
-                          <span className="text-[11px] text-muted tnum">{status}</span>
+                          <span className="text-(length:--fs-11) text-muted tnum">{status}</span>
                         </div>
                       )}
-                      {pack?.error && <div className="mt-1 text-[11.5px] text-danger leading-snug">{pack.error}</div>}
+                      {pack?.error && <div className="mt-1 text-(length:--fs-11-5) text-danger leading-snug">{pack.error}</div>}
                     </div>
                     {pack?.busy ? (
                       <button
@@ -377,7 +377,7 @@ export function OnboardingWizard() {
                 onBlur={commitMirror}
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                 placeholder={t.onboardingMirrorPlaceholder}
-                className="field h-8 flex-1 text-[12px] select-text"
+                className="field h-8 flex-1 text-(length:--fs-12) select-text"
               />
               {mirrorDraft && (
                 <button

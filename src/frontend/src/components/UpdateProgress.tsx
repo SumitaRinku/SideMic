@@ -48,7 +48,7 @@ export function UpdateProgress({ state }: { state: UpdateState }) {
           style={{ width: `${Math.max(2, ratio * 100)}%` }}
         />
       </div>
-      <div className="flex items-center justify-between gap-3 text-[11.5px] tnum text-muted">
+      <div className="flex items-center justify-between gap-3 text-(length:--fs-11-5) tnum text-muted">
         <span className="truncate">{detail}</span>
         <span className="text-secondary shrink-0">{Math.round(ratio * 100)}%</span>
       </div>

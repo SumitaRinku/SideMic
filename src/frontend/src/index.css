@@ -166,10 +166,33 @@
     background-color: var(--bg-app);
   }
 
+  /*
+   * Type scale. Every size in the app is one of these, so the text size setting can grow text
+   * without growing the layout around it. --type-scale is set from settings at startup (the main
+   * window's "Normal" is a little larger than 1); the phone remote keeps 1.
+   */
+  :root {
+    --type-scale: 1;
+    --fs-10: calc(10px * var(--type-scale));
+    --fs-10-5: calc(10.5px * var(--type-scale));
+    --fs-11: calc(11px * var(--type-scale));
+    --fs-11-5: calc(11.5px * var(--type-scale));
+    --fs-12: calc(12px * var(--type-scale));
+    --fs-12-5: calc(12.5px * var(--type-scale));
+    --fs-13: calc(13px * var(--type-scale));
+    --fs-13-5: calc(13.5px * var(--type-scale));
+    --fs-14: calc(14px * var(--type-scale));
+    --fs-15: calc(15px * var(--type-scale));
+    --fs-16: calc(16px * var(--type-scale));
+    --fs-17: calc(17px * var(--type-scale));
+    --fs-18: calc(18px * var(--type-scale));
+    --fs-20: calc(20px * var(--type-scale));
+  }
+
   body {
     color: var(--text-primary);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--fs-13);
     margin: 0;
     padding: 0;
     -webkit-font-smoothing: antialiased;
@@ -209,7 +232,7 @@
     height: 30px;
     padding: 0 12px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: var(--fs-12-5);
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
@@ -270,7 +293,7 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-strong);
     color: var(--text-primary);
-    font-size: 12.5px;
+    font-size: var(--fs-12-5);
     outline: none;
     transition: border-color 0.12s ease, box-shadow 0.12s ease;
     box-shadow: var(--shadow-card);
@@ -333,7 +356,7 @@
     height: 24px;
     padding: 0 9px;
     border-radius: 6px;
-    font-size: 12px;
+    font-size: var(--fs-12);
     font-weight: 500;
     color: var(--text-secondary);
     display: inline-flex;
@@ -360,7 +383,7 @@
     padding: 0 6px;
     border-radius: 5px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--fs-10-5);
     font-weight: 500;
     letter-spacing: 0.01em;
     color: var(--text-secondary);
@@ -378,17 +401,20 @@
   }
 
   .section-label {
-    font-size: 11.5px;
+    font-size: var(--fs-11-5);
     font-weight: 600;
     color: var(--text-muted);
   }
 
   /*
-   * Sampler pad. Idle it is matte rubber; while its sound plays it is lit from underneath in the
-   * sound's own colour (--pad-color), the way a hardware pad's backlight shows what is sounding.
+   * Sampler pad. Idle it is matte rubber with its category's colour on a strip at the left edge;
+   * while its sound plays it is lit from underneath in that colour (--pad-color). What says
+   * "playing" does not depend on the colour: the red tally lamp, the stop button and an outline in
+   * --pad-ink, the colour pulled towards the text colour so it stands out on either theme.
    */
   .pad {
     --pad-color: var(--accent);
+    --pad-ink: color-mix(in srgb, var(--pad-color) 55%, var(--text-primary));
     position: relative;
     isolation: isolate;
     background: linear-gradient(var(--pad-top), var(--pad-bottom));
@@ -417,14 +443,24 @@
     box-shadow: inset 0 1px 0 var(--pad-lip);
   }
   .pad[data-playing="true"] {
-    border-color: color-mix(in srgb, var(--pad-color) 65%, transparent);
+    border-color: var(--pad-ink);
     box-shadow:
       inset 0 1px 0 var(--pad-lip),
-      0 0 0 1px color-mix(in srgb, var(--pad-color) 18%, transparent),
+      inset 0 0 0 1px var(--pad-ink),
       0 6px 22px -8px color-mix(in srgb, var(--pad-color) calc(var(--pad-glow) * 300%), transparent);
   }
   .pad[data-playing="true"]::before { opacity: var(--pad-glow-on, 1); }
-  .pad[data-fading="true"] { border-color: color-mix(in srgb, var(--pad-color) 30%, transparent); }
+  .pad[data-fading="true"] { border-color: color-mix(in srgb, var(--pad-ink) 45%, transparent); }
+  .pad-strip {
+    position: absolute;
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 3px;
+    border-radius: 0 9999px 9999px 0;
+    background: var(--pad-color);
+    pointer-events: none;
+  }
   .pad[data-fading="true"]::before { opacity: 0.35; transition-duration: 0.6s; }
   .pad-hit {
     position: absolute;
@@ -456,7 +492,7 @@
     height: 20px;
     padding: 0 6px;
     border-radius: 6px;
-    font-size: 11px;
+    font-size: var(--fs-11);
     font-weight: 500;
     white-space: nowrap;
     border: 1px solid var(--border-subtle);

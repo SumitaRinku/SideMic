@@ -141,7 +141,7 @@ export function TtsBar() {
           className="field flex-1 min-w-0 h-8 select-text"
         />
         {text.length >= 400 && (
-          <span className={`text-[11px] tnum shrink-0 ${text.length >= 490 ? 'text-warning' : 'text-muted'}`}>
+          <span className={`text-(length:--fs-11) tnum shrink-0 ${text.length >= 490 ? 'text-warning' : 'text-muted'}`}>
             {text.length}/500
           </span>
         )}
@@ -184,11 +184,11 @@ export function TtsBar() {
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-      {slow && <div className="text-[12px] text-muted">{t.ttsFirstLineSlow}</div>}
+      {slow && <div className="text-(length:--fs-12) text-muted">{t.ttsFirstLineSlow}</div>}
       {recent.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
           {recent.map((line) => (
-            <span key={line} className="group shrink-0 flex items-center h-6 rounded-md border border-subtle text-[12px] text-secondary transition-colors hover:border-strong">
+            <span key={line} className="group shrink-0 flex items-center h-6 rounded-md border border-subtle text-(length:--fs-12) text-secondary transition-colors hover:border-strong">
               <button
                 type="button"
                 onClick={() => void speak(line)}

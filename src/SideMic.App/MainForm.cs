@@ -206,9 +206,9 @@ public sealed class MainForm : Form, IWindowHost
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.Settings.AreDevToolsEnabled = !string.IsNullOrWhiteSpace(_devUrl);
-        // Size is a setting (Settings › General, Ctrl +/−/0), so Ctrl+wheel and pinch don't drift away from it.
+        // Text size is a setting (Settings › General, Ctrl +/−/0); browser zoom (Ctrl+wheel, pinch) would scale the
+        // whole layout and knock the embedded browser out of place.
         core.Settings.IsZoomControlEnabled = false;
-        if (_bridge is not null) SetUiScale(_bridge.CurrentSettings.UiScale);
         _webView.DefaultBackgroundColor = Color.FromArgb(13, 15, 18);
 
         core.WebMessageReceived += OnWebMessageReceived;
@@ -415,8 +415,6 @@ public sealed class MainForm : Form, IWindowHost
     private const int LogicalMinWidth = 960;
     private const int LogicalMinHeight = 600;
 
-    private double _uiScale = 1.0;
-
     private void ApplyDpiAwareSizing(bool initial)
     {
         // Never read Handle while constructing: that creates the window early at the default 300x300 size,
@@ -424,9 +422,8 @@ public sealed class MainForm : Form, IWindowHost
         // CenterScreen itself picks the monitor under the mouse, so size for that one.
         var screen = IsHandleCreated ? Screen.FromHandle(Handle) : Screen.FromPoint(Cursor.Position);
         var workArea = screen.WorkingArea;
-        // A larger interface size needs a larger window to keep the same room for the layout.
-        int minW = Math.Min(LogicalToDeviceUnits((int)(LogicalMinWidth * _uiScale)), workArea.Width);
-        int minH = Math.Min(LogicalToDeviceUnits((int)(LogicalMinHeight * _uiScale)), workArea.Height);
+        int minW = Math.Min(LogicalToDeviceUnits(LogicalMinWidth), workArea.Width);
+        int minH = Math.Min(LogicalToDeviceUnits(LogicalMinHeight), workArea.Height);
         MinimumSize = new Size(minW, minH);
 
         if (initial)
@@ -618,16 +615,6 @@ public sealed class MainForm : Form, IWindowHost
     public void CloseBrowser() => _browser?.Close();
 
     public void SetBrowserViewport(BrowserViewport viewport) => _browser?.SetViewport(viewport);
-
-    public void SetUiScale(double scale)
-    {
-        if (IsDisposed) return;
-        // The page reports the embedded browser's box again on the resize this causes, and that box is mapped
-        // through ZoomFactor, so the browser stays aligned.
-        _uiScale = AppSettings.ClampUiScale(scale);
-        _webView.ZoomFactor = _uiScale;
-        ApplyDpiAwareSizing(initial: false);
-    }
 
     public void NavigateBrowser(string input)
     {

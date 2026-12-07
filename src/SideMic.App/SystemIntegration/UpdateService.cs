@@ -142,11 +142,11 @@ public sealed class UpdateService
     private static string Describe(Exception ex) => ex switch
     {
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
-            => BackendText.L("GitHub 暂时限制了访问频率，请稍后再试。", "GitHub is rate-limiting requests. Try again later."),
+            => BackendText.L("GitHub 暂时限制了访问频率，请稍后再试。", "GitHub is rate-limiting requests; try again later."),
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
-            => BackendText.L("暂未找到更新信息，请稍后再试。", "No update information found yet. Try again later."),
+            => BackendText.L("暂未找到更新信息，请稍后再试。", "No update information yet; try again later."),
         HttpRequestException or TaskCanceledException
-            => BackendText.L("无法连接 GitHub，请检查网络或代理后重试。", "Can't reach GitHub. Check your network or proxy and try again."),
+            => BackendText.L("无法连接 GitHub，请检查网络或代理后重试。", "Can't reach GitHub; check your network or proxy and retry."),
         _ => ex.Message
     };
 

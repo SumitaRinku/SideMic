@@ -162,7 +162,7 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
 export function MeterScale({ width = 184 }: { width?: number }) {
   const marks = [-48, -36, -24, -12, -6, 0]
   return (
-    <div className="relative h-3 text-[10.5px] text-muted tnum leading-none" style={{ width }}>
+    <div className="relative h-3 text-(length:--fs-10-5) text-muted tnum leading-none" style={{ width }}>
       {marks.map((db) => {
         const x = dbToMeterX(db) * width
         return (

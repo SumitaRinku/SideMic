@@ -31,7 +31,7 @@ import { LibrarySettings } from './LibrarySettings'
 import { RemoteSettings } from './RemoteSettings'
 import { TtsSettings } from './TtsSettings'
 import { openExternal } from '../lib/openExternal'
-import { nearestUiScale, UI_SCALES } from '../lib/uiScale'
+import { nearestTextScale, TEXT_SCALES } from '../lib/textScale'
 import { VbCableCredit } from './DevicePieces'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
@@ -62,7 +62,6 @@ export function SettingsModal() {
   const settings = useSideMicStore((s) => s.settings)
   const clips = useSideMicStore((s) => s.clips)
   const categories = useSideMicStore((s) => s.categories)
-  const ffmpegAvailable = useSideMicStore((s) => s.ffmpegAvailable)
   const isElevated = useSideMicStore((s) => s.isElevated)
   const updateSettings = useSideMicStore((s) => s.updateSettings)
   const updateCategory = useSideMicStore((s) => s.updateCategory)
@@ -106,7 +105,7 @@ export function SettingsModal() {
             type="button"
             onClick={() => setPage(id)}
             aria-current={page === id ? 'page' : undefined}
-            className={`h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-left cursor-pointer transition-colors ${
+            className={`h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) text-left cursor-pointer transition-colors ${
               page === id ? 'bg-[var(--bg-hover)] text-primary font-medium' : 'text-secondary hover-surface'
             }`}
           >
@@ -161,18 +160,18 @@ export function SettingsModal() {
                   </button>
                 </div>
               </Row>
-              <Row label={t.fontSizeLabel} hint={<span className="block max-w-[34ch]">{t.fontSizeHint}</span>}>
+              <Row label={t.fontSizeLabel} help={t.fontSizeHelp}>
                 <div className="seg" role="radiogroup" aria-label={t.fontSizeLabel}>
-                  {UI_SCALES.map((scale, i) => (
+                  {TEXT_SCALES.map((scale, i) => (
                     <button
                       key={scale}
                       type="button"
                       role="radio"
-                      aria-checked={nearestUiScale(settings.uiScale) === scale}
-                      data-active={nearestUiScale(settings.uiScale) === scale}
+                      aria-checked={nearestTextScale(settings.textScale) === scale}
+                      data-active={nearestTextScale(settings.textScale) === scale}
                       title={`${Math.round(scale * 100)}%`}
                       aria-label={`${t.fontSizes[i]} ${Math.round(scale * 100)}%`}
-                      onClick={() => void updateSettings({ uiScale: scale }, true)}
+                      onClick={() => void updateSettings({ textScale: scale }, true)}
                       className="seg-item min-w-[42px] justify-center"
                     >
                       {t.fontSizes[i]}
@@ -209,7 +208,7 @@ export function SettingsModal() {
               <Row label={t.launchOnStartup}>
                 <Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => void updateSettings({ launchOnStartup }, true)} />
               </Row>
-              <Row label={t.ffmpeg} hint={ffmpegAvailable ? undefined : t.onboardingFfmpegDesc}>
+              <Row label={t.ffmpeg} help={t.ffmpegHelp}>
                 <FfmpegInstaller compact />
               </Row>
               <div className="pt-1">
@@ -219,7 +218,7 @@ export function SettingsModal() {
                     setShow(false)
                     setShowOnboardingWizard(true)
                   }}
-                  className="text-[12px] text-accent hover:underline cursor-pointer"
+                  className="text-(length:--fs-12) text-accent hover:underline cursor-pointer"
                 >
                   {t.runSetup}
                 </button>
@@ -266,7 +265,7 @@ export function SettingsModal() {
                   </button>
                 </div>
               </Row>
-              <Row label={t.hkMicPtt} hint={t.hkMicPttHint}>
+              <Row label={t.hkMicPtt} help={t.hkMicPttHelp}>
                 <HotkeyInput
                   value={settings.micPushToTalkHotkey}
                   conflictLabel={hkConflict('micPushToTalkHotkey')}
@@ -277,7 +276,7 @@ export function SettingsModal() {
                 <>
                   <SliderRow
                     label={t.micPttRelease}
-                    hint={t.micPttReleaseHint}
+                    help={t.micPttReleaseHelp}
                     value={settings.micPushToTalkReleaseMs}
                     min={0}
                     max={500}
@@ -285,7 +284,7 @@ export function SettingsModal() {
                     format={(v) => `${v} ms`}
                     onChange={(micPushToTalkReleaseMs) => void updateSettings({ micPushToTalkReleaseMs }, true)}
                   />
-                  <Row label={t.micPttCue} hint={t.micPttCueHint}>
+                  <Row label={t.micPttCue} help={t.micPttCueHelp}>
                     <Toggle
                       checked={settings.micPushToTalkCueEnabled}
                       onChange={(micPushToTalkCueEnabled) => void updateSettings({ micPushToTalkCueEnabled }, true)}
@@ -314,39 +313,39 @@ export function SettingsModal() {
                   onChange={(previousCategoryHotkey) => void updateSettings({ previousCategoryHotkey }, true)}
                 />
               </Row>
-              <Row label={t.hkPlayRandom} hint={t.hkPlayRandomHint}>
+              <Row label={t.hkPlayRandom}>
                 <HotkeyInput
                   value={settings.playRandomHotkey}
                   conflictLabel={hkConflict('playRandomHotkey')}
                   onChange={(playRandomHotkey) => void updateSettings({ playRandomHotkey }, true)}
                 />
               </Row>
-              <Row label={t.ttsHotkey} hint={t.ttsHotkeyHint}>
+              <Row label={t.ttsHotkey} help={t.ttsHotkeyHelp}>
                 <HotkeyInput
                   value={settings.ttsHotkey}
                   conflictLabel={hkConflict('ttsHotkey')}
                   onChange={(ttsHotkey) => void updateSettings({ ttsHotkey }, true)}
                 />
               </Row>
-              <Row label={t.scopeHotkeys} hint={t.scopeHotkeysHint}>
+              <Row label={t.scopeHotkeys} help={t.scopeHotkeysHelp}>
                 <Toggle
                   checked={settings.scopeHotkeysToCategory}
                   onChange={(scopeHotkeysToCategory) => void updateSettings({ scopeHotkeysToCategory }, true)}
                 />
               </Row>
-              <Row label={t.randomizeSharedHotkeys} hint={t.randomizeSharedHotkeysHint}>
+              <Row label={t.randomizeSharedHotkeys} help={t.randomizeSharedHotkeysHelp}>
                 <Toggle
                   checked={settings.randomizeSharedHotkeys}
                   onChange={(randomizeSharedHotkeys) => void updateSettings({ randomizeSharedHotkeys }, true)}
                 />
               </Row>
-              <Row label={t.hotkeyOverlay} hint={t.hotkeyOverlayHint}>
+              <Row label={t.hotkeyOverlay}>
                 <Toggle
                   checked={settings.hotkeyOverlayEnabled}
                   onChange={(hotkeyOverlayEnabled) => void updateSettings({ hotkeyOverlayEnabled }, true)}
                 />
               </Row>
-              <Row label={t.hotkeyCue} hint={t.hotkeyCueHint}>
+              <Row label={t.hotkeyCue} help={t.hotkeyCueHelp}>
                 <Toggle
                   checked={settings.hotkeyCueEnabled}
                   onChange={(hotkeyCueEnabled) => void updateSettings({ hotkeyCueEnabled }, true)}
@@ -356,7 +355,6 @@ export function SettingsModal() {
 
             {categories.length > 0 && (
               <Section title={t.categoryHotkeys}>
-                <p className="text-[12px] text-muted leading-snug pb-1.5">{t.categoryHotkeysHint}</p>
                 {categories.map((cat) => (
                   <Row
                     key={cat.id}
@@ -380,7 +378,7 @@ export function SettingsModal() {
             <Section title={t.adminPrivilege}>
               <Row label={isElevated ? t.adminRunning : t.adminHint}>
                 {isElevated ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-success">
+                  <span className="inline-flex items-center gap-1.5 text-(length:--fs-12) text-success">
                     <Shield className="w-3.5 h-3.5" />
                     <span>OK</span>
                   </span>
@@ -454,7 +452,7 @@ export function SettingsModal() {
                   />
                   <SliderRow
                     label={t.duckingThreshold}
-                    hint={t.duckingThresholdHint}
+                    help={t.duckingThresholdHelp}
                     value={settings.duckingThresholdDb}
                     min={-55}
                     max={-20}
@@ -528,23 +526,23 @@ export function SettingsModal() {
                 <SideMicLogo className="w-14 h-14 shrink-0 drop-shadow-[0_6px_14px_rgba(234,88,12,0.28)]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-[18px] font-semibold tracking-tight text-primary leading-none">SideMic</h3>
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-elevated border border-strong text-secondary tnum">
+                    <h3 className="text-(length:--fs-18) font-semibold tracking-tight text-primary leading-none">SideMic</h3>
+                    <span className="font-mono text-(length:--fs-11) px-2 py-0.5 rounded-full bg-elevated border border-strong text-secondary tnum">
                       {updateState.currentVersion ? `v${updateState.currentVersion}` : 'dev'}
                     </span>
                   </div>
-                  <p className="text-[12.5px] text-secondary mt-1.5 leading-snug">{t.aboutTagline}</p>
+                  <p className="text-(length:--fs-12-5) text-secondary mt-1.5 leading-snug">{t.aboutTagline}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => openExternal(REPO_URL)} className="btn btn-outline h-7 px-2.5 text-[12px]">
+                    <button type="button" onClick={() => openExternal(REPO_URL)} className="btn btn-outline h-7 px-2.5 text-(length:--fs-12)">
                       <GitHubIcon className="w-3.5 h-3.5" />
                       <span>{t.openGithub}</span>
                       <ExternalLink className="w-3 h-3 text-muted" />
                     </button>
-                    <button type="button" onClick={() => openExternal(RELEASES_URL)} className="btn btn-outline h-7 px-2.5 text-[12px]">
+                    <button type="button" onClick={() => openExternal(RELEASES_URL)} className="btn btn-outline h-7 px-2.5 text-(length:--fs-12)">
                       <Tag className="w-3.5 h-3.5 text-secondary" />
                       <span>{t.releaseNotes}</span>
                     </button>
-                    <button type="button" onClick={() => openExternal(ISSUES_URL)} className="btn btn-ghost h-7 px-2.5 text-[12px]">
+                    <button type="button" onClick={() => openExternal(ISSUES_URL)} className="btn btn-ghost h-7 px-2.5 text-(length:--fs-12)">
                       <Bug className="w-3.5 h-3.5" />
                       <span>{t.reportIssue}</span>
                     </button>
@@ -596,7 +594,7 @@ export function SettingsModal() {
                   <button
                     type="button"
                     onClick={() => openExternal(REPO_URL)}
-                    className="inline-flex items-center gap-1 font-mono text-[12px] text-accent hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 font-mono text-(length:--fs-12) text-accent hover:underline cursor-pointer"
                   >
                     <span>github.com/SumitaRinku/SideMic</span>
                     <ExternalLink className="w-3 h-3" />
@@ -615,7 +613,7 @@ export function SettingsModal() {
                 <button
                   type="button"
                   onClick={() => openExternal(LICENSE_URL)}
-                  className="inline-flex items-center gap-1 text-[12px] text-secondary hover:text-primary hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-(length:--fs-12) text-secondary hover:text-primary hover:underline cursor-pointer"
                 >
                   <Scale className="w-3.5 h-3.5" />
                   <span>{t.viewLicense}</span>
@@ -624,7 +622,7 @@ export function SettingsModal() {
               <Row label={t.virtualCableLabel} hint={<span className="block max-w-[40ch]">{t.vbCableCredit}</span>}>
                 <VbCableCredit linkOnly />
               </Row>
-              <div className="pt-2.5 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-[11.5px] text-muted">
+              <div className="pt-2.5 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-(length:--fs-11-5) text-muted">
                 <span>Copyright © 2026 SumitaRinku</span>
               </div>
             </Section>

@@ -258,7 +258,7 @@ public sealed class RemoteControlServer : IDisposable
             {
                 return Text(403, BackendText.L("请用 SideMic「设置 › 手机遥控」里的二维码或完整地址打开。", "Open using the QR code or full link in SideMic Settings > Phone remote."));
             }
-            return Asset("remote.html") ?? Text(404, BackendText.L("remote.html 未找到，请重新构建前端。", "remote.html not found. Please rebuild the frontend."));
+            return Asset("remote.html") ?? Text(404, BackendText.L("remote.html 未找到，请重新构建前端。", "remote.html not found; rebuild the frontend."));
         }
 
         // Script and style bundles are the same for everyone; they carry no data.

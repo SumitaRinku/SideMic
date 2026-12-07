@@ -87,24 +87,24 @@ export function RemoteSettings() {
       <Section
         title={t.remote}
         action={
-          <span className="flex items-center gap-1.5 text-[12px] text-muted tnum">
+          <span className="flex items-center gap-1.5 text-(length:--fs-12) text-muted tnum">
             <span className={`w-2 h-2 rounded-full ${dot}`} />
             {status.text}
           </span>
         }
       >
-        <Row label={t.remoteEnable} hint={settings.remoteEnabled ? undefined : t.remoteHint}>
+        <Row label={t.remoteEnable}>
           <Toggle checked={settings.remoteEnabled} onChange={(remoteEnabled) => void updateSettings({ remoteEnabled }, true)} />
         </Row>
 
         {settings.remoteEnabled && (
           <>
             {remote.error ? (
-              <p className="text-[12px] text-danger py-1">{remote.error}</p>
+              <p className="text-(length:--fs-12) text-danger py-1">{remote.error}</p>
             ) : !remote.running ? (
-              <p className="text-[12px] text-muted py-1">{t.remoteStarting}</p>
+              <p className="text-(length:--fs-12) text-muted py-1">{t.remoteStarting}</p>
             ) : remote.urls.length === 0 ? (
-              <p className="text-[12px] text-warning py-1">{t.remoteNoNetwork}</p>
+              <p className="text-(length:--fs-12) text-warning py-1">{t.remoteNoNetwork}</p>
             ) : (
               <div className="flex gap-4 py-2">
                 <div
@@ -114,14 +114,14 @@ export function RemoteSettings() {
                   aria-label={t.remoteScan}
                 />
                 <div className="min-w-0 flex-1 flex flex-col gap-2">
-                  <p className="text-[12.5px] text-primary">{t.remoteScan}</p>
-                  <p className="text-[11.5px] text-muted leading-relaxed">{t.remoteHint}</p>
+                  <p className="text-(length:--fs-12-5) text-primary">{t.remoteScan}</p>
+                  <p className="text-(length:--fs-11-5) text-muted leading-relaxed">{t.remoteHint}</p>
                   <button type="button" onClick={() => void copy(primaryUrl)} className="btn btn-outline h-7 self-start">
                     <Copy className="w-3.5 h-3.5" />
                     <span>{t.remoteCopy}</span>
                   </button>
                   {remote.urls.length > 1 && (
-                    <div className="text-[11.5px] text-muted space-y-0.5">
+                    <div className="text-(length:--fs-11-5) text-muted space-y-0.5">
                       <div>{t.remoteOtherAddresses}</div>
                       {remote.urls.map((u, idx) => (
                         <button
@@ -152,7 +152,7 @@ export function RemoteSettings() {
                 className="field w-[88px] h-8 tnum"
               />
             </Row>
-            <Row label={t.remoteRegenerate} hint={t.remoteRegenerateHint}>
+            <Row label={t.remoteRegenerate} help={t.remoteRegenerateHelp}>
               <button type="button" onClick={() => void regenerate()} className="btn btn-outline">
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>{t.remoteRegenerate}</span>
@@ -174,7 +174,7 @@ function DevicesSection({ t }: { t: T }) {
 
   return (
     <Section title={t.remoteDevices}>
-      <Row label={t.remoteBlockNew} hint={t.remoteBlockNewHint}>
+      <Row label={t.remoteBlockNew} help={t.remoteBlockNewHelp}>
         <Toggle checked={state.blockNew} onChange={(v) => void run(() => api.remoteSetBlockNew(v))} />
       </Row>
 
@@ -182,8 +182,8 @@ function DevicesSection({ t }: { t: T }) {
         <div key={p.id} className="my-1 px-3 py-2 rounded-lg border border-[var(--accent)] bg-[var(--bg-hover)] flex items-center gap-3">
           <Smartphone className="w-4 h-4 text-accent shrink-0" />
           <div className="min-w-0 flex-1">
-            <div className="text-[13px] text-primary truncate">{p.name}</div>
-            <div className="text-[12px] text-muted tnum">{t.remoteAsks(p.ip)}</div>
+            <div className="text-(length:--fs-13) text-primary truncate">{p.name}</div>
+            <div className="text-(length:--fs-12) text-muted tnum">{t.remoteAsks(p.ip)}</div>
           </div>
           <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline h-7">
             {t.remoteDeny}
@@ -195,7 +195,7 @@ function DevicesSection({ t }: { t: T }) {
       ))}
 
       {state.devices.length === 0 && state.pending.length === 0 ? (
-        <p className="text-[12px] text-muted py-1">{t.remoteNoDevices}</p>
+        <p className="text-(length:--fs-12) text-muted py-1">{t.remoteNoDevices}</p>
       ) : (
         state.devices.map((d) => <DeviceRow key={d.id} device={d} t={t} language={language} />)
       )}
@@ -246,9 +246,9 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
             className="field h-7 w-full max-w-[240px] select-text"
           />
         ) : (
-          <div className={`text-[13px] truncate ${device.blocked ? 'text-muted line-through' : 'text-primary'}`}>{device.name}</div>
+          <div className={`text-(length:--fs-13) truncate ${device.blocked ? 'text-muted line-through' : 'text-primary'}`}>{device.name}</div>
         )}
-        <div className="text-[12px] text-muted truncate tnum">{status}</div>
+        <div className="text-(length:--fs-12) text-muted truncate tnum">{status}</div>
       </div>
       <button type="button" onClick={() => setEditing(true)} title={t.ttsRename} className="icon-btn">
         <Pencil className="w-3.5 h-3.5" />

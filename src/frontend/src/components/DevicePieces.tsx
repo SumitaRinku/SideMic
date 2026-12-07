@@ -55,10 +55,10 @@ export function VirtualMicPicker() {
               {selected && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />}
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-[12.5px] text-primary truncate">{pair.captureDevice.friendlyName}</span>
-              {pair.family && <span className="block text-[11px] text-muted truncate">{pair.family}</span>}
+              <span className="block text-(length:--fs-12-5) text-primary truncate">{pair.captureDevice.friendlyName}</span>
+              {pair.family && <span className="block text-(length:--fs-11) text-muted truncate">{pair.family}</span>}
             </span>
-            <span className="flex items-center gap-1.5 text-[11.5px] text-muted shrink-0">
+            <span className="flex items-center gap-1.5 text-(length:--fs-11-5) text-muted shrink-0">
               <span className={`w-1.5 h-1.5 rounded-full ${pair.isHealthy ? 'bg-success' : 'bg-warning'}`} />
               {pair.isHealthy ? t.healthy : t.needsAttention}
             </span>
@@ -88,9 +88,9 @@ export function VbCableCredit({ linkOnly = false }: { linkOnly?: boolean }) {
       <ExternalLink className="w-3 h-3" />
     </button>
   )
-  if (linkOnly) return <span className="text-[12px]">{link}</span>
+  if (linkOnly) return <span className="text-(length:--fs-12)">{link}</span>
   return (
-    <p className="text-[11.5px] text-muted leading-relaxed">
+    <p className="text-(length:--fs-11-5) text-muted leading-relaxed">
       {t.vbCableCredit} {link}
     </p>
   )
@@ -135,7 +135,7 @@ export function DriverInstaller() {
 
       {driverProgress && (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[12px]">
+          <div className="flex items-center justify-between text-(length:--fs-12)">
             <span className={failed ? 'text-danger' : 'text-secondary'}>{driverProgress.message}</span>
             <span className="tnum text-muted">{driverProgress.percent}%</span>
           </div>
@@ -221,7 +221,7 @@ export function InputDeviceHint() {
 
   return (
     <div className="flex items-center justify-between gap-3 h-10 pl-3 pr-1.5 rounded-lg bg-inset">
-      <span className="text-[12px] text-secondary truncate">
+      <span className="text-(length:--fs-12) text-secondary truncate">
         {t.setInputDevice} <span className="text-primary font-medium">{active.captureDevice.friendlyName}</span>
       </span>
       <button type="button" onClick={() => void copy()} className="btn btn-ghost h-7 !px-2 shrink-0">
@@ -243,7 +243,7 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
 
   if (ffmpegAvailable) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[12px] text-success">
+      <span className="inline-flex items-center gap-1.5 text-(length:--fs-12) text-success">
         <Check className="w-3.5 h-3.5" />
         <span>{t.ffmpegFound}</span>
       </span>
@@ -254,7 +254,7 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
     return (
       <div className={`flex items-center gap-2 ${compact ? '' : 'w-full'}`}>
         <div className={compact ? 'w-32 space-y-1' : 'flex-1 min-w-0 space-y-1'}>
-          <div className="flex items-center justify-between gap-2 text-[11.5px]">
+          <div className="flex items-center justify-between gap-2 text-(length:--fs-11-5)">
             <span className="text-secondary truncate">{ffmpegProgress.message}</span>
             <span className="tnum text-muted shrink-0">{ffmpegProgress.percent}%</span>
           </div>
@@ -294,7 +294,7 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
         </button>
       </div>
       {failed && ffmpegProgress?.message && (
-        <span className="text-[11.5px] text-danger text-right max-w-[260px] leading-snug">{ffmpegProgress.message}</span>
+        <span className="text-(length:--fs-11-5) text-danger text-right max-w-[260px] leading-snug">{ffmpegProgress.message}</span>
       )}
     </div>
   )

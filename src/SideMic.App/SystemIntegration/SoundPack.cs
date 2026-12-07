@@ -126,7 +126,7 @@ public static class SoundPack
                        ?? throw new InvalidDataException(BackendText.L("音效包的 pack.json 无法读取。", "Could not read pack.json in the sound pack."));
         }
         if (manifest.Format != Format && manifest.Format != LegacyFormat) throw new InvalidDataException(BackendText.L("这不是 SideMic 音效包。", "Not a valid SideMic sound pack."));
-        if (manifest.Version > Version) throw new InvalidDataException(BackendText.L("这个音效包来自更新版本的 SideMic，请先更新。", "This sound pack was created by a newer version of SideMic. Please update first."));
+        if (manifest.Version > Version) throw new InvalidDataException(BackendText.L("这个音效包需要更新版本的 SideMic。", "This sound pack needs a newer version of SideMic."));
         if (manifest.Sounds.Count > MaxSounds) throw new InvalidDataException(BackendText.L($"音效包里的音效太多（超过 {MaxSounds} 个）。", $"Too many sounds in pack (exceeds {MaxSounds})."));
 
         long total = manifest.Sounds
@@ -135,7 +135,7 @@ public static class SoundPack
         if (total > MaxTotalBytes) throw new InvalidDataException(BackendText.L("音效包太大（解压后超过 2 GB）。", "Sound pack is too large (exceeds 2 GB uncompressed)."));
 
         string name = UniqueName(string.IsNullOrWhiteSpace(manifest.Name) ? BackendText.L("导入的音效包", "Imported Sound Pack") : manifest.Name.Trim(), existingCategoryNames);
-        var category = new Category { Name = name, Color = IsColor(manifest.Color) ? manifest.Color : "#8E9AAF" };
+        var category = new Category { Name = name, Color = IsColor(manifest.Color) ? ClipColors.MapLegacy(manifest.Color) : ClipColors.Neutral };
 
         string targetDir = Path.Combine(packsDirectory, $"{SafeFileName(name)}-{category.Id[..8]}");
         string targetRoot = Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar;
@@ -168,7 +168,10 @@ public static class SoundPack
                 Name = string.IsNullOrWhiteSpace(snd.Name) ? Path.GetFileNameWithoutExtension(fileName) : snd.Name.Trim(),
                 FilePath = dest,
                 CategoryId = category.Id,
-                Color = IsColor(snd.Color) ? snd.Color : category.Color,
+                // A sound keeps its own color only when it differs from the pack's; otherwise it follows the category.
+                Color = IsColor(snd.Color) && !string.Equals(ClipColors.MapLegacy(snd.Color), category.Color, StringComparison.OrdinalIgnoreCase)
+                    ? ClipColors.MapLegacy(snd.Color)
+                    : string.Empty,
                 GainDb = Math.Clamp(snd.GainDb, -60f, 24f),
                 TrimStartSec = Math.Max(0, snd.TrimStartSec),
                 TrimEndSec = Math.Max(0, snd.TrimEndSec),

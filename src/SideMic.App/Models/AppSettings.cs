@@ -142,14 +142,14 @@ public sealed class AppSettings
 
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "zh-CN";
-    /// <summary>Interface size: text and layout are scaled together, 1 being the normal size.</summary>
-    public double UiScale { get; set; } = 1.0;
+    /// <summary>Text size relative to normal (1). The page applies it to text only; the layout keeps its size.</summary>
+    public double TextScale { get; set; } = 1.0;
 
-    public const double MinUiScale = 0.8;
-    public const double MaxUiScale = 1.5;
+    public const double MinTextScale = 0.85;
+    public const double MaxTextScale = 1.3;
 
-    public static double ClampUiScale(double scale) =>
-        double.IsFinite(scale) && scale > 0 ? Math.Clamp(Math.Round(scale, 2), MinUiScale, MaxUiScale) : 1.0;
+    public static double ClampTextScale(double scale) =>
+        double.IsFinite(scale) && scale > 0 ? Math.Clamp(Math.Round(scale, 2), MinTextScale, MaxTextScale) : 1.0;
     public bool MinimizeToTray { get; set; } = true;
     public CloseBehavior CloseBehavior { get; set; } = CloseBehavior.Ask;
     public bool ShowPadWaveforms { get; set; } = true;

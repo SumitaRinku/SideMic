@@ -1,6 +1,7 @@
 import { memo, useId, useMemo, useRef, useState } from 'react'
 import { Check, Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
 import { useT } from '../i18n/translations'
+import { useClipColor } from '../lib/colors'
 import { formatClock, formatSec } from '../lib/format'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { ActiveVoiceState, SoundClip } from '../types/sidemic'
@@ -14,6 +15,8 @@ interface SoundPadCardProps {
   onToggleSelect?: (clipId: string, shiftKey: boolean) => void
   onContextMenu: (e: React.MouseEvent, clip: SoundClip) => void
   onReorderDrop?: (draggedClipId: string, targetClipId: string) => void
+  /** Shown on list rows and announced, when the view mixes sounds from several categories. */
+  categoryName?: string
 }
 
 const MINI_BARS = 44
@@ -91,7 +94,7 @@ function MiniWave({
               <rect x={0} y={0} width={w * progress} height={height} />
             </clipPath>
           </defs>
-          <g fill={clip.color} clipPath={`url(#${clipPathId})`}>
+          <g fill="var(--pad-ink)" clipPath={`url(#${clipPathId})`}>
             {rects}
           </g>
         </>
@@ -109,7 +112,9 @@ function SoundPadCardImpl({
   onToggleSelect,
   onContextMenu,
   onReorderDrop,
+  categoryName,
 }: SoundPadCardProps) {
+  const color = useClipColor(clip)
   const language = useSideMicStore((s) => s.settings.language)
   const playClip = useSideMicStore((s) => s.playClip)
   const releaseHoldClip = useSideMicStore((s) => s.releaseHoldClip)
@@ -189,7 +194,7 @@ function SoundPadCardImpl({
   const common = {
     role: 'button' as const,
     tabIndex: 0,
-    'aria-label': clip.hotkey ? `${clip.name}, ${clip.hotkey}` : clip.name,
+    'aria-label': [clip.name, categoryName, clip.hotkey].filter(Boolean).join(', '),
     'aria-pressed': selectMode ? selected : undefined,
     'data-playing': isActivelyPlaying,
     'data-fading': isFadingOut,
@@ -197,7 +202,7 @@ function SoundPadCardImpl({
     'data-selected': selected,
     'data-select': selectMode,
     'data-dropping': dragOver && !selected,
-    style: { '--pad-color': clip.color } as React.CSSProperties,
+    style: { '--pad-color': color } as React.CSSProperties,
     onKeyDown: handleKeyDown,
     onKeyUp: handleKeyUp,
     onBlur: () => {
@@ -236,7 +241,7 @@ function SoundPadCardImpl({
   // Overlap is the default, so only the other play modes earn a label.
   const modeInfo =
     clip.loop || clip.playMode !== 'Overlap' ? (
-      <span className="flex items-center gap-1.5 text-[11px] text-secondary whitespace-nowrap min-w-0">
+      <span className="flex items-center gap-1.5 text-(length:--fs-11) text-secondary whitespace-nowrap min-w-0">
         {clip.loop && <Repeat className="w-3 h-3 shrink-0" aria-label={t.loop} />}
         {clip.playMode !== 'Overlap' && <span className="truncate">{t.playModes[clip.playMode]}</span>}
       </span>
@@ -245,7 +250,7 @@ function SoundPadCardImpl({
   // While the sound plays the clock counts up against its length instead of only stating it.
   const elapsedSec = activeVoice ? Math.max(0, activeVoice.positionSec - activeVoice.trimStartSec) : 0
   const timeInfo = (
-    <span className="text-[11px] text-muted tnum whitespace-nowrap shrink-0">
+    <span className="text-(length:--fs-11) text-muted tnum whitespace-nowrap shrink-0">
       {isPlaying ? (
         <>
           <span className="text-primary">{formatClock(elapsedSec)}</span>/{formatClock(effectiveDur)}
@@ -305,8 +310,7 @@ function SoundPadCardImpl({
       type="button"
       onClick={() => void stopClip(clip.id)}
       title={t.stop}
-      className="w-6 h-6 rounded-md flex items-center justify-center text-white cursor-pointer shadow-sm transition-transform active:scale-90"
-      style={{ backgroundColor: clip.color }}
+      className="w-6 h-6 rounded-md flex items-center justify-center text-white bg-[var(--onair)] hover:bg-[var(--onair-hover)] cursor-pointer shadow-sm transition-transform active:scale-90"
     >
       <Square className="w-2.5 h-2.5 fill-current" />
     </button>
@@ -326,7 +330,8 @@ function SoundPadCardImpl({
 
   if (viewMode === 'list') {
     return (
-      <div {...common} className="pad group h-12 pl-2.5 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden">
+      <div {...common} className="pad group h-12 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden">
+        <span className="pad-strip" aria-hidden />
         {hitFlash}
         {selectMode && selectCheckbox}
         <button
@@ -338,20 +343,24 @@ function SoundPadCardImpl({
             else void playClip(clip.id, false)
           }}
           title={isActivelyPlaying ? t.stop : t.play}
-          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-[transform,background-color,color] active:scale-90"
-          style={
+          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-[transform,background-color,color] active:scale-90 ${
             isActivelyPlaying
-              ? { backgroundColor: clip.color, color: '#fff' }
-              : { backgroundColor: `color-mix(in srgb, ${clip.color} 16%, transparent)`, color: clip.color }
-          }
+              ? 'bg-[var(--onair)] text-white hover:bg-[var(--onair-hover)]'
+              : 'bg-[var(--bg-inset)] text-secondary hover:text-primary'
+          }`}
         >
           {isActivelyPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-3 h-3 fill-current ml-px" />}
         </button>
 
         <div className={showWaveform ? 'w-[180px] min-w-0 shrink-0' : 'flex-1 min-w-0'}>
-          <div className="text-[13px] font-medium text-primary truncate" title={clip.name}>
+          <div className="text-(length:--fs-13) font-medium text-primary truncate" title={clip.name}>
             {clip.name}
           </div>
+          {categoryName && (
+            <div className="text-(length:--fs-11) text-muted truncate leading-tight" title={categoryName}>
+              {categoryName}
+            </div>
+          )}
         </div>
 
         {showWaveform && (
@@ -383,7 +392,7 @@ function SoundPadCardImpl({
 
         {!showWaveform && isPlaying && (
           <div className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--border-subtle)] pointer-events-none">
-            <div className="h-full transition-[width] duration-75" style={{ width: `${progress * 100}%`, backgroundColor: clip.color }} />
+            <div className="h-full bg-[var(--pad-ink)] transition-[width] duration-75" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
       </div>
@@ -393,10 +402,12 @@ function SoundPadCardImpl({
   return (
     <div
       {...common}
-      className={`pad group p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
+      title={categoryName ? `${clip.name} · ${categoryName}` : undefined}
+      className={`pad group p-3 pl-3.5 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
         showWaveform ? 'h-[122px]' : 'h-[84px] justify-between gap-1'
       }`}
     >
+      <span className="pad-strip" aria-hidden />
       {hitFlash}
       {/*
         The name gets the full width; actions only appear on hover, over the end of the name.
@@ -411,14 +422,15 @@ function SoundPadCardImpl({
         {selectMode ? (
           <span className={showWaveform ? 'contents' : 'mt-0.5'}>{selectCheckbox}</span>
         ) : (
+          // The tally lamp: dark at rest, on-air red while the sound is live, the same for every sound.
           <span
             className={`led ${showWaveform ? '' : 'mt-[7px]'}`}
             data-lit={isActivelyPlaying}
-            style={{ '--led': clip.color, backgroundColor: isActivelyPlaying ? undefined : `color-mix(in srgb, ${clip.color} 70%, transparent)` } as React.CSSProperties}
+            style={{ '--led': 'var(--onair)' } as React.CSSProperties}
           />
         )}
         <span
-          className={`text-[13.5px] font-semibold text-primary leading-5 min-w-0 ${
+          className={`text-(length:--fs-13-5) font-semibold text-primary leading-5 min-w-0 ${
             showWaveform ? 'truncate' : 'line-clamp-2 break-words'
           }`}
           title={clip.name}
@@ -459,7 +471,7 @@ function SoundPadCardImpl({
 
       {!showWaveform && isPlaying && (
         <div className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--border-subtle)] pointer-events-none">
-          <div className="h-full transition-[width] duration-75" style={{ width: `${progress * 100}%`, backgroundColor: clip.color }} />
+          <div className="h-full bg-[var(--pad-ink)] transition-[width] duration-75" style={{ width: `${progress * 100}%` }} />
         </div>
       )}
     </div>

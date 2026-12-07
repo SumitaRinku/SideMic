@@ -111,7 +111,7 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-      {conflictLabel && <p className="text-[11.5px] text-warning">{t.hotkeyConflict(conflictLabel)}</p>}
+      {conflictLabel && <p className="text-(length:--fs-11-5) text-warning">{t.hotkeyConflict(conflictLabel)}</p>}
     </div>
   )
 }

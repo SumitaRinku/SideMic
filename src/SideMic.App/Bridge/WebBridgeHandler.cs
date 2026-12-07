@@ -31,8 +31,6 @@ public interface IWindowHost
     void OpenBrowser(string? url = null);
     void CloseBrowser();
     void SetBrowserViewport(BrowserViewport viewport);
-    /// <summary>Scales the whole interface (text and layout) by this factor; 1 is the normal size.</summary>
-    void SetUiScale(double scale);
     void NavigateBrowser(string input);
     void RunBrowserCommand(string command, bool? flag);
     BrowserState GetBrowserState();
@@ -129,6 +127,7 @@ public sealed class WebBridgeHandler
         _settings = _configStore.LoadSettings();
         BackendText.SetLanguage(_settings.Language);
         _library = _configStore.LoadLibrary();
+        _audioEngine.ClipColor = ResolveClipColor;
 
         AutoResolveInitialDevices();
         _audioEngine.ApplySettings(_settings);
@@ -673,7 +672,7 @@ public sealed class WebBridgeHandler
             version,
             categories = sendLibrary ? cats.OrderBy(c => c.Order).Select(c => new { c.Id, c.Name, c.Color }) : null,
             clips = sendLibrary
-                ? clips.Select(c => new { c.Id, c.Name, c.CategoryId, c.Color, c.Favorite, c.DurationSec, c.Hotkey })
+                ? clips.Select(c => new { c.Id, c.Name, c.CategoryId, Color = ClipColors.Resolve(c, cats), c.Favorite, c.DurationSec, c.Hotkey })
                 : null,
             activeVoices = _audioEngine.GetActiveVoices().Where(v => !v.IsLocalPreviewOnly && !v.IsFadingOut),
             playlist = _playlist.GetState(),
@@ -943,7 +942,7 @@ public sealed class WebBridgeHandler
                 {
                     using var dlg = new OpenFileDialog
                     {
-                        Title = BackendText.L("选择官方语音包或运行库压缩包 (.tar.bz2)", "Select Official Voice Pack or Runtime Archive (.tar.bz2)"),
+                        Title = BackendText.L("选择语音包或运行库压缩包", "Select a voice pack or runtime archive"),
                         Filter = BackendText.L(
                             "bzip2 压缩包 (*.tar.bz2)|*.tar.bz2|所有文件 (*.*)|*.*",
                             "bzip2 Archives (*.tar.bz2)|*.tar.bz2|All files (*.*)|*.*")
@@ -1017,7 +1016,7 @@ public sealed class WebBridgeHandler
                 {
                     "gpt" => (BackendText.L("选择 GPT 模型", "Select GPT Model"), BackendText.L("GPT 模型 (*.ckpt)|*.ckpt", "GPT Model (*.ckpt)|*.ckpt")),
                     "sovits" => (BackendText.L("选择 SoVITS 模型", "Select SoVITS Model"), BackendText.L("SoVITS 模型 (*.pth)|*.pth", "SoVITS Model (*.pth)|*.pth")),
-                    "audio" => (BackendText.L("选择参考音频（3～10 秒）", "Select Reference Audio (3–10 s)"), BackendText.L("音频 (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a", "Audio (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a")),
+                    "audio" => (BackendText.L("选择 3～10 秒的参考音频", "Select a 3–10 s reference clip"), BackendText.L("音频 (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a", "Audio (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a")),
                     _ => throw new ArgumentException(BackendText.L("未知的文件类型。", "Unknown file type."))
                 };
                 var tcs = new TaskCompletionSource<string?>();
@@ -1074,7 +1073,7 @@ public sealed class WebBridgeHandler
                 {
                     using var dlg = new FolderBrowserDialog
                     {
-                        Description = BackendText.L("选择 GPT-SoVITS 文件夹（有 api_v2.py 的那一层）", "Select GPT-SoVITS Folder (containing api_v2.py)"),
+                        Description = BackendText.L("选择包含 api_v2.py 的 GPT-SoVITS 文件夹", "Select the GPT-SoVITS folder that contains api_v2.py"),
                         UseDescriptionForTitle = true
                     };
                     tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.SelectedPath : null);
@@ -1413,7 +1412,7 @@ public sealed class WebBridgeHandler
                 {
                     using var dlg = new OpenFileDialog
                     {
-                        Title = BackendText.L("选择 VB-Audio Virtual Cable 驱动安装包 (.zip)", "Select VB-Audio Virtual Cable Driver Archive (.zip)"),
+                        Title = BackendText.L("选择 VB-CABLE 驱动安装包", "Select the VB-CABLE driver ZIP"),
                         Filter = BackendText.L("ZIP 压缩包 (*.zip)|*.zip", "ZIP Archives (*.zip)|*.zip")
                     };
                     tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileName : null);
@@ -1476,7 +1475,7 @@ public sealed class WebBridgeHandler
                 {
                     using var dlg = new OpenFileDialog
                     {
-                        Title = BackendText.L("选择 FFmpeg (ffmpeg.exe 或 .zip)", "Select FFmpeg (ffmpeg.exe or .zip)"),
+                        Title = BackendText.L("选择 ffmpeg.exe 或 ZIP", "Select ffmpeg.exe or a ZIP"),
                         Filter = BackendText.L(
                             "FFmpeg (ffmpeg.exe;*.zip)|ffmpeg.exe;*.zip|ZIP 压缩包 (*.zip)|*.zip|可执行文件 (*.exe)|*.exe",
                             "FFmpeg (ffmpeg.exe;*.zip)|ffmpeg.exe;*.zip|ZIP Archives (*.zip)|*.zip|Executables (*.exe)|*.exe")
@@ -1531,7 +1530,7 @@ public sealed class WebBridgeHandler
             case "library.moveDialog":
             {
                 var folder = await PickFolderAsync(
-                    BackendText.L("选择音频库的新位置（会把音频库移动到这里）", "Choose the new library location (the library moves here)"),
+                    BackendText.L("选择音频库的新位置", "Choose the new library location"),
                     _configStore.LibraryDirectory);
                 if (folder is null) return new { changed = false };
                 return await ReplaceLibraryAsync(snapshot => _configStore.MoveLibrary(snapshot, folder));
@@ -1540,7 +1539,7 @@ public sealed class WebBridgeHandler
             case "library.openDialog":
             {
                 var folder = await PickFolderAsync(
-                    BackendText.L("选择已有的 SideMic 音频库文件夹（含 library.json）", "Choose an existing SideMic library folder (with library.json)"),
+                    BackendText.L("选择已有的 SideMic 音频库文件夹", "Choose an existing SideMic library folder"),
                     _configStore.LibraryDirectory);
                 if (folder is null) return new { changed = false };
                 return await ReplaceLibraryAsync(_ => _configStore.OpenLibrary(folder));
@@ -1574,7 +1573,7 @@ public sealed class WebBridgeHandler
             case "library.relinkDialog":
             {
                 var folder = await PickFolderAsync(
-                    BackendText.L("选择存放丢失音频的文件夹（会连同子文件夹一起查找）", "Choose the folder that holds the missing audio (subfolders included)"),
+                    BackendText.L("选择存放丢失音频的文件夹", "Choose the folder with the missing audio"),
                     null);
                 if (folder is null) return new { relinked = 0, stillMissing = -1 };
                 var (relinked, stillMissing) = await Task.Run(() =>
@@ -1681,7 +1680,7 @@ public sealed class WebBridgeHandler
                         Name = spec.DisplayName,
                         FilePath = path,
                         CategoryId = "default",
-                        Color = spec.Color,
+                        Color = string.Empty, // follows its category
                         DurationSec = analysis.DurationSec,
                         TrimStartSec = 0,
                         TrimEndSec = analysis.DurationSec,
@@ -1792,8 +1791,8 @@ public sealed class WebBridgeHandler
                         if (!idSet.Contains(clip.Id)) continue;
                         if (targetCat is not null)
                         {
+                            // A sound that follows its category takes the new one's color; one the user colored keeps it.
                             clip.CategoryId = targetCat.Id;
-                            clip.Color = targetCat.Color;
                         }
                         if (parsedMode.HasValue) clip.PlayMode = parsedMode.Value;
                         if (loop.HasValue) clip.Loop = loop.Value;
@@ -1992,14 +1991,13 @@ public sealed class WebBridgeHandler
             case "categories.create":
             {
                 var name = GetRequiredString(p, "name");
-                var color = GetOptionalString(p, "color") ?? "#6366F1";
-                var cat = new Category
-                {
-                    Name = name,
-                    Color = color
-                };
+                var color = GetOptionalString(p, "color");
+                var cat = new Category { Name = name };
                 lock (_stateLock)
                 {
+                    cat.Color = string.IsNullOrWhiteSpace(color)
+                        ? ClipColors.Palette[1 + _library.Categories.Count % (ClipColors.Palette.Length - 1)]
+                        : ClipColors.MapLegacy(color);
                     cat.Order = _library.Categories.Count;
                     _library.Categories.Add(cat);
                     _configStore.SaveLibrary(_library);
@@ -2010,7 +2008,9 @@ public sealed class WebBridgeHandler
             case "categories.update":
             {
                 var cat = DeserializeRequired<Category>(p, "category");
+                List<SoundClip> followers;
                 cat.Name = cat.Name?.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(cat.Color)) cat.Color = ClipColors.Neutral;
                 if (cat.Name.Length == 0) throw new ArgumentException(BackendText.L("分类名称不能为空。", "Category name cannot be empty."));
                 lock (_stateLock)
                 {
@@ -2018,7 +2018,10 @@ public sealed class WebBridgeHandler
                     if (idx < 0) throw new KeyNotFoundException(BackendText.L("找不到分类。", "Category not found."));
                     _library.Categories[idx] = cat;
                     _configStore.SaveLibrary(_library);
+                    followers = _library.Clips.Where(c => c.CategoryId == cat.Id && string.IsNullOrWhiteSpace(c.Color)).ToList();
                 }
+                // Sounds that follow this category are recolored while they play, too.
+                foreach (var clip in followers) _audioEngine.RefreshLiveClipParameters(clip);
                 return cat;
             }
 
@@ -2107,13 +2110,11 @@ public sealed class WebBridgeHandler
                 bool remoteChanged;
                 bool resetPtt;
                 bool languageChanged;
-                bool zoomChanged;
                 lock (_stateLock)
                 {
                     startupChanged = _settings.LaunchOnStartup != incoming.LaunchOnStartup;
                     languageChanged = !string.Equals(_settings.Language, incoming.Language, StringComparison.OrdinalIgnoreCase);
-                    incoming.UiScale = AppSettings.ClampUiScale(incoming.UiScale);
-                    zoomChanged = Math.Abs(_settings.UiScale - incoming.UiScale) > 0.001;
+                    incoming.TextScale = AppSettings.ClampTextScale(incoming.TextScale);
                     trayRelevantChanged =
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
@@ -2153,10 +2154,6 @@ public sealed class WebBridgeHandler
                 if (remoteChanged)
                 {
                     ApplyRemoteSettings();
-                }
-                if (zoomChanged)
-                {
-                    _windowHost.RunOnUiThread(() => _windowHost.SetUiScale(incoming.UiScale));
                 }
                 if (languageChanged)
                 {
@@ -2229,7 +2226,6 @@ public sealed class WebBridgeHandler
                 AutoResolveInitialDevices();
                 var current = CurrentSettings;
                 BackendText.SetLanguage(current.Language);
-                _windowHost.RunOnUiThread(() => _windowHost.SetUiScale(current.UiScale));
                 ResetPushToTalk();
                 StartupManager.SetStartupEnabled(current.LaunchOnStartup);
                 _audioEngine.ApplySettings(current);
@@ -2354,13 +2350,9 @@ public sealed class WebBridgeHandler
 
     private async Task<BatchImportResult> ImportPathsDetailedAsync(IEnumerable<string> paths, string categoryId)
     {
-        // New sounds take their category's color, so color means "which group" instead of a rainbow
-        // that changes with every import. Users can still recolor a sound in its editor.
-        string clipColor;
-        lock (_stateLock)
-        {
-            clipColor = _library.Categories.FirstOrDefault(c => c.Id == categoryId)?.Color ?? NeutralClipColor;
-        }
+        // New sounds follow their category's color, so color means "which group" instead of a rainbow
+        // that changes with every import. Users can still give a sound its own color in the editor.
+        string clipColor = string.Empty;
         var imported = new List<SoundClip>();
         int failedCount = 0;
         int skippedCount = 0;
@@ -2916,6 +2908,23 @@ public sealed class WebBridgeHandler
                 Categories = [.. _library.Categories],
                 Clips = [.. _library.Clips]
             };
+        }
+    }
+
+    /// <summary>
+    /// The color a playing sound shows. Runs while the engine holds its voice lock, so it must not take
+    /// <c>_stateLock</c>; a category list changing underneath only costs one neutral frame.
+    /// </summary>
+    private string ResolveClipColor(SoundClip clip)
+    {
+        if (!string.IsNullOrWhiteSpace(clip.Color)) return clip.Color;
+        try
+        {
+            return ClipColors.Resolve(clip, _library.Categories.ToArray());
+        }
+        catch (Exception)
+        {
+            return ClipColors.Neutral;
         }
     }
 

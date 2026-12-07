@@ -3,16 +3,17 @@ import { FolderOpen, Headphones, Play, Repeat, Square, Trash2, X } from 'lucide-
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
+import { resolveClipColor } from '../lib/colors'
 import { findClipHotkeyConflict } from '../lib/hotkeyConflicts'
 import { usePresence } from '../lib/usePresence'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { PlayMode, SoundClip } from '../types/sidemic'
+import { ColorSwatches } from './ColorSwatches'
 import { HotkeyInput } from './HotkeyInput'
 import { Select } from './Select'
 import { StudioSlider } from './StudioSlider'
 import { WaveformCanvas } from './WaveformCanvas'
 
-const SWATCHES = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
 
 /** Edits are flushed to the host at most this often; the host writes the whole library per call. */
 const SAVE_DEBOUNCE_MS = 300
@@ -20,7 +21,7 @@ const SAVE_DEBOUNCE_MS = 300
 function Field({ label, value, children }: { label: string; value?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-[12px]">
+      <div className="flex items-center justify-between text-(length:--fs-12)">
         <span className="text-secondary">{label}</span>
         {value && <span className="tnum text-primary">{value}</span>}
       </div>
@@ -198,6 +199,8 @@ export function ClipEditorDrawer() {
   }
 
   const shownEndSec = activeDraft.trimEndSec > 0 ? activeDraft.trimEndSec : activeDraft.durationSec
+  const draftColor = resolveClipColor(activeDraft, categories)
+  const categoryColor = resolveClipColor({ color: '', categoryId: activeDraft.categoryId }, categories)
 
   return (
     <div
@@ -208,8 +211,8 @@ export function ClipEditorDrawer() {
       }`}
     >
       <div className="h-[52px] pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
-        <h2 className="flex items-center gap-2.5 min-w-0 text-[15px] font-semibold tracking-[-0.01em] text-primary">
-          <span className="led" data-lit style={{ '--led': activeDraft.color } as React.CSSProperties} />
+        <h2 className="flex items-center gap-2.5 min-w-0 text-(length:--fs-15) font-semibold tracking-[-0.01em] text-primary">
+          <span className="led" data-lit style={{ '--led': draftColor } as React.CSSProperties} />
           <span>{t.editClip}</span>
         </h2>
         <button type="button" onClick={() => setEditingClipId(null)} aria-label={t.winClose} title={t.winClose} className="icon-btn">
@@ -240,29 +243,20 @@ export function ClipEditorDrawer() {
               </Select>
             </Field>
             <Field label={t.color}>
-              <div className="flex items-center gap-1.5 h-[30px]">
-                {SWATCHES.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    onClick={() => patchDraft({ color: hex })}
-                    aria-label={hex}
-                    aria-pressed={activeDraft.color.toLowerCase() === hex.toLowerCase()}
-                    style={{ backgroundColor: hex, '--tw-ring-color': hex } as React.CSSProperties}
-                    className={`w-[18px] h-[18px] rounded-full cursor-pointer transition-transform ${
-                      activeDraft.color.toLowerCase() === hex.toLowerCase()
-                        ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)]'
-                        : 'hover:scale-110'
-                    }`}
-                  />
-                ))}
+              <div className="flex items-center min-h-[30px]">
+                <ColorSwatches
+                  label={t.color}
+                  value={activeDraft.color}
+                  followColor={categoryColor}
+                  onChange={(color) => patchDraft({ color })}
+                />
               </div>
             </Field>
           </div>
 
           <Field label={t.sourceFile}>
             <div className="flex items-center gap-2">
-              <span className="field flex-1 min-w-0 flex items-center text-[12px] text-muted truncate" title={activeDraft.filePath}>
+              <span className="field flex-1 min-w-0 flex items-center text-(length:--fs-12) text-muted truncate" title={activeDraft.filePath}>
                 <span className="truncate">{activeDraft.filePath.split(/[\\/]/).pop() || activeDraft.filePath}</span>
               </span>
               <button
@@ -288,7 +282,7 @@ export function ClipEditorDrawer() {
               fadeInSec={activeDraft.fadeInSec}
               fadeOutSec={activeDraft.fadeOutSec}
               playheadSec={activeVoice ? activeVoice.positionSec : null}
-              accentColor={activeDraft.color}
+              accentColor={draftColor}
               onTrimChange={(start, end) => patchDraft({ trimStartSec: start, trimEndSec: end })}
               onSeek={(sec) => {
                 if (activeVoice) void callSafe(api.seekVoice(activeVoice.voiceId, sec))
@@ -392,11 +386,11 @@ export function ClipEditorDrawer() {
             </div>
             {activeDraft.peakDb > -90 && (
               <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] text-muted tnum">
+                <span className="text-(length:--fs-11) text-muted tnum">
                   {t.clipPeakRms(activeDraft.peakDb.toFixed(1), activeDraft.rmsDb.toFixed(1))}
                 </span>
                 {(activeDraft.rmsDb > -9 || activeDraft.peakDb >= -0.2) && activeDraft.gainDb > -0.5 && (
-                  <span className="text-[11px] text-warning">{t.clipTooLoudHint}</span>
+                  <span className="text-(length:--fs-11) text-warning">{t.clipTooLoudHint}</span>
                 )}
               </div>
             )}
@@ -457,7 +451,7 @@ export function ClipEditorDrawer() {
           </Field>
 
           <div className="flex items-start justify-between gap-3">
-            <span className="text-[12px] text-secondary pt-1.5">{t.hotkey}</span>
+            <span className="text-(length:--fs-12) text-secondary pt-1.5">{t.hotkey}</span>
             <div className="flex flex-col items-end gap-1">
               <HotkeyInput
                 value={activeDraft.hotkey}
@@ -466,7 +460,7 @@ export function ClipEditorDrawer() {
                 width={200}
               />
               {!hotkeyConflict && randomizeSharedHotkeys && sharedClips.length > 0 && (
-                <p className="text-[11.5px] text-accent">{t.hotkeySharedPool(sharedClips.length + 1)}</p>
+                <p className="text-(length:--fs-11-5) text-accent">{t.hotkeySharedPool(sharedClips.length + 1)}</p>
               )}
             </div>
           </div>
@@ -488,7 +482,7 @@ export function ClipEditorDrawer() {
             handleDelete()
           }}
           title={t.delete}
-          className={confirmDelete ? 'btn btn-danger h-7 text-[12px]' : 'icon-btn hover:!text-danger'}
+          className={confirmDelete ? 'btn btn-danger h-7 text-(length:--fs-12)' : 'icon-btn hover:!text-danger'}
         >
           <Trash2 className={confirmDelete ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
           {confirmDelete && <span>{t.deleteConfirm}</span>}

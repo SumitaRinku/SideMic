@@ -15,7 +15,7 @@ import { Sidebar } from './components/Sidebar'
 import { SoundboardView } from './components/SoundboardView'
 import { TitleBar } from './components/TitleBar'
 import { tFor, useT } from './i18n/translations'
-import { nearestUiScale, stepUiScale, UI_SCALES } from './lib/uiScale'
+import { nearestTextScale, stepTextScale, TEXT_SCALES } from './lib/textScale'
 import { usePresence } from './lib/usePresence'
 import { useSideMicStore } from './store/useSideMicStore'
 
@@ -50,22 +50,22 @@ export default function App() {
     void init()
   }, [init])
 
-  // Ctrl +/−/0 resize the interface the way they would in a browser, but through the saved setting.
+  // Ctrl +/−/0 change the text size, through the saved setting.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
       const { settings, updateSettings, showToast } = useSideMicStore.getState()
-      const current = nearestUiScale(settings.uiScale)
+      const current = nearestTextScale(settings.textScale)
       let next: number
-      if (e.key === '=' || e.key === '+') next = stepUiScale(current, 1)
-      else if (e.key === '-' || e.key === '_') next = stepUiScale(current, -1)
+      if (e.key === '=' || e.key === '+') next = stepTextScale(current, 1)
+      else if (e.key === '-' || e.key === '_') next = stepTextScale(current, -1)
       else if (e.key === '0') next = 1
       else return
       e.preventDefault()
       if (next === current) return
-      void updateSettings({ uiScale: next }, true)
+      void updateSettings({ textScale: next }, true)
       const tt = tFor(settings.language)
-      showToast(tt.fontSizeToast(tt.fontSizes[UI_SCALES.indexOf(nearestUiScale(next))], Math.round(next * 100)))
+      showToast(tt.fontSizeToast(tt.fontSizes[TEXT_SCALES.indexOf(nearestTextScale(next))], Math.round(next * 100)))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -141,7 +141,7 @@ export default function App() {
             data-state={toastState}
             role="status"
             aria-live="polite"
-            className={`vox-toast absolute bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[min(560px,calc(100%-32px))] pl-4 pr-3 py-2 rounded-xl bg-elevated border border-strong text-[12.5px] font-medium text-primary flex items-center gap-3 [box-shadow:var(--shadow-pop)] ${
+            className={`vox-toast absolute bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[min(560px,calc(100%-32px))] pl-4 pr-3 py-2 rounded-xl bg-elevated border border-strong text-(length:--fs-12-5) font-medium text-primary flex items-center gap-3 [box-shadow:var(--shadow-pop)] ${
               toastState === 'exit' ? 'pointer-events-none' : ''
             }`}
           >
@@ -183,7 +183,7 @@ export default function App() {
             <div className="w-14 h-14 rounded-2xl bg-[var(--accent-soft)] flex items-center justify-center">
               <Upload className="w-7 h-7 text-accent" />
             </div>
-            <p className="text-[15px] font-semibold text-primary">{dropHintText}</p>
+            <p className="text-(length:--fs-15) font-semibold text-primary">{dropHintText}</p>
           </div>
         </div>
       )}

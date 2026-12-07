@@ -1,3 +1,4 @@
+import { HelpTip } from './HelpTip'
 import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import { tFor } from '../i18n/translations'
@@ -101,7 +102,7 @@ export function Modal({
         className="vox-modal max-w-full max-h-[86vh] rounded-2xl bg-surface flex flex-col overflow-hidden outline-none"
       >
         <div className="h-[52px] pl-5 pr-3 flex items-center justify-between border-b border-subtle shrink-0">
-          <h2 id={titleId} className="text-[15px] font-semibold tracking-[-0.01em] text-primary">{title}</h2>
+          <h2 id={titleId} className="text-(length:--fs-15) font-semibold tracking-[-0.01em] text-primary">{title}</h2>
           <div className="flex items-center gap-1">
             {headerRight}
             {onClose && (
@@ -120,12 +121,28 @@ export function Modal({
   )
 }
 
-export function Section({ title, action, children }: { title?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({
+  title,
+  help,
+  action,
+  children,
+}: {
+  title?: string
+  /** Fuller explanation behind a question mark next to the title. */
+  help?: React.ReactNode
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
   return (
     <section className="px-5 py-4 border-b border-subtle last:border-b-0">
       {(title || action) && (
         <div className="flex items-center justify-between mb-2.5 min-h-6">
-          {title && <h3 className="section-label">{title}</h3>}
+          {title && (
+            <h3 className="section-label">
+              {title}
+              {help && <HelpTip>{help}</HelpTip>}
+            </h3>
+          )}
           {action}
         </div>
       )}
@@ -135,12 +152,27 @@ export function Section({ title, action, children }: { title?: string; action?: 
 }
 
 /** Label on the left, control on the right. */
-export function Row({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
+export function Row({
+  label,
+  hint,
+  help,
+  children,
+}: {
+  label: React.ReactNode
+  /** Short status line under the label; for explanations use `help`. */
+  hint?: React.ReactNode
+  /** Fuller explanation behind a question mark next to the label. */
+  help?: React.ReactNode
+  children?: React.ReactNode
+}) {
   return (
     <div className="min-h-9 flex items-center justify-between gap-4">
       <div className="min-w-0">
-        <div className="text-[12.5px] text-primary">{label}</div>
-        {hint && <div className="text-[11.5px] text-muted leading-snug">{hint}</div>}
+        <div className="text-(length:--fs-12-5) text-primary">
+          {label}
+          {help && <HelpTip>{help}</HelpTip>}
+        </div>
+        {hint && <div className="text-(length:--fs-11-5) text-muted leading-snug">{hint}</div>}
       </div>
       <div className="flex items-center gap-2 shrink-0">{children}</div>
     </div>
@@ -188,6 +220,7 @@ export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: 
 export function SliderRow({
   label,
   hint,
+  help,
   value,
   min,
   max,
@@ -199,6 +232,7 @@ export function SliderRow({
 }: {
   label: React.ReactNode
   hint?: React.ReactNode
+  help?: React.ReactNode
   value: number
   min: number
   max: number
@@ -209,7 +243,7 @@ export function SliderRow({
   onDoubleClick?: () => void
 }) {
   return (
-    <Row label={label} hint={hint}>
+    <Row label={label} hint={hint} help={help}>
       <div className={`flex items-center gap-2 ${disabled ? 'opacity-45 pointer-events-none' : ''}`}>
         <StudioSlider
           value={value}
@@ -221,7 +255,7 @@ export function SliderRow({
           onDoubleClick={onDoubleClick}
           className="w-40"
         />
-        <span className="w-16 text-right text-[12px] tnum text-secondary">{format(value)}</span>
+        <span className="w-16 text-right text-(length:--fs-12) tnum text-secondary">{format(value)}</span>
       </div>
     </Row>
   )
@@ -232,7 +266,7 @@ export { Select } from './Select'
 export function StatusNote({ tone, children }: { tone: 'ok' | 'error' | 'warn'; children: React.ReactNode }) {
   const dot = { ok: 'bg-success', error: 'bg-danger', warn: 'bg-warning' }[tone]
   return (
-    <div className="flex items-start gap-2 text-[12px] text-secondary">
+    <div className="flex items-start gap-2 text-(length:--fs-12) text-secondary">
       <span className={`w-1.5 h-1.5 rounded-full mt-[6px] shrink-0 ${dot}`} />
       <span>{children}</span>
     </div>

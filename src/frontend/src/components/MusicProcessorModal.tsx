@@ -97,7 +97,7 @@ export function MusicProcessorModal() {
       width={560}
       footer={
         <>
-          <span className="text-[11.5px] text-muted">{t.musicPresets[settings.musicPreset]}</span>
+          <span className="text-(length:--fs-11-5) text-muted">{t.musicPresets[settings.musicPreset]}</span>
           <button type="button" onClick={closeModal} className="btn btn-primary">
             {t.finish}
           </button>
@@ -120,7 +120,7 @@ export function MusicProcessorModal() {
             ))}
           </div>
           <StatusNote tone={isOff ? 'warn' : 'ok'}>{t.musicPresetHints[settings.musicPreset]}</StatusNote>
-          <p className="text-[11.5px] text-muted leading-snug">{t.musicScopeHint}</p>
+          <p className="text-(length:--fs-11-5) text-muted leading-snug">{t.musicScopeHint}</p>
         </div>
       </Section>
 

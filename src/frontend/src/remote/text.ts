@@ -3,7 +3,7 @@ export const remoteText = {
     connecting: '正在连接…',
     offline: '连不上电脑，请确认 SideMic 已打开且在同一网络',
     reconnecting: '连接断开，正在重试…',
-    badKey: '链接已失效，请在电脑上重新扫码。',
+    badKey: '链接已失效，请在电脑上重新扫码',
     noSounds: '这里还没有音效。',
     noResults: '没有匹配的音效。',
     all: '全部',
@@ -54,9 +54,9 @@ export const remoteText = {
   },
   en: {
     connecting: 'Connecting…',
-    offline: "Can't reach PC — check that SideMic is open on the same network",
+    offline: "Can't reach the PC; make sure SideMic is open on the same network",
     reconnecting: 'Connection lost, retrying…',
-    badKey: 'This link has expired. Scan the code on the PC again.',
+    badKey: 'This link expired; scan the code on the PC again',
     noSounds: 'No sounds here yet.',
     noResults: 'No matching sounds.',
     all: 'All',
@@ -103,7 +103,7 @@ export const remoteText = {
     gatePausedTitle: 'The PC is not taking new devices',
     gatePausedBody: 'Turn off “Pause new devices” in Settings › Phone remote on your PC to retry',
     gateUnknownTitle: 'Reload the page',
-    gateUnknownBody: 'Page is out of date — please reload',
+    gateUnknownBody: 'This page is out of date',
   },
 }
 

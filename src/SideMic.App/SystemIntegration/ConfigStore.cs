@@ -311,7 +311,9 @@ public sealed class ConfigStore
                 var json = File.ReadAllText(LibraryPath);
                 var data = JsonSerializer.Deserialize<LibraryData>(json, JsonOptions) ?? CreateDefaultLibrary();
                 EnsureDefaultCategories(data);
-                if (RebaseMovedLibrary(data, LibraryDirectory)) SaveLibrary(data);
+                bool rebased = RebaseMovedLibrary(data, LibraryDirectory);
+                bool recolored = ClipColors.Normalize(data);
+                if (rebased || recolored) SaveLibrary(data);
                 return data;
             }
             catch
@@ -761,6 +763,7 @@ public sealed class ConfigStore
             }
 
             EnsureDefaultCategories(library);
+            ClipColors.Normalize(library);
             library.LibraryRoot = LibraryDirectory;
             WriteAtomicJson(SettingsPath, settings);
             WriteAtomicJson(LibraryPath, library);
@@ -870,9 +873,9 @@ public sealed class ConfigStore
     {
         Categories =
         [
-            new Category { Id = "default", Name = DefaultCategoryName("default"), Color = "#8E9AAF", Order = 0 },
+            new Category { Id = "default", Name = DefaultCategoryName("default"), Color = ClipColors.Neutral, Order = 0 },
             new Category { Id = "gaming", Name = DefaultCategoryName("gaming"), Color = "#4F97C8", Order = 1 },
-            new Category { Id = "bgm", Name = DefaultCategoryName("bgm"), Color = "#D9A43A", Order = 2 }
+            new Category { Id = "bgm", Name = DefaultCategoryName("bgm"), Color = "#9BBF3A", Order = 2 }
         ],
         Clips = []
     };
@@ -881,7 +884,7 @@ public sealed class ConfigStore
     {
         if (data.Categories.Count == 0)
         {
-            data.Categories.Add(new Category { Id = "default", Name = DefaultCategoryName("default"), Color = "#8E9AAF", Order = 0 });
+            data.Categories.Add(new Category { Id = "default", Name = DefaultCategoryName("default"), Color = ClipColors.Neutral, Order = 0 });
         }
     }
 

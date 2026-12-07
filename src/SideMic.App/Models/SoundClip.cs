@@ -17,7 +17,8 @@ public sealed class SoundClip
     public string Name { get; set; } = string.Empty;
     public string FilePath { get; set; } = string.Empty;
     public string CategoryId { get; set; } = "default";
-    public string Color { get; set; } = "#8E9AAF";
+    /// <summary>The sound's own color, or empty to show its category's color (see <see cref="ClipColors"/>).</summary>
+    public string Color { get; set; } = string.Empty;
     public string Icon { get; set; } = "volume-2";
     public float GainDb { get; set; } = 0f;
     public double TrimStartSec { get; set; } = 0;

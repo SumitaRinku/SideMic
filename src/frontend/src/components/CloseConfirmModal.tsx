@@ -51,7 +51,7 @@ export function CloseConfirmModal() {
       }
     >
       <div className="p-5 space-y-4">
-        <p className="text-[12.5px] text-secondary leading-relaxed">{t.closeSubtitle}</p>
+        <p className="text-(length:--fs-12-5) text-secondary leading-relaxed">{t.closeSubtitle}</p>
 
         <div className="space-y-2">
           <button
@@ -63,8 +63,8 @@ export function CloseConfirmModal() {
               <ArrowDownToLine className="w-4 h-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium text-primary">{t.closeMinimizeToTray}</span>
-              <span className="block text-[11.5px] text-muted mt-0.5">{t.closeMinimizeHint}</span>
+              <span className="block text-(length:--fs-13) font-medium text-primary">{t.closeMinimizeToTray}</span>
+              <span className="block text-(length:--fs-11-5) text-muted mt-0.5">{t.closeMinimizeHint}</span>
             </span>
           </button>
 
@@ -77,13 +77,13 @@ export function CloseConfirmModal() {
               <Power className="w-4 h-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium text-primary">{t.closeExitApp}</span>
-              <span className="block text-[11.5px] text-muted mt-0.5">{t.closeExitHint}</span>
+              <span className="block text-(length:--fs-13) font-medium text-primary">{t.closeExitApp}</span>
+              <span className="block text-(length:--fs-11-5) text-muted mt-0.5">{t.closeExitHint}</span>
             </span>
           </button>
         </div>
 
-        <label className="flex items-center gap-2 pt-1 text-[12px] text-secondary cursor-pointer select-none">
+        <label className="flex items-center gap-2 pt-1 text-(length:--fs-12) text-secondary cursor-pointer select-none">
           <input
             type="checkbox"
             checked={remember}

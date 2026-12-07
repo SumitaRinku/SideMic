@@ -15,17 +15,18 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
+import { nextCategoryColor } from '../lib/colors'
 import { findCategoryHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { Category } from '../types/sidemic'
+import { ColorSwatches } from './ColorSwatches'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
 import { Collapse } from './ui'
 
-const CAT_COLORS = ['#F2702A', '#4F97C8', '#D9A43A', '#D9475C', '#8B7CF6', '#3FB68B', '#8E9AAF']
 
 const menuItem =
-  'w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] text-primary hover-surface cursor-pointer'
+  'w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) text-primary hover-surface cursor-pointer'
 
 /** Rename, hotkey, export and delete for one category, behind a single button. */
 function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }) {
@@ -69,7 +70,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
       {(close) => (
       /* Clicks inside must not select the category row underneath. */
       <div onClick={(e) => e.stopPropagation()} className="-m-2 flex flex-col">
-        <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted truncate">{cat.name}</div>
+        <div className="px-2.5 pt-1.5 pb-1 text-(length:--fs-11) text-muted truncate">{cat.name}</div>
         <button type="button" onClick={() => { close(); onRename() }} className={menuItem}>
           <Pencil className="w-3.5 h-3.5 text-secondary" />
           <span>{t.renameCategory}</span>
@@ -78,8 +79,16 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
           <PackageOpen className="w-3.5 h-3.5 text-secondary" />
           <span>{t.exportPack}</span>
         </button>
+        <div className="px-2.5 pt-2 pb-1 flex flex-col gap-2">
+          <span className="text-(length:--fs-11-5) text-muted">{t.categoryColor}</span>
+          <ColorSwatches
+            label={t.categoryColor}
+            value={cat.color}
+            onChange={(color) => void updateCategory({ ...cat, color })}
+          />
+        </div>
         <div className="px-2.5 pt-2 pb-1.5 flex flex-col gap-1.5">
-          <span className="text-[11.5px] text-muted">{t.categoryHotkey}</span>
+          <span className="text-(length:--fs-11-5) text-muted">{t.categoryHotkey}</span>
           <HotkeyInput
             value={cat.hotkey ?? ''}
             onChange={(hotkey) => void updateCategory({ ...cat, hotkey })}
@@ -102,7 +111,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
                 close()
                 void deleteCategory(cat.id)
               }}
-              className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] cursor-pointer ${
+              className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) cursor-pointer ${
                 confirmDelete ? 'bg-danger-soft text-danger font-medium' : 'text-danger hover:bg-danger-soft'
               }`}
             >
@@ -119,7 +128,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
 
 // The selected row carries a short lit bar on its left edge, in the category's own colour.
 const navItem = (active: boolean) =>
-  `relative w-full h-8 pl-2.5 pr-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--nav-color,var(--accent))] before:transition-opacity ${
+  `relative w-full h-8 pl-2.5 pr-2.5 rounded-lg text-(length:--fs-12-5) flex items-center justify-between transition-colors cursor-pointer before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--nav-color,var(--accent))] before:transition-opacity ${
     active
       ? 'bg-[var(--bg-hover)] text-primary font-medium before:opacity-100'
       : 'text-secondary hover-surface hover:text-primary before:opacity-0'
@@ -166,7 +175,7 @@ export function Sidebar() {
     e.preventDefault()
     const trimmed = newCatName.trim()
     if (!trimmed) return
-    const color = CAT_COLORS[categories.length % CAT_COLORS.length]
+    const color = nextCategoryColor(categories.length)
     await createCategory(trimmed, color)
     setNewCatName('')
     setAddingCat(false)
@@ -178,9 +187,10 @@ export function Sidebar() {
     const clipId = e.dataTransfer.getData('application/x-sidemic-clip-id')
     if (!clipId) return
     const clip = clips.find((c) => c.id === clipId)
-    const targetCat = categories.find((c) => c.id === categoryId)
+    // Only the category changes: a sound that follows its category takes the new color by itself,
+    // and one the user colored keeps that color.
     if (clip && clip.categoryId !== categoryId) {
-      await updateClip({ ...clip, categoryId, color: targetCat?.color ?? clip.color })
+      await updateClip({ ...clip, categoryId })
     }
   }
 
@@ -211,7 +221,7 @@ export function Sidebar() {
               <Layers className={`w-4 h-4 ${selectedFilter === 'all' ? 'text-accent' : 'text-muted'}`} />
               <span>{t.allSounds}</span>
             </span>
-            <span className="text-[11px] text-muted tnum">{clips.length}</span>
+            <span className="text-(length:--fs-11) text-muted tnum">{clips.length}</span>
           </button>
 
           <button
@@ -225,7 +235,7 @@ export function Sidebar() {
               <Star className={`w-4 h-4 ${selectedFilter === 'favorites' ? 'text-warning' : 'text-muted'}`} />
               <span>{t.favorites}</span>
             </span>
-            <span className="text-[11px] text-muted tnum">{favoriteCount}</span>
+            <span className="text-(length:--fs-11) text-muted tnum">{favoriteCount}</span>
           </button>
         </div>
 
@@ -364,7 +374,7 @@ ${t.renameHint}`}
                       </span>
                     )}
                     <CategoryMenu cat={cat} onRename={startRename} />
-                    <span className="w-5 text-right text-[11px] text-muted tnum">{count}</span>
+                    <span className="w-5 text-right text-(length:--fs-11) text-muted tnum">{count}</span>
                   </span>
                 </div>
               )

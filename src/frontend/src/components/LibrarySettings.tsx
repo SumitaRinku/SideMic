@@ -7,6 +7,7 @@ import { formatBytes } from '../lib/format'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { LibraryInfo } from '../types/sidemic'
 import { Row, Section, StatusNote, Toggle } from './ui'
+import { HelpTip } from './HelpTip'
 
 type Busy = 'move' | 'open' | 'reset' | 'relink' | 'consolidate' | 'clean' | 'export' | 'import' | null
 
@@ -25,8 +26,10 @@ function Issue({
       <div className="min-w-0 flex items-start gap-2.5">
         <span className="led mt-[5px]" data-lit style={{ '--led': 'var(--warning)' } as React.CSSProperties} />
         <div className="min-w-0">
-          <div className="text-[12.5px] text-primary">{title}</div>
-          <div className="text-[11.5px] text-muted leading-snug max-w-[46ch]">{hint}</div>
+          <div className="text-(length:--fs-12-5) text-primary">
+            {title}
+            <HelpTip>{hint}</HelpTip>
+          </div>
         </div>
       </div>
       <div className="shrink-0">{action}</div>
@@ -114,8 +117,7 @@ export function LibrarySettings() {
 
   return (
     <>
-      <Section title={t.libraryLocation}>
-        <p className="text-[12px] text-secondary leading-relaxed max-w-[60ch] pb-2">{t.libraryLocationHint}</p>
+      <Section title={t.libraryLocation} help={t.libraryLocationHelp}>
 
         {info?.locationError && (
           <div className="rounded-lg border border-[var(--warning)]/35 bg-warning-soft px-3 py-2.5 mb-2 flex items-start justify-between gap-3">
@@ -136,7 +138,7 @@ export function LibrarySettings() {
         <div className="flex items-center gap-2 pb-1">
           <div className="field flex-1 min-w-0 h-9 flex items-center gap-2.5 !bg-[var(--bg-inset)]" title={info?.directory}>
             <HardDrive className="w-4 h-4 text-muted shrink-0" />
-            <span className="flex-1 min-w-0 truncate text-[12.5px] text-primary select-text">{info?.directory ?? '…'}</span>
+            <span className="flex-1 min-w-0 truncate text-(length:--fs-12-5) text-primary select-text">{info?.directory ?? '…'}</span>
             {info && (
               <span className="chip shrink-0" data-on={!info.isDefault}>
                 {info.isDefault ? t.libraryDefaultLocation : t.libraryCustomLocation}
@@ -199,7 +201,7 @@ export function LibrarySettings() {
       <Section title={t.libraryImport}>
         <Row
           label={t.copyOnImport}
-          hint={<span className="block max-w-[46ch]">{settings.copyFilesToLibrary ? t.copyOnImportHintOn : t.copyOnImportHintOff}</span>}
+          help={t.copyOnImportHelp}
         >
           <Toggle
             checked={settings.copyFilesToLibrary}
@@ -210,7 +212,7 @@ export function LibrarySettings() {
 
       <Section
         title={t.libraryFiles}
-        action={info && <span className="text-[11.5px] text-muted tnum">{t.libraryStats(info.clipCount, formatBytes(info.libraryBytes))}</span>}
+        action={info && <span className="text-(length:--fs-11-5) text-muted tnum">{t.libraryStats(info.clipCount, formatBytes(info.libraryBytes))}</span>}
       >
         {!info ? (
           <div className="h-9 flex items-center text-muted">
@@ -223,7 +225,7 @@ export function LibrarySettings() {
             {info.missingCount > 0 && (
               <Issue
                 title={t.libraryMissing(info.missingCount)}
-                hint={t.libraryMissingHint}
+                hint={t.libraryMissingHelp}
                 action={
                   <button
                     type="button"
@@ -245,7 +247,7 @@ export function LibrarySettings() {
             {info.externalCount > 0 && (
               <Issue
                 title={t.libraryExternal(info.externalCount)}
-                hint={t.libraryExternalHint}
+                hint={t.libraryExternalHelp}
                 action={
                   <button
                     type="button"
@@ -266,7 +268,7 @@ export function LibrarySettings() {
             {info.unusedCount > 0 && (
               <Issue
                 title={t.libraryUnused(info.unusedCount, formatBytes(info.unusedBytes))}
-                hint={t.libraryUnusedHint}
+                hint={t.libraryUnusedHelp}
                 action={
                   <button
                     type="button"
@@ -284,8 +286,7 @@ export function LibrarySettings() {
         )}
       </Section>
 
-      <Section title={t.backupAndMigrate}>
-        <p className="text-[12px] text-secondary leading-relaxed max-w-[60ch] pb-2">{t.backupHint}</p>
+      <Section title={t.backupAndMigrate} help={t.backupHelp}>
         <Row label={t.includeAudio}>
           <Toggle checked={includeAudio} onChange={setIncludeAudio} />
         </Row>
@@ -318,7 +319,7 @@ export function LibrarySettings() {
       {dataDirectory && (
         <Section title={t.programData}>
           <Row label={<span className="text-secondary">{t.programDataHint}</span>}>
-            <span className="text-[12px] text-muted truncate max-w-[260px] select-text" title={dataDirectory}>
+            <span className="text-(length:--fs-12) text-muted truncate max-w-[260px] select-text" title={dataDirectory}>
               {dataDirectory}
             </span>
             <button

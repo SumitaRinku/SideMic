@@ -46,9 +46,9 @@ export function RemoteApprovalPrompt() {
               <Smartphone className="w-4 h-4 text-accent" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-medium text-primary">{t.remoteRequestTitle}</div>
-              <div className="text-[12.5px] text-secondary truncate">{p.name}</div>
-              <div className="text-[11.5px] text-muted tnum">{t.remoteAsks(p.ip)}</div>
+              <div className="text-(length:--fs-13) font-medium text-primary">{t.remoteRequestTitle}</div>
+              <div className="text-(length:--fs-12-5) text-secondary truncate">{p.name}</div>
+              <div className="text-(length:--fs-11-5) text-muted tnum">{t.remoteAsks(p.ip)}</div>
             </div>
           </div>
           <div className="flex justify-end gap-2">

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace SideMic.Tests;
 
-/// <summary>First-start language, built-in category names following the language, and the interface size setting.</summary>
+/// <summary>First-start language, built-in category names following the language, and the text size setting.</summary>
 public sealed class LocalizationAndScaleTests
 {
     [Theory]
@@ -43,28 +43,28 @@ public sealed class LocalizationAndScaleTests
 
     [Theory]
     [InlineData(1.0, 1.0)]
-    [InlineData(1.25, 1.25)]
-    [InlineData(0.3, AppSettings.MinUiScale)]
-    [InlineData(4.0, AppSettings.MaxUiScale)]
+    [InlineData(1.16, 1.16)]
+    [InlineData(0.3, AppSettings.MinTextScale)]
+    [InlineData(4.0, AppSettings.MaxTextScale)]
     [InlineData(0, 1.0)]
     [InlineData(double.NaN, 1.0)]
-    public void ClampUiScale_KeepsTheSizeInARange(double input, double expected)
+    public void ClampTextScale_KeepsTheSizeInARange(double input, double expected)
     {
-        Assert.Equal(expected, AppSettings.ClampUiScale(input));
+        Assert.Equal(expected, AppSettings.ClampTextScale(input));
     }
 
     [Fact]
-    public void UiScale_DefaultsToNormalAndSurvivesASaveRoundTrip()
+    public void TextScale_DefaultsToNormalAndSurvivesASaveRoundTrip()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"SideMic_Scale_{Guid.NewGuid():N}");
         try
         {
             var store = new ConfigStore(dir);
             var s = store.LoadSettings();
-            Assert.Equal(1.0, s.UiScale);
-            s.UiScale = 1.25;
+            Assert.Equal(1.0, s.TextScale);
+            s.TextScale = 1.16;
             store.SaveSettings(s);
-            Assert.Equal(1.25, new ConfigStore(dir).LoadSettings().UiScale);
+            Assert.Equal(1.16, new ConfigStore(dir).LoadSettings().TextScale);
         }
         finally
         {
