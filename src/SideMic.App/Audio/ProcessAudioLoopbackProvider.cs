@@ -48,6 +48,8 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
 
     public bool IsCapturing => _isCapturing;
 
+    internal bool HasActiveSignal => _isCapturing || _hasTestSamples;
+
     public string? LastError => Volatile.Read(ref _lastError);
 
     public float CapturedPeak => Volatile.Read(ref _capturedPeak);

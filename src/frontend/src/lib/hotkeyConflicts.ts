@@ -34,6 +34,14 @@ function globalHotkeyEntries(settings: AppSettings, t: HotkeyLabels): Array<[Glo
   ]
 }
 
+export function isMouseHotkey(hotkey: string | undefined): boolean {
+  const trimmed = (hotkey ?? '').trim()
+  if (!trimmed) return false
+  const plus = trimmed.lastIndexOf('+')
+  const key = (plus >= 0 ? trimmed.slice(plus + 1) : trimmed).trim().toLowerCase()
+  return key === 'mousemiddle' || key === 'mousex1' || key === 'mousex2'
+}
+
 export function findClipHotkeyConflict(
   hotkey: string,
   clipId: string,

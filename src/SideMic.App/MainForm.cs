@@ -101,13 +101,21 @@ public sealed class MainForm : Form, IWindowHost
     private HotkeyOverlayForm? _hotkeyOverlay;
     private readonly UpdateService _updates;
     private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
+    private readonly System.Windows.Forms.Timer _suspendTimer = new() { Interval = 10_000 };
+    private readonly Dictionary<string, string> _pendingWakeEvents = new(StringComparer.Ordinal);
     private bool _updateCheckScheduled;
     private Task? _backendInitTask;
     private bool _reallyExiting;
     private bool _trayHintShown;
     private volatile bool _webReady;
+    private bool _webInitStarted;
+    private bool _webSuspended;
+    private bool _suspendInFlight;
+    private bool _dirtyWhileSuspended;
     private bool _lastNcCalcZoomed;
     private bool _darkTheme = true;
+
+    private bool IsEffectivelyVisible => Visible && WindowState != FormWindowState.Minimized;
 
     public MainForm(string? devUrl, bool startMinimized, string dataDirectory)
     {
@@ -117,6 +125,7 @@ public sealed class MainForm : Form, IWindowHost
         _appIcon = IconGenerator.LoadAppIcon();
         _updates = new UpdateService(state => EmitBridgeEvent("updateState", state));
         _updateTimer.Tick += (_, _) => CheckForUpdates();
+        _suspendTimer.Tick += async (_, _) => await TrySuspendWebViewAsync();
 
         Text = "SideMic";
         Icon = _appIcon;
@@ -191,12 +200,28 @@ public sealed class MainForm : Form, IWindowHost
                 driverInstaller,
                 loopbackVerifier,
                 this);
+
+            RunOnUiThread(() =>
+            {
+                _audioEngine?.SetWindowVisible(IsEffectivelyVisible);
+                ScheduleStartupUpdateCheck();
+            });
         });
 
         if (startMinimized)
         {
             Hide();
+            SyncWindowVisibility();
+            return;
         }
+
+        await EnsureWebViewInitializedAsync();
+    }
+
+    private async Task EnsureWebViewInitializedAsync()
+    {
+        if (_webInitStarted || IsDisposed) return;
+        _webInitStarted = true;
 
         try
         {
@@ -265,6 +290,7 @@ public sealed class MainForm : Form, IWindowHost
         {
             _webReady = true;
             ScheduleStartupUpdateCheck();
+            SyncWindowVisibility();
         };
 
         if (!string.IsNullOrWhiteSpace(_devUrl))
@@ -392,12 +418,33 @@ public sealed class MainForm : Form, IWindowHost
             raw = JsonSerializer.Deserialize<string>(raw) ?? raw;
         }
 
+        bool isInitialState = IsInitialStateRequest(raw);
         var responseJson = await Task.Run(() => _bridge.HandleMessageAsync(raw));
         RunOnUiThread(() =>
         {
             if (IsDisposed || _webView.CoreWebView2 is null) return;
             _webView.CoreWebView2.PostWebMessageAsJson(responseJson);
+            if (isInitialState)
+            {
+                FlushPendingWakeEvents();
+            }
         });
+    }
+
+    private static bool IsInitialStateRequest(string raw)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                   doc.RootElement.TryGetProperty("method", out var m) &&
+                   m.ValueKind == JsonValueKind.String &&
+                   string.Equals(m.GetString(), "app.getInitialState", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string ExtractDropCategoryId(string? rawJson)
@@ -433,7 +480,7 @@ public sealed class MainForm : Form, IWindowHost
             WindowState = FormWindowState.Normal;
         }
         Activate();
-        _audioEngine?.SetWindowVisible(true);
+        SyncWindowVisibility();
     }
 
     public void MinimizeWindow()
@@ -573,7 +620,7 @@ public sealed class MainForm : Form, IWindowHost
     {
         Hide();
         ShowInTaskbar = false;
-        _audioEngine?.SetWindowVisible(false);
+        SyncWindowVisibility();
 
         if (!_trayHintShown)
         {
@@ -616,13 +663,152 @@ public sealed class MainForm : Form, IWindowHost
         }
     }
 
+    private static bool IsWakeEvent(string eventName) =>
+        eventName is "ttsFocus" or "showView" or "closeRequested";
+
+    private void FlushPendingWakeEvents()
+    {
+        if (IsDisposed || _webView.CoreWebView2 is null || _pendingWakeEvents.Count == 0) return;
+        var items = _pendingWakeEvents.Values.ToArray();
+        _pendingWakeEvents.Clear();
+        foreach (var json in items)
+        {
+            _webView.CoreWebView2.PostWebMessageAsJson(json);
+        }
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        SyncWindowVisibility();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        SyncWindowVisibility();
+    }
+
+    private void SyncWindowVisibility()
+    {
+        if (IsDisposed) return;
+        bool vis = IsEffectivelyVisible;
+        _audioEngine?.SetWindowVisible(vis);
+
+        if (vis)
+        {
+            _suspendTimer.Stop();
+            if (_backendInitTask is not null && !_webInitStarted)
+            {
+                _ = EnsureWebViewInitializedAsync();
+            }
+            ResumeWebViewIfNeeded();
+        }
+        else if (_webReady && !_webSuspended && !_suspendInFlight && !_suspendTimer.Enabled)
+        {
+            _suspendTimer.Start();
+        }
+    }
+
+    private async Task TrySuspendWebViewAsync()
+    {
+        _suspendTimer.Stop();
+        if (IsDisposed || IsEffectivelyVisible || !_webReady || _webSuspended || _suspendInFlight || _webView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        _suspendInFlight = true;
+        _webView.Visible = false;
+        bool suspended = false;
+        try
+        {
+            suspended = await _webView.CoreWebView2.TrySuspendAsync();
+        }
+        catch
+        {
+            suspended = false;
+        }
+        finally
+        {
+            _suspendInFlight = false;
+        }
+
+        if (IsDisposed) return;
+
+        if (IsEffectivelyVisible)
+        {
+            if (suspended)
+            {
+                try { _webView.CoreWebView2?.Resume(); } catch { }
+            }
+            _webView.Visible = true;
+            _webSuspended = false;
+            FlushPendingWakeEvents();
+            if (_dirtyWhileSuspended)
+            {
+                _dirtyWhileSuspended = false;
+                EmitBridgeEvent("stateResync", null);
+            }
+            return;
+        }
+
+        if (suspended)
+        {
+            _webSuspended = true;
+        }
+        else
+        {
+            _webView.Visible = true;
+        }
+    }
+
+    private void ResumeWebViewIfNeeded()
+    {
+        _suspendTimer.Stop();
+        if (!_webView.Visible)
+        {
+            _webView.Visible = true;
+        }
+        if (!_webSuspended || _webView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        _webSuspended = false;
+        try { _webView.CoreWebView2.Resume(); } catch { }
+        FlushPendingWakeEvents();
+        if (_dirtyWhileSuspended)
+        {
+            _dirtyWhileSuspended = false;
+            EmitBridgeEvent("stateResync", null);
+        }
+    }
+
     public void EmitBridgeEvent(string eventName, object? payload)
     {
-        if (!_webReady || IsDisposed) return;
+        if (IsDisposed) return;
+        bool wakeEvent = IsWakeEvent(eventName);
+        if (!_webReady && !wakeEvent) return;
         var json = JsonSerializer.Serialize(new { @event = eventName, payload }, BridgeJsonOptions);
         RunOnUiThread(() =>
         {
-            if (IsDisposed || _webView.CoreWebView2 is null) return;
+            if (IsDisposed) return;
+            if (!_webReady)
+            {
+                if (wakeEvent) _pendingWakeEvents[eventName] = json;
+                return;
+            }
+            if (_webSuspended)
+            {
+                if (!string.Equals(eventName, "meters", StringComparison.Ordinal))
+                {
+                    _dirtyWhileSuspended = true;
+                }
+                if (wakeEvent) _pendingWakeEvents[eventName] = json;
+                return;
+            }
+            if (_webView.CoreWebView2 is null) return;
             _webView.CoreWebView2.PostWebMessageAsJson(json);
         });
     }
@@ -824,6 +1010,7 @@ public sealed class MainForm : Form, IWindowHost
             _hotkeyService?.Dispose();
             _audioEngine?.Dispose();
             _deviceService?.Dispose();
+            _suspendTimer.Dispose();
             _updateTimer.Dispose();
             _trayIcon.Dispose();
             _appIcon.Dispose();

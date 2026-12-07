@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { api, bridge, errorMessage } from '../api/bridge'
-import { useT } from '../i18n/translations'
+import { tFor, useT } from '../i18n/translations'
+import { isMouseHotkey } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
 
 interface HotkeyInputProps {
@@ -38,7 +39,13 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
 
     const unsub = bridge.on<{ hotkey: string }>('hotkeyRecorded', (payload) => {
       setRecording(false)
-      if (payload?.hotkey && payload.hotkey !== 'Esc') onChangeRef.current(payload.hotkey)
+      if (payload?.hotkey && payload.hotkey !== 'Esc') {
+        onChangeRef.current(payload.hotkey)
+        if (isMouseHotkey(payload.hotkey)) {
+          const state = useSideMicStore.getState()
+          state.showToast(tFor(state.settings.language).hotkeyMouseWarningToast)
+        }
+      }
     })
 
     const onMouseDownOutside = (e: MouseEvent) => {
@@ -107,6 +114,7 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
   }
 
   const showClear = Boolean(value && !recording)
+  const isMouse = isMouseHotkey(value)
 
   return (
     <div ref={wrapRef} className={`flex flex-col gap-1 ${block ? 'w-full items-stretch' : 'items-end'}`}>
@@ -141,6 +149,14 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
         </button>
       </div>
       {conflictLabel && <p className="text-(length:--fs-11-5) text-warning">{t.hotkeyConflict(conflictLabel)}</p>}
+      {isMouse && (
+        <p
+          title={t.hotkeyMouseWarning}
+          className={`text-(length:--fs-11-5) text-warning ${block ? '' : 'text-right max-w-[220px]'}`}
+        >
+          {t.hotkeyMouseWarning}
+        </p>
+      )}
     </div>
   )
 }

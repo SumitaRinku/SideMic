@@ -27,6 +27,7 @@ public sealed class SoundboardMusicProcessor
     private const float ButterworthQ = 0.70710678f;
 
     private readonly int _sampleRate;
+    private readonly int _tailSettleFrames;
     private readonly float _compAttackCoeff;
     private readonly float _compReleaseCoeff;
     private readonly float _limiterReleaseCoeff;
@@ -34,6 +35,10 @@ public sealed class SoundboardMusicProcessor
     private MusicProcessorParams _pendingParams;
     private MusicProcessorParams? _appliedParams;
     private bool _wasActive;
+    private bool _isIdle = true;
+    private int _silentTailFrames;
+
+    internal bool IsIdle => _isIdle;
 
     private BiquadStage _hpf;
     private BiquadStage _bass;
@@ -57,6 +62,7 @@ public sealed class SoundboardMusicProcessor
     public SoundboardMusicProcessor(int sampleRate = AudioClipDecoder.TargetSampleRate)
     {
         _sampleRate = Math.Max(8000, sampleRate);
+        _tailSettleFrames = _sampleRate / 2;
         _compAttackCoeff = MathF.Exp(-1f / (_sampleRate * 0.015f));
         _compReleaseCoeff = MathF.Exp(-1f / (_sampleRate * 0.180f));
         _limiterReleaseCoeff = MathF.Exp(-1f / (_sampleRate * 0.080f));
@@ -109,7 +115,9 @@ public sealed class SoundboardMusicProcessor
         Volatile.Write(ref _pendingParams, parameters);
     }
 
-    public void Process(Span<float> stereoInterleaved)
+    public void Process(Span<float> stereoInterleaved) => Process(stereoInterleaved, inputKnownSilent: false);
+
+    public void Process(Span<float> stereoInterleaved, bool inputKnownSilent)
     {
         var p = Volatile.Read(ref _pendingParams);
         if (p.Preset == MusicProcessingPreset.Off)
@@ -120,6 +128,8 @@ public sealed class SoundboardMusicProcessor
                 _wasActive = false;
                 _appliedParams = p;
             }
+            _isIdle = true;
+            _silentTailFrames = 0;
             return;
         }
 
@@ -127,6 +137,16 @@ public sealed class SoundboardMusicProcessor
         {
             UpdateCoefficients(p);
             _appliedParams = p;
+        }
+
+        if (inputKnownSilent)
+        {
+            if (_isIdle) return;
+        }
+        else
+        {
+            _isIdle = false;
+            _silentTailFrames = 0;
         }
 
         _wasActive = true;
@@ -180,6 +200,16 @@ public sealed class SoundboardMusicProcessor
 
             stereoInterleaved[i] = l;
             stereoInterleaved[i + 1] = r;
+        }
+
+        if (inputKnownSilent)
+        {
+            _silentTailFrames += stereoInterleaved.Length / 2;
+            if (_silentTailFrames >= _tailSettleFrames)
+            {
+                ResetState();
+                _isIdle = true;
+            }
         }
     }
 
@@ -285,6 +315,7 @@ public sealed class SoundboardMusicProcessor
         _highCut.ResetState();
         _compEnvelope = 0f;
         _limiterGain = 1f;
+        _silentTailFrames = 0;
     }
 
     private struct BiquadStage

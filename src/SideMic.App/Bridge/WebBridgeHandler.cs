@@ -142,6 +142,7 @@ public sealed class WebBridgeHandler
         _hotkeyService.HotkeyDown += OnHotkeyDown;
         _hotkeyService.HotkeyUp += OnHotkeyUp;
         _hotkeyService.HotkeyRecorded += combo => _windowHost.EmitBridgeEvent("hotkeyRecorded", new { hotkey = combo });
+        SyncMouseHotkeyCapture();
 
         _playlist = new PlaylistPlayer(new EnginePlaylistAudio(this));
         _playlist.StateChanged += s => _windowHost.EmitBridgeEvent("playlistState", s);
@@ -244,6 +245,43 @@ public sealed class WebBridgeHandler
         }
         if (paths.Count == 0) return;
         _ = Task.Run(() => _decoder.WarmCache(paths));
+    }
+
+    internal static bool HasAnyMouseHotkey(AppSettings settings, LibraryData library)
+    {
+        if (GlobalHotkeyService.IsMouseHotkey(settings.StopAllHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.ToggleMicMuteHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.MicPushToTalkHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.ToggleSoundboardMuteHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.PlayRandomHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.NextCategoryHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.PreviousCategoryHotkey) ||
+            GlobalHotkeyService.IsMouseHotkey(settings.TtsHotkey))
+        {
+            return true;
+        }
+
+        foreach (var clip in library.Clips)
+        {
+            if (GlobalHotkeyService.IsMouseHotkey(clip.Hotkey)) return true;
+        }
+
+        foreach (var category in library.Categories)
+        {
+            if (GlobalHotkeyService.IsMouseHotkey(category.Hotkey)) return true;
+        }
+
+        return false;
+    }
+
+    private void SyncMouseHotkeyCapture()
+    {
+        bool needMouse;
+        lock (_stateLock)
+        {
+            needMouse = HasAnyMouseHotkey(_settings, _library);
+        }
+        _hotkeyService.SetMouseCaptureEnabled(needMouse);
     }
 
     public AppSettings CurrentSettings
@@ -1720,6 +1758,7 @@ public sealed class WebBridgeHandler
                     _configStore.SaveLibrary(_library);
                 }
                 _audioEngine.RefreshLiveClipParameters(saved);
+                SyncMouseHotkeyCapture();
                 return saved;
             }
 
@@ -1732,6 +1771,7 @@ public sealed class WebBridgeHandler
                     _library.Clips.RemoveAll(c => c.Id == clipId);
                     _configStore.SaveLibrary(_library);
                 }
+                SyncMouseHotkeyCapture();
                 return true;
             }
 
@@ -1757,6 +1797,7 @@ public sealed class WebBridgeHandler
                         restored = incoming;
                     }
                 }
+                SyncMouseHotkeyCapture();
                 return restored;
             }
 
@@ -1840,7 +1881,11 @@ public sealed class WebBridgeHandler
                         Clips = [.. _library.Clips]
                     };
                 }
-                if (removed > 0) _windowHost.EmitBridgeEvent("libraryUpdated", libSnapshot);
+                if (removed > 0)
+                {
+                    SyncMouseHotkeyCapture();
+                    _windowHost.EmitBridgeEvent("libraryUpdated", libSnapshot);
+                }
                 return new { count = removed };
             }
 
@@ -1870,7 +1915,11 @@ public sealed class WebBridgeHandler
                         Clips = [.. _library.Clips]
                     };
                 }
-                if (restoredCount > 0) _windowHost.EmitBridgeEvent("libraryUpdated", libSnapshot);
+                if (restoredCount > 0)
+                {
+                    SyncMouseHotkeyCapture();
+                    _windowHost.EmitBridgeEvent("libraryUpdated", libSnapshot);
+                }
                 return new { count = restoredCount, clips = libSnapshot.Clips };
             }
 
@@ -2023,6 +2072,7 @@ public sealed class WebBridgeHandler
                 }
                 // Sounds that follow this category are recolored while they play, too.
                 foreach (var clip in followers) _audioEngine.RefreshLiveClipParameters(clip);
+                SyncMouseHotkeyCapture();
                 return cat;
             }
 
@@ -2049,6 +2099,7 @@ public sealed class WebBridgeHandler
                 {
                     MutateSettings(st => st.HotkeyCategoryId = "default");
                 }
+                SyncMouseHotkeyCapture();
                 return true;
             }
 
@@ -2156,6 +2207,7 @@ public sealed class WebBridgeHandler
                     StartupManager.SetStartupEnabled(incoming.LaunchOnStartup);
                 }
                 _audioEngine.ApplySettings(incoming);
+                SyncMouseHotkeyCapture();
                 if (themeChanged)
                 {
                     _windowHost.UpdateWindowTheme(incoming.Theme);
@@ -2259,6 +2311,7 @@ public sealed class WebBridgeHandler
                 _tts.Neural.Gsv.Folder = current.TtsGsvFolder;
                 ApplyRemoteSettings();
                 SyncTrayState();
+                SyncMouseHotkeyCapture();
                 WarmClipCache();
                 _windowHost.EmitBridgeEvent("settingsUpdated", current);
                 _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
@@ -2956,6 +3009,7 @@ public sealed class WebBridgeHandler
         {
             MutateSettings(st => st.HotkeyCategoryId = fallbackCatId);
         }
+        SyncMouseHotkeyCapture();
         WarmClipCache();
         _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
         return new { changed = true, info = _configStore.GetLibraryInfo(GetLibrarySnapshot()) };

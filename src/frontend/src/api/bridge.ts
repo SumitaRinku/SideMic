@@ -293,4 +293,5 @@ export type BridgeEventTypes = {
   activeCategoryChanged: { categoryId: string; name: string; source: string }
   remoteInfo: RemoteInfo
   packImported: PackImportResult
+  stateResync: null
 }

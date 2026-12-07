@@ -197,4 +197,50 @@ public class SoundboardMusicProcessorTests
             Assert.True(MathF.Abs(s) <= ceiling + 1e-3f);
         }
     }
+
+    [Fact]
+    public void IdleBypass_RemainsIdleWhenSilentFromStart()
+    {
+        var proc = new SoundboardMusicProcessor(SampleRate);
+        proc.Configure(new AppSettings { MusicPreset = MusicProcessingPreset.VoiceChat });
+        Assert.True(proc.IsIdle);
+
+        var silence = new float[960 * 2];
+        for (int i = 0; i < 10; i++)
+        {
+            proc.Process(silence, inputKnownSilent: true);
+            Assert.True(proc.IsIdle);
+        }
+    }
+
+    [Fact]
+    public void IdleBypass_DecaysTailThenEntersIdleAndWakesOnSignal()
+    {
+        var proc = new SoundboardMusicProcessor(SampleRate);
+        proc.Configure(new AppSettings { MusicPreset = MusicProcessingPreset.Warm });
+
+        var active = CreateStereoSine(220f, 0.1, 0.5f);
+        proc.Process(active, inputKnownSilent: false);
+        Assert.False(proc.IsIdle);
+
+        // First silent block carries non-zero filter tail
+        var firstTail = new float[960 * 2]; // 20 ms
+        proc.Process(firstTail, inputKnownSilent: true);
+        Assert.False(proc.IsIdle);
+        Assert.Contains(firstTail, s => MathF.Abs(s) > 1e-6f);
+
+        // Feed >0.5 s of silence so tail settles and processor returns to idle
+        var silence = new float[960 * 2];
+        for (int i = 0; i < 30; i++)
+        {
+            Array.Clear(silence);
+            proc.Process(silence, inputKnownSilent: true);
+        }
+        Assert.True(proc.IsIdle);
+
+        // Wakes cleanly when non-silent audio arrives again
+        var wake = CreateStereoSine(440f, 0.05, 0.4f);
+        proc.Process(wake, inputKnownSilent: false);
+        Assert.False(proc.IsIdle);
+    }
 }

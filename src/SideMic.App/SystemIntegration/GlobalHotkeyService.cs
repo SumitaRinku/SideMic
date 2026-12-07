@@ -13,8 +13,11 @@ public sealed class GlobalHotkeyService : IDisposable
     private const int WM_SYSKEYUP = 0x0105;
     private const int WM_INPUT = 0x00FF;
 
+    private const uint RIDEV_REMOVE = 0x00000001;
     private const uint RIDEV_INPUTSINK = 0x00000100;
     private const uint RID_INPUT = 0x10000003;
+    private const uint WM_APP_SYNC_MOUSE = 0x8001;
+    private const int RawInputBufferBytes = 256;
     private const uint RIM_TYPEMOUSE = 0;
     private const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
     private const ushort RI_MOUSE_MIDDLE_BUTTON_UP = 0x0020;
@@ -99,10 +102,20 @@ public sealed class GlobalHotkeyService : IDisposable
     [DllImport("user32.dll")]
     private static extern bool PostThreadMessage(uint idThread, uint Msg, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
 
     private const uint WM_QUIT = 0x0012;
+
+    internal static readonly uint RawInputHeaderSize = (uint)Marshal.SizeOf<RAWINPUTHEADER>();
+    internal static readonly int RawInputMouseSize = Marshal.SizeOf<RAWINPUT_MOUSE>();
+    internal static readonly int MouseButtonFlagsOffset =
+        Marshal.OffsetOf<RAWINPUT_MOUSE>(nameof(RAWINPUT_MOUSE.mouse)).ToInt32() +
+        Marshal.OffsetOf<RAWMOUSE>(nameof(RAWMOUSE.usButtonFlags)).ToInt32();
 
     // Keep delegate as an instance field so GC never collects it
     private readonly HookProc _kbProc;
@@ -110,13 +123,19 @@ public sealed class GlobalHotkeyService : IDisposable
     private Thread? _hookThread;
     private uint _hookThreadId;
     private RawMouseWindow? _rawMouseWindow;
+    private IntPtr _rawMouseHwnd;
+    private IntPtr _rawInputBuf;
     private readonly ManualResetEventSlim _startedEvent = new(false);
 
     private readonly object _stateLock = new();
     private readonly HashSet<int> _pressedVks = [];
     private readonly Dictionary<string, string> _activeHoldCombos = new(StringComparer.OrdinalIgnoreCase);
+    private volatile bool _mouseCaptureEnabled;
     private volatile bool _isRecording;
     private volatile bool _disposed;
+
+    internal bool ShouldCaptureMouse => _mouseCaptureEnabled || _isRecording;
+    public bool IsMouseCaptureEnabled => _mouseCaptureEnabled;
 
     public event Action<string>? HotkeyDown;
     public event Action<string>? HotkeyUp;
@@ -150,24 +169,72 @@ public sealed class GlobalHotkeyService : IDisposable
         IntPtr hMod = GetModuleHandle(curMod?.ModuleName);
         _kbHook = SetWindowsHookEx(WH_KEYBOARD_LL, _kbProc, hMod, 0);
 
-        _rawMouseWindow = new RawMouseWindow(this);
-        _startedEvent.Set();
-
-        Application.Run();
-
-        _rawMouseWindow?.DestroyHandle();
-        _rawMouseWindow = null;
-
-        if (_kbHook != IntPtr.Zero)
+        _rawInputBuf = Marshal.AllocHGlobal(RawInputBufferBytes);
+        try
         {
-            UnhookWindowsHookEx(_kbHook);
-            _kbHook = IntPtr.Zero;
+            _rawMouseWindow = new RawMouseWindow(this);
+            _startedEvent.Set();
+
+            Application.Run();
+        }
+        finally
+        {
+            Volatile.Write(ref _rawMouseHwnd, IntPtr.Zero);
+            _rawMouseWindow?.Unregister();
+            _rawMouseWindow?.DestroyHandle();
+            _rawMouseWindow = null;
+
+            if (_kbHook != IntPtr.Zero)
+            {
+                UnhookWindowsHookEx(_kbHook);
+                _kbHook = IntPtr.Zero;
+            }
+
+            if (_rawInputBuf != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(_rawInputBuf);
+                _rawInputBuf = IntPtr.Zero;
+            }
         }
     }
 
-    public void StartRecording() => _isRecording = true;
+    public static bool IsMouseHotkey(string? hotkey)
+    {
+        if (string.IsNullOrWhiteSpace(hotkey)) return false;
+        var k = hotkey.Trim();
+        int plus = k.LastIndexOf('+');
+        if (plus >= 0) k = k[(plus + 1)..].Trim();
+        return string.Equals(k, "MouseMiddle", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(k, "MouseX1", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(k, "MouseX2", StringComparison.OrdinalIgnoreCase);
+    }
 
-    public void CancelRecording() => _isRecording = false;
+    public void SetMouseCaptureEnabled(bool enabled)
+    {
+        _mouseCaptureEnabled = enabled;
+        RequestSyncMouseRegistration();
+    }
+
+    public void StartRecording()
+    {
+        _isRecording = true;
+        RequestSyncMouseRegistration();
+    }
+
+    public void CancelRecording()
+    {
+        _isRecording = false;
+        RequestSyncMouseRegistration();
+    }
+
+    private void RequestSyncMouseRegistration()
+    {
+        var hwnd = Volatile.Read(ref _rawMouseHwnd);
+        if (hwnd != IntPtr.Zero && !_disposed)
+        {
+            PostMessage(hwnd, WM_APP_SYNC_MOUSE, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
 
     private IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
@@ -195,6 +262,7 @@ public sealed class GlobalHotkeyService : IDisposable
                         if (_isRecording)
                         {
                             _isRecording = false;
+                            RequestSyncMouseRegistration();
                             DispatchAsync(HotkeyRecorded, combo);
                             return (IntPtr)1; // swallow only while recording
                         }
@@ -231,42 +299,34 @@ public sealed class GlobalHotkeyService : IDisposable
 
     private void HandleRawMouseInput(IntPtr hRawInput)
     {
-        uint size = 0;
-        uint headerSize = (uint)Marshal.SizeOf<RAWINPUTHEADER>();
-        GetRawInputData(hRawInput, RID_INPUT, IntPtr.Zero, ref size, headerSize);
-        if (size == 0 || size > 256) return;
+        IntPtr buf = _rawInputBuf;
+        if (buf == IntPtr.Zero) return;
 
-        IntPtr buf = Marshal.AllocHGlobal((int)size);
-        try
-        {
-            if (GetRawInputData(hRawInput, RID_INPUT, buf, ref size, headerSize) != size)
-                return;
+        uint size = RawInputBufferBytes;
+        uint copied = GetRawInputData(hRawInput, RID_INPUT, buf, ref size, RawInputHeaderSize);
+        if (copied == unchecked((uint)-1) || copied < RawInputMouseSize)
+            return;
 
-            var header = Marshal.PtrToStructure<RAWINPUTHEADER>(buf);
-            if (header.dwType != RIM_TYPEMOUSE) return;
+        uint dwType = (uint)Marshal.ReadInt32(buf, 0);
+        if (dwType != RIM_TYPEMOUSE)
+            return;
 
-            var raw = Marshal.PtrToStructure<RAWINPUT_MOUSE>(buf);
-            ushort flags = raw.mouse.usButtonFlags;
+        ushort flags = (ushort)Marshal.ReadInt16(buf, MouseButtonFlagsOffset);
 
-            // Ignore pure mouse motion and standard left/right clicks completely
-            const ushort supportedMouseFlags =
-                RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_UP |
-                RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP |
-                RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP;
-            if ((flags & supportedMouseFlags) == 0)
-                return;
+        // Ignore pure mouse motion and standard left/right clicks completely
+        const ushort supportedMouseFlags =
+            RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_UP |
+            RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP |
+            RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP;
+        if ((flags & supportedMouseFlags) == 0)
+            return;
 
-            if ((flags & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0) HandleMouseXButton("MouseMiddle", true);
-            if ((flags & RI_MOUSE_MIDDLE_BUTTON_UP) != 0) HandleMouseXButton("MouseMiddle", false);
-            if ((flags & RI_MOUSE_BUTTON_4_DOWN) != 0) HandleMouseXButton("MouseX1", true);
-            if ((flags & RI_MOUSE_BUTTON_4_UP) != 0) HandleMouseXButton("MouseX1", false);
-            if ((flags & RI_MOUSE_BUTTON_5_DOWN) != 0) HandleMouseXButton("MouseX2", true);
-            if ((flags & RI_MOUSE_BUTTON_5_UP) != 0) HandleMouseXButton("MouseX2", false);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buf);
-        }
+        if ((flags & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0) HandleMouseXButton("MouseMiddle", true);
+        if ((flags & RI_MOUSE_MIDDLE_BUTTON_UP) != 0) HandleMouseXButton("MouseMiddle", false);
+        if ((flags & RI_MOUSE_BUTTON_4_DOWN) != 0) HandleMouseXButton("MouseX1", true);
+        if ((flags & RI_MOUSE_BUTTON_4_UP) != 0) HandleMouseXButton("MouseX1", false);
+        if ((flags & RI_MOUSE_BUTTON_5_DOWN) != 0) HandleMouseXButton("MouseX2", true);
+        if ((flags & RI_MOUSE_BUTTON_5_UP) != 0) HandleMouseXButton("MouseX2", false);
     }
 
     private void HandleMouseXButton(string btnName, bool isDown)
@@ -277,6 +337,7 @@ public sealed class GlobalHotkeyService : IDisposable
             if (_isRecording)
             {
                 _isRecording = false;
+                RequestSyncMouseRegistration();
                 DispatchAsync(HotkeyRecorded, combo);
                 return;
             }
@@ -468,6 +529,7 @@ public sealed class GlobalHotkeyService : IDisposable
     {
         private static readonly IntPtr HwndMessage = new(-3);
         private readonly GlobalHotkeyService _owner;
+        private bool _registered;
 
         public RawMouseWindow(GlobalHotkeyService owner)
         {
@@ -478,6 +540,14 @@ public sealed class GlobalHotkeyService : IDisposable
                 Parent = HwndMessage
             };
             CreateHandle(cp);
+            Volatile.Write(ref _owner._rawMouseHwnd, Handle);
+            SyncRegistration();
+        }
+
+        public void SyncRegistration()
+        {
+            bool want = _owner.ShouldCaptureMouse;
+            if (want == _registered) return;
 
             var rid = new[]
             {
@@ -485,11 +555,32 @@ public sealed class GlobalHotkeyService : IDisposable
                 {
                     usUsagePage = 0x01,
                     usUsage = 0x02,
-                    dwFlags = RIDEV_INPUTSINK,
-                    hwndTarget = Handle
+                    dwFlags = want ? RIDEV_INPUTSINK : RIDEV_REMOVE,
+                    hwndTarget = want ? Handle : IntPtr.Zero
+                }
+            };
+            bool ok = RegisterRawInputDevices(rid, (uint)rid.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+            if (ok || !want)
+            {
+                _registered = want;
+            }
+        }
+
+        public void Unregister()
+        {
+            if (!_registered) return;
+            var rid = new[]
+            {
+                new RAWINPUTDEVICE
+                {
+                    usUsagePage = 0x01,
+                    usUsage = 0x02,
+                    dwFlags = RIDEV_REMOVE,
+                    hwndTarget = IntPtr.Zero
                 }
             };
             RegisterRawInputDevices(rid, (uint)rid.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+            _registered = false;
         }
 
         protected override void WndProc(ref Message m)
@@ -497,6 +588,11 @@ public sealed class GlobalHotkeyService : IDisposable
             if (m.Msg == WM_INPUT)
             {
                 _owner.HandleRawMouseInput(m.LParam);
+            }
+            else if (m.Msg == WM_APP_SYNC_MOUSE)
+            {
+                SyncRegistration();
+                return;
             }
             base.WndProc(ref m);
         }

@@ -402,6 +402,33 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
         get().showToast(tFor(get().settings.language).updateReadyToast(updateState.newVersion))
       }
     })
+    bridge.on('stateResync', () => {
+      if (!bridge.isNativeHost) return
+      void api
+        .getInitialState()
+        .then((state) => {
+          const mergedSettings = { ...defaultSettings, ...state.settings }
+          applyAppearanceToDom(mergedSettings.theme, mergedSettings.language, mergedSettings.textScale)
+          set({
+            settings: mergedSettings,
+            categories: state.categories,
+            clips: state.clips,
+            devices: state.devices,
+            audioStatus: state.audioStatus ?? { virtualOutActive: true, monitorActive: true, micActive: true },
+            activeVoices: state.activeVoices,
+            browserState: state.browser ?? defaultBrowserState,
+            updateState: state.update ?? get().updateState,
+            playlist: state.playlist ?? idlePlaylist,
+            remoteInfo: state.remote ?? idleRemote,
+            ffmpegAvailable: state.ffmpegAvailable,
+            missingClipIds: state.missingClipIds ?? [],
+          })
+          if (state.remote?.enabled) {
+            void get().loadRemoteDevices()
+          }
+        })
+        .catch(() => {})
+    })
 
     if (!bridge.isNativeHost) {
       if (import.meta.env.MODE !== 'production') {

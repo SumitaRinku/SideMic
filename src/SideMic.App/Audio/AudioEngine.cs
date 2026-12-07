@@ -862,11 +862,11 @@ public sealed class AudioEngine : IDisposable
         EnsureCapacity(ref _virtBrowserBuf, count);
         Array.Clear(_virtSbBuf, 0, count);
 
-        MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp, ref _virtSnapshot);
-        _musicProcessor.Process(_virtSbBuf.AsSpan(0, count));
+        bool sbMixed = MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp, ref _virtSnapshot);
+        _musicProcessor.Process(_virtSbBuf.AsSpan(0, count), inputKnownSilent: !sbMixed);
 
         _browserProvider.Read(_virtBrowserBuf, 0, count);
-        _browserMusicProcessor.Process(_virtBrowserBuf.AsSpan(0, count));
+        _browserMusicProcessor.Process(_virtBrowserBuf.AsSpan(0, count), inputKnownSilent: !_browserProvider.HasActiveSignal);
 
         _micProvider.Read(_virtMicBuf, 0, count);
 
@@ -976,8 +976,8 @@ public sealed class AudioEngine : IDisposable
         }
         else
         {
-            MixVoices(_soundboardVoices, _monTeeBuf, count, ref _monVoiceTemp, ref _monSbSnapshot);
-            _monitorMusicProcessor.Process(_monTeeBuf.AsSpan(0, count));
+            bool monMixed = MixVoices(_soundboardVoices, _monTeeBuf, count, ref _monVoiceTemp, ref _monSbSnapshot);
+            _monitorMusicProcessor.Process(_monTeeBuf.AsSpan(0, count), inputKnownSilent: !monMixed);
             _micProvider.Read(_monMicBuf, 0, count);
 
             float targetUnmuted = s.SoundboardMuted ? 0f : 1f;
@@ -1044,13 +1044,13 @@ public sealed class AudioEngine : IDisposable
     private ClipPlaybackVoice[] _monSbSnapshot = new ClipPlaybackVoice[16];
     private ClipPlaybackVoice[] _monPreviewSnapshot = new ClipPlaybackVoice[16];
 
-    private void MixVoices(List<ClipPlaybackVoice> voices, float[] dest, int count, ref float[] temp, ref ClipPlaybackVoice[] snapshot)
+    private bool MixVoices(List<ClipPlaybackVoice> voices, float[] dest, int count, ref float[] temp, ref ClipPlaybackVoice[] snapshot)
     {
         int n;
         lock (_voicesLock)
         {
             n = voices.Count;
-            if (n == 0) return;
+            if (n == 0) return false;
             if (snapshot.Length < n) snapshot = new ClipPlaybackVoice[Math.Max(n, snapshot.Length * 2)];
             voices.CopyTo(snapshot);
         }
@@ -1075,6 +1075,7 @@ public sealed class AudioEngine : IDisposable
         {
             RemoveFinished(voices);
         }
+        return true;
     }
 
     private void RemoveFinished(List<ClipPlaybackVoice> voices)
