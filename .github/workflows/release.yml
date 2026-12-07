@@ -74,3 +74,33 @@ jobs:
           vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }}
           --token ${{ secrets.GITHUB_TOKEN }} --publish
           --releaseName "SideMic ${{ env.VERSION }}" --tag ${{ github.ref_name }}
+
+      - name: Update GitHub release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = '${{ env.VERSION }}'
+          $notes = ''
+          if (Test-Path 'CHANGELOG.md') {
+            $lines = Get-Content -Path 'CHANGELOG.md' -Encoding UTF8
+            $pattern = "^##\s+\[?$([regex]::Escape($version))\]?(?:\s|$)"
+            $capturing = $false
+            $buf = New-Object System.Collections.Generic.List[string]
+            foreach ($line in $lines) {
+              if (-not $capturing) {
+                if ($line -match $pattern) { $capturing = $true }
+              } else {
+                if ($line -match '^##\s+') { break }
+                $buf.Add($line)
+              }
+            }
+            $notes = ($buf -join "`n").Trim()
+          }
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            $notes = (git tag -l --format='%(contents)' '${{ github.ref_name }}' | Out-String).Trim()
+          }
+          if (-not [string]::IsNullOrWhiteSpace($notes)) {
+            [System.IO.File]::WriteAllText('release-notes.md', $notes + "`n", [System.Text.UTF8Encoding]::new($false))
+            gh release edit '${{ github.ref_name }}' --notes-file release-notes.md
+          }
