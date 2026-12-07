@@ -30,15 +30,74 @@ import {
 import { useT } from '../i18n/translations'
 import { usePresence } from '../lib/usePresence'
 import { useSideMicStore } from '../store/useSideMicStore'
-import type { PlayMode, SoundClip, SortMode } from '../types/sidemic'
+import type { PadDensity, PlayMode, SoundClip, SortMode } from '../types/sidemic'
 import { Select } from './Select'
 import { SoundPadCard } from './SoundPadCard'
 import { Collapse } from './ui'
 import { CategoryIcon } from '../lib/categoryIcons'
 
+const PAD_DENSITIES: readonly PadDensity[] = ['compact', 'comfortable', 'spacious']
+
+function DensityIcon({ density, list }: { density: PadDensity; list: boolean }) {
+  if (list) {
+    if (density === 'compact') {
+      return (
+        <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current" aria-hidden>
+          <rect x="2" y="2" width="10" height="1.4" rx="0.7" />
+          <rect x="2" y="4.9" width="10" height="1.4" rx="0.7" />
+          <rect x="2" y="7.8" width="10" height="1.4" rx="0.7" />
+          <rect x="2" y="10.7" width="10" height="1.4" rx="0.7" />
+        </svg>
+      )
+    }
+    if (density === 'spacious') {
+      return (
+        <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current" aria-hidden>
+          <rect x="2" y="2.75" width="10" height="3" rx="1" />
+          <rect x="2" y="8.25" width="10" height="3" rx="1" />
+        </svg>
+      )
+    }
+    return (
+      <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current" aria-hidden>
+        <rect x="2" y="2.4" width="10" height="1.8" rx="0.8" />
+        <rect x="2" y="6.1" width="10" height="1.8" rx="0.8" />
+        <rect x="2" y="9.8" width="10" height="1.8" rx="0.8" />
+      </svg>
+    )
+  }
+
+  if (density === 'compact') {
+    return (
+      <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current" aria-hidden>
+        {[1.5, 5.75, 10].map((y) =>
+          [1.5, 5.75, 10].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="2.5" height="2.5" rx="0.6" />),
+        )}
+      </svg>
+    )
+  }
+  if (density === 'spacious') {
+    return (
+      <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current" aria-hidden>
+        <rect x="2" y="2" width="10" height="4.2" rx="1.2" />
+        <rect x="2" y="7.8" width="10" height="4.2" rx="1.2" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 fill-current" aria-hidden>
+      <rect x="2" y="2" width="4.4" height="4.4" rx="1" />
+      <rect x="7.6" y="2" width="4.4" height="4.4" rx="1" />
+      <rect x="2" y="7.6" width="4.4" height="4.4" rx="1" />
+      <rect x="7.6" y="7.6" width="4.4" height="4.4" rx="1" />
+    </svg>
+  )
+}
+
 export function SoundboardView() {
   const language = useSideMicStore((s) => s.settings.language)
   const viewMode = useSideMicStore((s) => s.settings.viewMode)
+  const padDensity = useSideMicStore((s) => s.settings.padDensity)
   const showPadWaveforms = useSideMicStore((s) => s.settings.showPadWaveforms)
   const clips = useSideMicStore((s) => s.clips)
   const categories = useSideMicStore((s) => s.categories)
@@ -467,6 +526,28 @@ export function SoundboardView() {
               </button>
             </div>
 
+            <div className="seg" role="radiogroup" aria-label={t.padDensityLabel}>
+              {PAD_DENSITIES.map((d) => {
+                const active = padDensity === d
+                const label = t.padDensityHint(t.padDensities[d])
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-active={active}
+                    onClick={() => void updateSettings({ padDensity: d }, true)}
+                    title={label}
+                    aria-label={label}
+                    className="seg-item !px-2"
+                  >
+                    <DensityIcon density={d} list={viewMode === 'list'} />
+                  </button>
+                )
+              })}
+            </div>
+
             <button
               type="button"
               data-active={showPadWaveforms}
@@ -687,12 +768,22 @@ export function SoundboardView() {
             )}
           </div>
         ) : viewMode === 'grid' ? (
-          <div key="grid" className="grid grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3 animate-panel-in">
+          <div
+            key="grid"
+            className={`grid animate-panel-in ${
+              padDensity === 'compact'
+                ? 'grid-cols-[repeat(auto-fill,minmax(144px,1fr))] gap-2'
+                : padDensity === 'spacious'
+                  ? 'grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-3.5'
+                  : 'grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3'
+            }`}
+          >
             {filteredClips.map((clip) => (
               <SoundPadCard
                 key={clip.id}
                 clip={clip}
                 viewMode="grid"
+                density={padDensity}
                 showWaveform={showPadWaveforms}
                 selectMode={selectMode}
                 selected={selectedIds.has(clip.id)}
@@ -704,12 +795,18 @@ export function SoundboardView() {
             ))}
           </div>
         ) : (
-          <div key="list" className="flex flex-col gap-1.5 animate-panel-in">
+          <div
+            key="list"
+            className={`flex flex-col animate-panel-in ${
+              padDensity === 'compact' ? 'gap-1' : padDensity === 'spacious' ? 'gap-2' : 'gap-1.5'
+            }`}
+          >
             {filteredClips.map((clip) => (
               <SoundPadCard
                 key={clip.id}
                 clip={clip}
                 viewMode="list"
+                density={padDensity}
                 showWaveform={showPadWaveforms}
                 selectMode={selectMode}
                 selected={selectedIds.has(clip.id)}

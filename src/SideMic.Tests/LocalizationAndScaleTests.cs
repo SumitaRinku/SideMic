@@ -87,4 +87,35 @@ public sealed class LocalizationAndScaleTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Theory]
+    [InlineData("compact", "compact")]
+    [InlineData("comfortable", "comfortable")]
+    [InlineData("spacious", "spacious")]
+    [InlineData("invalid", "comfortable")]
+    [InlineData("", "comfortable")]
+    [InlineData(null, "comfortable")]
+    public void NormalizePadDensity_FallsBackToComfortableForUnknownValues(string? input, string expected)
+    {
+        Assert.Equal(expected, AppSettings.NormalizePadDensity(input));
+    }
+
+    [Fact]
+    public void PadDensity_DefaultsToComfortableAndSurvivesASaveRoundTrip()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"SideMic_Density_{Guid.NewGuid():N}");
+        try
+        {
+            var store = new ConfigStore(dir);
+            var s = store.LoadSettings();
+            Assert.Equal("comfortable", s.PadDensity);
+            s.PadDensity = "compact";
+            store.SaveSettings(s);
+            Assert.Equal("compact", new ConfigStore(dir).LoadSettings().PadDensity);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }

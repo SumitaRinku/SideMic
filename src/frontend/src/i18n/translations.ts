@@ -1,4 +1,4 @@
-import type { CloseBehavior, LanguageCode, MusicProcessingPreset, PlayMode, TransitionMode } from '../types/sidemic'
+import type { CloseBehavior, LanguageCode, MusicProcessingPreset, PadDensity, PlayMode, TransitionMode } from '../types/sidemic'
 
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -95,6 +95,9 @@ const zh = {
   fontSizeHelp: '只放大文字，按钮和布局保持原来的大小。也可以按 Ctrl 加 + / − 调整，Ctrl+0 恢复标准。',
   fontSizes: ['较小', '标准', '较大', '大', '特大'] as readonly string[],
   fontSizeToast: (label: string, percent: number) => `字体大小：${label} ${percent}%`,
+  padDensityLabel: '卡片密度',
+  padDensities: { compact: '紧凑', comfortable: '标准', spacious: '宽松' } as Record<PadDensity, string>,
+  padDensityHint: (label: string) => `卡片密度：${label}`,
   close: '关闭',
   deleteConfirm: '再次点击删除',
   batchDeleteConfirm: (n: number) => `再次点击删除 ${n} 项`,
@@ -725,6 +728,9 @@ const en: Dict = {
   fontSizeHelp: 'Changes only the text; buttons and layout keep their size. You can also press Ctrl with + or − to adjust, and Ctrl+0 to reset.',
   fontSizes: ['Small', 'Normal', 'Large', 'Larger', 'Largest'],
   fontSizeToast: (label: string, percent: number) => `Text size: ${label}, ${percent}%`,
+  padDensityLabel: 'Card density',
+  padDensities: { compact: 'Compact', comfortable: 'Standard', spacious: 'Spacious' } as Record<PadDensity, string>,
+  padDensityHint: (label: string) => `Card density: ${label}`,
   close: 'Close',
   deleteConfirm: 'Click again to delete',
   batchDeleteConfirm: (n: number) => `Click again to delete ${n}`,

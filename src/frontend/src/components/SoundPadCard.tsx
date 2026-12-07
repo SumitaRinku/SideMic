@@ -4,11 +4,12 @@ import { useT } from '../i18n/translations'
 import { useClipColor } from '../lib/colors'
 import { formatClock, formatSec } from '../lib/format'
 import { useSideMicStore } from '../store/useSideMicStore'
-import type { ActiveVoiceState, SoundClip } from '../types/sidemic'
+import type { ActiveVoiceState, PadDensity, SoundClip } from '../types/sidemic'
 
 interface SoundPadCardProps {
   clip: SoundClip
   viewMode: 'grid' | 'list'
+  density?: PadDensity
   showWaveform: boolean
   selectMode?: boolean
   selected?: boolean
@@ -20,6 +21,87 @@ interface SoundPadCardProps {
 }
 
 const MINI_BARS = 44
+
+const GRID_METRICS: Record<
+  PadDensity,
+  {
+    card: string
+    withWave: string
+    noWave: string
+    header: string
+    title: string
+    actions: string
+    waveWrap: string
+    waveHeight: number
+    footer: string
+    footerLeft: string
+    hotkey: string
+  }
+> = {
+  compact: {
+    card: 'p-2 pl-2.5 rounded-[10px]',
+    withWave: 'min-h-[92px]',
+    noWave: 'min-h-[64px] justify-between gap-0.5',
+    header: 'min-h-5',
+    title: 'text-(length:--fs-12-5)',
+    actions: 'top-1.5 right-1.5',
+    waveWrap: 'py-1',
+    waveHeight: 18,
+    footer: 'min-h-4 gap-1',
+    footerLeft: 'gap-1',
+    hotkey: 'max-w-[96px]',
+  },
+  comfortable: {
+    card: 'p-3 pl-3.5 rounded-xl',
+    withWave: 'min-h-[122px]',
+    noWave: 'min-h-[84px] justify-between gap-1',
+    header: 'min-h-6',
+    title: 'text-(length:--fs-13-5)',
+    actions: 'top-2.5 right-2',
+    waveWrap: 'py-1.5',
+    waveHeight: 26,
+    footer: 'h-5 gap-2',
+    footerLeft: 'gap-2',
+    hotkey: 'max-w-[140px]',
+  },
+  spacious: {
+    card: 'p-4 pl-4 rounded-xl',
+    withWave: 'min-h-[144px]',
+    noWave: 'min-h-[104px] justify-between gap-1.5',
+    header: 'min-h-6',
+    title: 'text-(length:--fs-14)',
+    actions: 'top-3 right-2.5',
+    waveWrap: 'py-2',
+    waveHeight: 34,
+    footer: 'min-h-5 gap-2',
+    footerLeft: 'gap-2',
+    hotkey: 'max-w-[168px]',
+  },
+}
+
+const LIST_METRICS: Record<
+  PadDensity,
+  { row: string; playBtn: string; title: string; waveHeight: number }
+> = {
+  compact: {
+    row: 'min-h-9 h-auto py-1 pl-2.5 pr-2 rounded-lg gap-2.5',
+    playBtn: 'w-6 h-6',
+    title: 'text-(length:--fs-12-5)',
+    waveHeight: 16,
+  },
+  comfortable: {
+    row: 'min-h-12 h-auto py-1.5 pl-3 pr-2 rounded-[10px] gap-3',
+    playBtn: 'w-7 h-7',
+    title: 'text-(length:--fs-13)',
+    waveHeight: 22,
+  },
+  spacious: {
+    row: 'min-h-14 h-auto py-2 pl-3.5 pr-2.5 rounded-xl gap-3.5',
+    playBtn: 'w-8 h-8',
+    title: 'text-(length:--fs-13-5)',
+    waveHeight: 28,
+  },
+}
 
 /**
  * Subscribes to just this clip's voice so the grid never re-renders on playback ticks.
@@ -106,6 +188,7 @@ function MiniWave({
 function SoundPadCardImpl({
   clip,
   viewMode,
+  density = 'comfortable',
   showWaveform,
   selectMode = false,
   selected = false,
@@ -334,8 +417,9 @@ function SoundPadCardImpl({
   )
 
   if (viewMode === 'list') {
+    const lm = LIST_METRICS[density]
     return (
-      <div {...common} className="pad group min-h-12 h-auto py-1.5 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden">
+      <div {...common} className={`pad group ${lm.row} flex items-center cursor-pointer overflow-hidden`}>
         <span className="pad-strip" aria-hidden />
         {hitFlash}
         {selectMode && selectCheckbox}
@@ -357,7 +441,7 @@ function SoundPadCardImpl({
             else if (clip.playMode !== 'Hold') void playClip(clip.id, false)
           }}
           title={isActivelyPlaying ? t.stop : t.play}
-          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-[transform,background-color,color] active:scale-90 ${
+          className={`${lm.playBtn} rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-[transform,background-color,color] active:scale-90 ${
             isActivelyPlaying
               ? 'bg-[var(--onair)] text-white hover:bg-[var(--onair-hover)]'
               : 'bg-[var(--bg-inset)] text-secondary hover:text-primary'
@@ -373,7 +457,7 @@ function SoundPadCardImpl({
                 <TriangleAlert className="w-3.5 h-3.5" aria-label={t.fileMissingHint} />
               </span>
             )}
-            <span className="text-(length:--fs-13) font-medium text-primary truncate leading-snug" title={clip.name}>
+            <span className={`${lm.title} font-medium text-primary truncate leading-snug`} title={clip.name}>
               {clip.name}
             </span>
           </div>
@@ -386,7 +470,7 @@ function SoundPadCardImpl({
 
         {showWaveform && (
           <div className="flex-1 min-w-0 hidden md:block">
-            <MiniWave clip={clip} progress={progress} playing={isActivelyPlaying} height={22} />
+            <MiniWave clip={clip} progress={progress} playing={isActivelyPlaying} height={lm.waveHeight} />
           </div>
         )}
 
@@ -420,12 +504,14 @@ function SoundPadCardImpl({
     )
   }
 
+  const gm = GRID_METRICS[density]
+
   return (
     <div
       {...common}
       title={categoryName ? `${clip.name} · ${categoryName}` : undefined}
-      className={`pad group p-3 pl-3.5 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
-        showWaveform ? 'min-h-[122px]' : 'min-h-[84px] justify-between gap-1'
+      className={`pad group ${gm.card} flex flex-col cursor-pointer overflow-hidden ${
+        showWaveform ? gm.withWave : gm.noWave
       }`}
     >
       <span className="pad-strip" aria-hidden />
@@ -436,7 +522,7 @@ function SoundPadCardImpl({
         being cut off.
       */}
       <div
-        className={`flex gap-2 min-w-0 ${showWaveform ? 'items-center min-h-6' : 'items-start min-h-6 pt-0.5'} ${
+        className={`flex gap-2 min-w-0 ${showWaveform ? `items-center ${gm.header}` : `items-start ${gm.header} pt-0.5`} ${
           isActivelyPlaying ? 'pr-7' : ''
         }`}
       >
@@ -449,7 +535,7 @@ function SoundPadCardImpl({
           </span>
         )}
         <span
-          className={`text-(length:--fs-13-5) font-semibold text-primary leading-snug min-w-0 ${
+          className={`${gm.title} font-semibold text-primary leading-snug min-w-0 ${
             showWaveform ? 'truncate' : 'line-clamp-2 break-words'
           }`}
           title={clip.name}
@@ -465,7 +551,7 @@ function SoundPadCardImpl({
         )}
       </div>
 
-      <div className="absolute top-2.5 right-2 flex items-center gap-1">
+      <div className={`absolute ${gm.actions} flex items-center gap-1`}>
         <div className="flex items-center gap-0.5 pl-6 rounded-md bg-[linear-gradient(90deg,transparent,var(--pad-top)_40%)] opacity-0 translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:translate-x-0 group-focus-within:pointer-events-auto transition-all duration-150">
           {hoverActions}
           {favoriteButton}
@@ -474,15 +560,15 @@ function SoundPadCardImpl({
       </div>
 
       {showWaveform && (
-        <div className="flex-1 flex items-center py-1.5">
-          <MiniWave clip={clip} progress={progress} playing={isActivelyPlaying} />
+        <div className={`flex-1 flex items-center ${gm.waveWrap}`}>
+          <MiniWave clip={clip} progress={progress} playing={isActivelyPlaying} height={gm.waveHeight} />
         </div>
       )}
 
       {/* Hotkey and play mode share the left; the clock keeps the right edge. */}
-      <div className="flex items-center justify-between gap-2 h-5 min-w-0">
-        <span className="flex items-center gap-2 min-w-0">
-          {clip.hotkey && <span className="keycap truncate min-w-0 max-w-[140px]">{clip.hotkey}</span>}
+      <div className={`flex items-center justify-between ${gm.footer} min-w-0`}>
+        <span className={`flex items-center ${gm.footerLeft} min-w-0`}>
+          {clip.hotkey && <span className={`keycap truncate min-w-0 ${gm.hotkey}`}>{clip.hotkey}</span>}
           {modeInfo}
         </span>
         {timeInfo}

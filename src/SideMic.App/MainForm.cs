@@ -16,10 +16,20 @@ public sealed class MainForm : Form, IWindowHost
 {
     private const int WM_NCLBUTTONDOWN = 0x00A1;
     private const int HTCAPTION = 0x02;
+    private const int WM_SIZE = 0x0005;
+    private const int SIZE_RESTORED = 0;
+    private const int SIZE_MAXIMIZED = 2;
     private const int WM_NCCALCSIZE = 0x0083;
     private const int HTTOP = 12;
     private const int SM_CYFRAME = 33;
     private const int SM_CXPADDEDBORDER = 92;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_FRAMECHANGED = 0x0020;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const string VirtualOrigin = "https://app.sidemic.local/";
 
     [DllImport("user32.dll")]
@@ -30,6 +40,22 @@ public sealed class MainForm : Form, IWindowHost
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd,
+        IntPtr hWndInsertAfter,
+        int X,
+        int Y,
+        int cx,
+        int cy,
+        uint uFlags);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -80,6 +106,8 @@ public sealed class MainForm : Form, IWindowHost
     private bool _reallyExiting;
     private bool _trayHintShown;
     private volatile bool _webReady;
+    private bool _lastNcCalcZoomed;
+    private bool _darkTheme = true;
 
     public MainForm(string? devUrl, bool startMinimized, string dataDirectory)
     {
@@ -210,7 +238,9 @@ public sealed class MainForm : Form, IWindowHost
         // Text size is a setting (Settings › General, Ctrl +/−/0); browser zoom (Ctrl+wheel, pinch) would scale the
         // whole layout and knock the embedded browser out of place.
         core.Settings.IsZoomControlEnabled = false;
-        _webView.DefaultBackgroundColor = Color.FromArgb(13, 15, 18);
+        _webView.DefaultBackgroundColor = _darkTheme
+            ? Color.FromArgb(13, 15, 18)
+            : Color.FromArgb(236, 238, 241);
 
         core.WebMessageReceived += OnWebMessageReceived;
         core.NewWindowRequested += (_, e) =>
@@ -440,9 +470,41 @@ public sealed class MainForm : Form, IWindowHost
 
     public void ToggleMaximizeWindow()
     {
-        WindowState = WindowState == FormWindowState.Maximized
+        bool maximized = IsHandleCreated ? IsZoomed(Handle) : WindowState == FormWindowState.Maximized;
+        WindowState = maximized
             ? FormWindowState.Normal
             : FormWindowState.Maximized;
+    }
+
+    public void UpdateWindowTheme(string theme)
+    {
+        _darkTheme = !string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase);
+        RunOnUiThread(ApplyWindowChromeTheme);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyWindowChromeTheme();
+    }
+
+    private void ApplyWindowChromeTheme()
+    {
+        if (IsDisposed) return;
+        var bg = _darkTheme ? Color.FromArgb(13, 15, 18) : Color.FromArgb(236, 238, 241);
+        BackColor = bg;
+        if (_webView.CoreWebView2 is not null)
+        {
+            _webView.DefaultBackgroundColor = bg;
+        }
+        if (!IsHandleCreated) return;
+
+        int useDark = _darkTheme ? 1 : 0;
+        int hr = DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+        if (hr != 0)
+        {
+            _ = DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+        }
     }
 
     public void RequestCloseWindow()
@@ -715,7 +777,11 @@ public sealed class MainForm : Form, IWindowHost
             base.WndProc(ref m);
             var after = Marshal.PtrToStructure<RECT>(m.LParam);
             after.Top = before.Top;
-            if (WindowState == FormWindowState.Maximized)
+            // Query native WS_MAXIMIZE rather than Form.WindowState, which can still read Maximized
+            // while restoring and mistakenly re-apply the frame offset as a top border strip.
+            bool zoomed = IsZoomed(Handle);
+            _lastNcCalcZoomed = zoomed;
+            if (zoomed)
             {
                 // A maximized window overhangs the monitor by the frame thickness on every side.
                 uint dpi = (uint)DeviceDpi;
@@ -725,7 +791,24 @@ public sealed class MainForm : Form, IWindowHost
             m.Result = IntPtr.Zero;
             return;
         }
+
         base.WndProc(ref m);
+
+        if (m.Msg == WM_SIZE &&
+            (m.WParam == (IntPtr)SIZE_RESTORED || m.WParam == (IntPtr)SIZE_MAXIMIZED) &&
+            IsHandleCreated &&
+            IsZoomed(Handle) != _lastNcCalcZoomed)
+        {
+            // If WM_NCCALCSIZE fired before WS_MAXIMIZE toggled, trigger one clean frame pass now.
+            SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
     }
 
     protected override void Dispose(bool disposing)

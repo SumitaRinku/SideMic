@@ -37,6 +37,7 @@ public interface IWindowHost
     UpdateState GetUpdateState();
     void CheckForUpdates();
     void ApplyUpdateAndRestart();
+    void UpdateWindowTheme(string theme);
 }
 
 public sealed class WebBridgeHandler
@@ -125,6 +126,7 @@ public sealed class WebBridgeHandler
         _windowHost = windowHost;
 
         _settings = _configStore.LoadSettings();
+        _windowHost.UpdateWindowTheme(_settings.Theme);
         BackendText.SetLanguage(_settings.Language);
         _library = _configStore.LoadLibrary();
         _audioEngine.ClipColor = ResolveClipColor;
@@ -2119,11 +2121,14 @@ public sealed class WebBridgeHandler
                 bool remoteChanged;
                 bool resetPtt;
                 bool languageChanged;
+                bool themeChanged;
                 lock (_stateLock)
                 {
                     startupChanged = _settings.LaunchOnStartup != incoming.LaunchOnStartup;
                     languageChanged = !string.Equals(_settings.Language, incoming.Language, StringComparison.OrdinalIgnoreCase);
+                    themeChanged = !string.Equals(_settings.Theme, incoming.Theme, StringComparison.OrdinalIgnoreCase);
                     incoming.TextScale = AppSettings.ClampTextScale(incoming.TextScale);
+                    incoming.PadDensity = AppSettings.NormalizePadDensity(incoming.PadDensity);
                     trayRelevantChanged =
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
@@ -2151,6 +2156,10 @@ public sealed class WebBridgeHandler
                     StartupManager.SetStartupEnabled(incoming.LaunchOnStartup);
                 }
                 _audioEngine.ApplySettings(incoming);
+                if (themeChanged)
+                {
+                    _windowHost.UpdateWindowTheme(incoming.Theme);
+                }
                 BackendText.SetLanguage(incoming.Language);
                 _tts.Neural.KeepAliveMinutes = incoming.TtsNeuralKeepAliveMin;
                 _tts.Neural.DownloadMirror = incoming.TtsDownloadMirror;
@@ -2239,6 +2248,7 @@ public sealed class WebBridgeHandler
                 }
                 AutoResolveInitialDevices();
                 var current = CurrentSettings;
+                _windowHost.UpdateWindowTheme(current.Theme);
                 BackendText.SetLanguage(current.Language);
                 ResetPushToTalk();
                 StartupManager.SetStartupEnabled(current.LaunchOnStartup);

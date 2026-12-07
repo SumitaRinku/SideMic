@@ -163,6 +163,10 @@ public sealed class AppSettings
     // New installs keep their own copy, so sounds survive the originals being moved or deleted.
     public bool CopyFilesToLibrary { get; set; } = true;
     public string ViewMode { get; set; } = "grid";
+    public string PadDensity { get; set; } = "comfortable";
+
+    public static string NormalizePadDensity(string? density) =>
+        density is "compact" or "comfortable" or "spacious" ? density : "comfortable";
     public bool OnboardingCompleted { get; set; } = false;
     public TransitionMode TransitionMode { get; set; } = TransitionMode.None;
     public double TransitionDurationSec { get; set; } = 1.2;

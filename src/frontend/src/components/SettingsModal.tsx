@@ -24,7 +24,7 @@ import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { findCategoryHotkeyConflict, findGlobalHotkeyConflict, type GlobalHotkeyField } from '../lib/hotkeyConflicts'
 import { type SettingsPage, useSideMicStore } from '../store/useSideMicStore'
-import type { CloseBehavior, TransitionMode } from '../types/sidemic'
+import type { CloseBehavior, PadDensity, TransitionMode } from '../types/sidemic'
 import { FfmpegInstaller } from './DevicePieces'
 import { HotkeyInput } from './HotkeyInput'
 import { LibrarySettings } from './LibrarySettings'
@@ -176,6 +176,23 @@ export function SettingsModal() {
                       className="seg-item min-w-[42px] justify-center"
                     >
                       {t.fontSizes[i]}
+                    </button>
+                  ))}
+                </div>
+              </Row>
+              <Row label={t.padDensityLabel}>
+                <div className="seg" role="radiogroup" aria-label={t.padDensityLabel}>
+                  {(['compact', 'comfortable', 'spacious'] as PadDensity[]).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      role="radio"
+                      aria-checked={settings.padDensity === d}
+                      data-active={settings.padDensity === d}
+                      onClick={() => void updateSettings({ padDensity: d }, true)}
+                      className="seg-item min-w-[54px] justify-center"
+                    >
+                      {t.padDensities[d]}
                     </button>
                   ))}
                 </div>

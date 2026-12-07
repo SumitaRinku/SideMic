@@ -286,6 +286,7 @@ public sealed class ConfigStore
             settings.CloseBehavior = settings.MinimizeToTray ? CloseBehavior.MinimizeToTray : CloseBehavior.Exit;
         }
 
+        settings.PadDensity = AppSettings.NormalizePadDensity(settings.PadDensity);
         return settings;
     }
 

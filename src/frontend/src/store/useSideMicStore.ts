@@ -191,6 +191,7 @@ const defaultSettings: AppSettings = {
   launchOnStartup: false,
   copyFilesToLibrary: true,
   viewMode: 'grid',
+  padDensity: 'comfortable',
   onboardingCompleted: false,
   transitionMode: 'None',
   transitionDurationSec: 1.2,

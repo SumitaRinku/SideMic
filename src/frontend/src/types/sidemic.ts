@@ -7,6 +7,7 @@ export type AudioFlow = 'Render' | 'Capture'
 export type ThemeMode = 'dark' | 'light'
 export type LanguageCode = 'zh-CN' | 'en-US'
 export type ViewMode = 'grid' | 'list'
+export type PadDensity = 'compact' | 'comfortable' | 'spacious'
 export type SortMode = 'manual' | 'recent' | 'name' | 'plays' | 'duration'
 
 export interface SoundClip {
@@ -100,6 +101,7 @@ export interface AppSettings {
   launchOnStartup: boolean
   copyFilesToLibrary: boolean
   viewMode: ViewMode
+  padDensity: PadDensity
   onboardingCompleted: boolean
   transitionMode: TransitionMode
   transitionDurationSec: number
