@@ -15,13 +15,13 @@ function peaks(seed: number): number[] {
 
 export const mockCategories: Category[] = [
   { id: 'default', name: '默认', color: '#8E9AAF', order: 0 },
-  { id: 'memes', name: '梗 / 整活', color: '#4F97C8', order: 1 },
-  { id: 'music', name: '背景音乐', color: '#9BBF3A', order: 2 },
+  { id: 'memes', name: '梗 / 整活', color: '#8E9AAF', icon: 'laugh', order: 1 },
+  { id: 'music', name: '背景音乐', color: '#8E9AAF', icon: 'music', order: 2 },
   // Deliberately empty so the empty-category state is reachable in dev.
-  { id: 'empty', name: '游戏语音', color: '#2BAEC4', order: 3 },
+  { id: 'empty', name: '游戏语音', color: '#8E9AAF', icon: 'gamepad', order: 3 },
 ]
 
-// Sounds follow their category's color (empty); one has its own, to show both cases.
+// Sounds use the default color (empty); one has its own, to show both cases.
 const names: Array<[string, string, string, number, SoundClip['playMode'], string]> = [
   ['空气炮', 'default', '', 1.4, 'Overlap', 'F1'],
   ['掌声雷动', 'default', '', 4.2, 'Restart', 'F2'],

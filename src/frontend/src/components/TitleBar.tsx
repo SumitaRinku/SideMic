@@ -149,7 +149,6 @@ export function TitleBar() {
         >
           <MessageSquareText className={`w-3.5 h-3.5 ${ttsBarOpen ? 'text-accent' : 'text-accent/85'}`} />
           <span>{t.ttsShort}</span>
-          {ttsBarOpen && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />}
         </button>
 
         <button

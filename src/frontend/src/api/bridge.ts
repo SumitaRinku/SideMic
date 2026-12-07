@@ -167,8 +167,7 @@ export const api = {
     bridge.call<{ count: number; clips: SoundClip[] }>('clips.normalizeSelected', { clipIds }),
   getClipWaveform: (clipId: string) => bridge.call<SoundClip>('clips.getWaveform', { clipId }),
 
-  createCategory: (name: string, color: string) =>
-    bridge.call<Category>('categories.create', { name, color }),
+  createCategory: (name: string) => bridge.call<Category>('categories.create', { name }),
   updateCategory: (category: Category) =>
     bridge.call<Category>('categories.update', { category }),
   deleteCategory: (categoryId: string) =>

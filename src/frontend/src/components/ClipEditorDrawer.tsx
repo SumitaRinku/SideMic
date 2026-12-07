@@ -212,7 +212,6 @@ export function ClipEditorDrawer() {
     >
       <div className="h-[52px] pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
         <h2 className="flex items-center gap-2.5 min-w-0 text-(length:--fs-15) font-semibold tracking-[-0.01em] text-primary">
-          <span className="led" data-lit style={{ '--led': draftColor } as React.CSSProperties} />
           <span>{t.editClip}</span>
         </h2>
         <button type="button" onClick={() => setEditingClipId(null)} aria-label={t.winClose} title={t.winClose} className="icon-btn">

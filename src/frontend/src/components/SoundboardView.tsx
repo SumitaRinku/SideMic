@@ -25,6 +25,7 @@ import {
   Trash2,
   Upload,
   X,
+  TriangleAlert,
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { usePresence } from '../lib/usePresence'
@@ -33,6 +34,7 @@ import type { PlayMode, SoundClip, SortMode } from '../types/sidemic'
 import { Select } from './Select'
 import { SoundPadCard } from './SoundPadCard'
 import { Collapse } from './ui'
+import { CategoryIcon } from '../lib/categoryIcons'
 
 export function SoundboardView() {
   const language = useSideMicStore((s) => s.settings.language)
@@ -326,7 +328,7 @@ export function SoundboardView() {
           <div className="pb-4">
             <div className="panel pl-3.5 pr-2 py-2 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
+                <TriangleAlert className="w-4 h-4 text-warning shrink-0" />
                 <span className="text-(length:--fs-12-5) text-primary truncate">{t.noVirtualBannerTitle}</span>
               </div>
               <button type="button" onClick={() => setShowRoutingModal(true)} className="btn btn-outline h-7 shrink-0">
@@ -807,7 +809,7 @@ export function SoundboardView() {
                         }}
                         className="w-full h-7 px-2 rounded-md flex items-center gap-2 text-(length:--fs-12) text-primary hover-surface cursor-pointer"
                       >
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                        <CategoryIcon cat={cat} className="w-3.5 h-3.5 shrink-0" />
                         <span className="flex-1 text-left truncate">{cat.name}</span>
                         {current && <Check className="w-3 h-3 text-accent shrink-0" />}
                       </button>

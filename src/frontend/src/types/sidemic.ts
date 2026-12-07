@@ -40,6 +40,8 @@ export interface Category {
   id: string
   name: string
   color: string
+  /** Name of the category's icon (see lib/categoryIcons); empty means the built-in choice. */
+  icon?: string
   order: number
   /** Optional hotkey that jumps to this category. */
   hotkey?: string
@@ -65,6 +67,7 @@ export interface AppSettings {
   monitorEnabled: boolean
   monitorVolume: number
   monitorFollowsSendVolume: boolean
+  micMonitorEnabled: boolean
   duckingEnabled: boolean
   duckingAmountDb: number
   duckingThresholdDb: number

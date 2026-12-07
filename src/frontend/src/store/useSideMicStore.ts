@@ -100,7 +100,7 @@ interface SideMicStore {
   normalizeClip: (clipId: string) => Promise<void>
   normalizeAllClips: () => Promise<number>
   normalizeSelectedClips: (clipIds: string[]) => Promise<number>
-  createCategory: (name: string, color: string) => Promise<void>
+  createCategory: (name: string) => Promise<void>
   deleteCategory: (categoryId: string) => Promise<void>
   renameCategory: (categoryId: string, name: string) => Promise<void>
   playClip: (clipId: string, localPreviewOnly?: boolean) => Promise<void>
@@ -157,6 +157,7 @@ const defaultSettings: AppSettings = {
   monitorEnabled: true,
   monitorVolume: 0.85,
   monitorFollowsSendVolume: false,
+  micMonitorEnabled: false,
   duckingEnabled: false,
   duckingAmountDb: -12,
   duckingThresholdDb: -38,
@@ -701,8 +702,8 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
     return res.count
   },
 
-  createCategory: async (name, color) => {
-    const cat = await guard(get, () => api.createCategory(name, color), null)
+  createCategory: async (name) => {
+    const cat = await guard(get, () => api.createCategory(name), null)
     if (cat) set((s) => ({ categories: [...s.categories, cat] }))
   },
 

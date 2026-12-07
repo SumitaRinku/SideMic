@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, FolderInput, FolderOpen, FolderSearch, FolderUp, HardDrive, Loader2, RotateCcw, Trash2, Copy } from 'lucide-react'
+import { Download, FolderInput, FolderOpen, FolderSearch, FolderUp, HardDrive, Loader2, RotateCcw, Trash2, Copy, TriangleAlert } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -24,7 +24,7 @@ function Issue({
   return (
     <div className="flex items-center justify-between gap-4 py-2.5 border-t border-subtle first:border-t-0">
       <div className="min-w-0 flex items-start gap-2.5">
-        <span className="led mt-[5px]" data-lit style={{ '--led': 'var(--warning)' } as React.CSSProperties} />
+        <TriangleAlert className="w-3.5 h-3.5 mt-[3px] text-warning shrink-0" />
         <div className="min-w-0">
           <div className="text-(length:--fs-12-5) text-primary">
             {title}

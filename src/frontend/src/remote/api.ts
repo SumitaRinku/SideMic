@@ -1,4 +1,4 @@
-export type RemoteCategory = { id: string; name: string; color: string }
+export type RemoteCategory = { id: string; name: string; icon?: string }
 export type RemoteClip = {
   id: string
   name: string

@@ -34,6 +34,7 @@ import {
   type RemoteState,
   type RemoteVoice,
 } from './api'
+import { CategoryIcon } from '../lib/categoryIcons'
 import { remoteText, type RemoteText } from './text'
 
 const ALL = '__all'
@@ -255,10 +256,10 @@ function RemoteApp() {
   const repeatOn = playlist.active ? playlist.repeat : state.playlistRepeat
   const setListOptions = (shuffle: boolean, repeat: boolean) => act('playlist.setOptions', { shuffle, repeat })
 
-  const tabs: { id: string; name: string; color?: string }[] = [
+  const tabs: { id: string; name: string; category?: RemoteCategory }[] = [
     { id: ALL, name: t.all },
     ...(hasFavorites ? [{ id: FAVORITES, name: t.favorites }] : []),
-    ...categories.map((c) => ({ id: c.id, name: c.name, color: c.color })),
+    ...categories.map((c) => ({ id: c.id, name: c.name, category: c })),
   ]
 
   return (
@@ -408,8 +409,8 @@ function RemoteApp() {
               >
                 {tab.id === FAVORITES ? (
                   <Star className="w-3.5 h-3.5" />
-                ) : tab.color ? (
-                  <span className="w-2 h-2 rounded-full" style={{ background: tab.color }} />
+                ) : tab.category ? (
+                  <CategoryIcon cat={tab.category} className="w-3.5 h-3.5" />
                 ) : null}
                 {tab.name}
               </button>

@@ -34,6 +34,7 @@ public static class SoundPack
         public int Version { get; set; } = SoundPack.Version;
         public string Name { get; set; } = string.Empty;
         public string Color { get; set; } = "#8E9AAF";
+        public string Icon { get; set; } = string.Empty;
         public string ExportedWith { get; set; } = string.Empty;
         public List<PackSound> Sounds { get; set; } = [];
     }
@@ -64,7 +65,7 @@ public static class SoundPack
     /// <summary>Writes <paramref name="clips"/> of <paramref name="category"/> to <paramref name="path"/>. Sounds whose file is gone are skipped.</summary>
     public static ExportResult Export(string path, Category category, IEnumerable<SoundClip> clips, string appVersion)
     {
-        var manifest = new PackManifest { Name = category.Name, Color = category.Color, ExportedWith = $"SideMic {appVersion}" };
+        var manifest = new PackManifest { Name = category.Name, Color = category.Color, Icon = category.Icon, ExportedWith = $"SideMic {appVersion}" };
         int skipped = 0;
         string temp = path + ".partial";
         using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
@@ -135,7 +136,10 @@ public static class SoundPack
         if (total > MaxTotalBytes) throw new InvalidDataException(BackendText.L("音效包太大（解压后超过 2 GB）。", "Sound pack is too large (exceeds 2 GB uncompressed)."));
 
         string name = UniqueName(string.IsNullOrWhiteSpace(manifest.Name) ? BackendText.L("导入的音效包", "Imported Sound Pack") : manifest.Name.Trim(), existingCategoryNames);
-        var category = new Category { Name = name, Color = IsColor(manifest.Color) ? ClipColors.MapLegacy(manifest.Color) : ClipColors.Neutral };
+        var category = new Category { Name = name, Icon = manifest.Icon ?? string.Empty };
+        category.Color = ClipColors.CategoryColor(category);
+        // Packs from older versions carry a category color; a sound that only copied it follows the category.
+        string packColor = IsColor(manifest.Color) ? ClipColors.MapLegacy(manifest.Color) : category.Color;
 
         string targetDir = Path.Combine(packsDirectory, $"{SafeFileName(name)}-{category.Id[..8]}");
         string targetRoot = Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar;
@@ -169,7 +173,7 @@ public static class SoundPack
                 FilePath = dest,
                 CategoryId = category.Id,
                 // A sound keeps its own color only when it differs from the pack's; otherwise it follows the category.
-                Color = IsColor(snd.Color) && !string.Equals(ClipColors.MapLegacy(snd.Color), category.Color, StringComparison.OrdinalIgnoreCase)
+                Color = IsColor(snd.Color) && !string.Equals(ClipColors.MapLegacy(snd.Color), packColor, StringComparison.OrdinalIgnoreCase)
                     ? ClipColors.MapLegacy(snd.Color)
                     : string.Empty,
                 GainDb = Math.Clamp(snd.GainDb, -60f, 24f),

@@ -36,6 +36,7 @@ import { VbCableCredit } from './DevicePieces'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
 import { SideMicLogo } from './SideMicLogo'
+import { CategoryIcon } from '../lib/categoryIcons'
 
 const REPO_URL = 'https://github.com/SumitaRinku/SideMic'
 const RELEASES_URL = `${REPO_URL}/releases`
@@ -360,7 +361,7 @@ export function SettingsModal() {
                     key={cat.id}
                     label={
                       <span className="inline-flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                        <CategoryIcon cat={cat} className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{cat.name}</span>
                       </span>
                     }

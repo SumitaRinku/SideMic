@@ -28,6 +28,7 @@ import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { TransitionMode } from '../types/sidemic'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
+import { HelpTip } from './HelpTip'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
 import { PrecisionSlider } from './PrecisionSlider'
@@ -116,8 +117,7 @@ function OptionsButton({ title, active }: { title: string; active: boolean }) {
         onClick={toggle}
         className={`icon-btn relative w-6 h-6 shrink-0 ${open ? '!bg-[var(--bg-hover)] !text-primary' : ''}`}
       >
-        <Settings2 className="w-3.5 h-3.5" />
-        {active && <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />}
+        <Settings2 className={`w-3.5 h-3.5 ${active ? 'text-accent' : ''}`} />
       </button>
     )
   }
@@ -140,8 +140,9 @@ function Channel({
   icon: React.ReactNode
   label: string
   on: boolean
-  toggleTitle: string
-  onToggle: () => void
+  /** Omit when the channel has nothing to switch yet; the name then is just a label. */
+  toggleTitle?: string
+  onToggle?: () => void
   meter: MeterChannel
   options?: React.ReactNode
   children: React.ReactNode
@@ -156,13 +157,13 @@ function Channel({
         <button
           type="button"
           onClick={onToggle}
+          disabled={!onToggle}
           title={toggleTitle}
-          aria-pressed={on}
-          className={`h-6 pl-1.5 pr-2 -ml-0.5 rounded-md flex items-center gap-1.5 text-(length:--fs-12) font-medium min-w-0 cursor-pointer hover-surface transition-colors ${
+          aria-pressed={onToggle ? on : undefined}
+          className={`h-6 pl-1.5 pr-2 -ml-0.5 rounded-md flex items-center gap-1.5 text-(length:--fs-12) font-medium min-w-0 transition-colors ${onToggle ? 'cursor-pointer hover-surface' : ''} ${
             on ? 'text-primary' : 'text-muted'
           }`}
         >
-          <span className="led" data-lit={on} style={{ '--led': 'var(--success)' } as React.CSSProperties} />
           <span className={`shrink-0 ${on ? 'text-secondary' : 'text-danger'}`}>{icon}</span>
           <span className="truncate">{label}</span>
         </button>
@@ -223,7 +224,7 @@ const MixerChannels = memo(function MixerChannels() {
   const isPtt = s.micInputMode === 'PushToTalk'
   const micOn = !s.micMuted && s.micPassthroughEnabled
   const soundOptionsActive = s.transitionMode !== 'None' || s.musicPreset !== 'Off' || s.duckingEnabled
-  const micOptionsActive = !s.micPassthroughEnabled || isPtt
+  const micOptionsActive = !s.micPassthroughEnabled || isPtt || s.micMonitorEnabled
 
   const MicTrigger = OptionsButton({ title: t.micOptions, active: micOptionsActive })
   const SoundTrigger = OptionsButton({ title: t.soundOptions, active: soundOptionsActive })
@@ -271,7 +272,6 @@ const MixerChannels = memo(function MixerChannels() {
                         : 'border-subtle text-muted'
                     }`}
                   >
-                    <span className={`w-1.5 h-1.5 rounded-full ${pttActive ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`} />
                     {t.micPttBadge}
                   </span>
                 )}
@@ -281,6 +281,12 @@ const MixerChannels = memo(function MixerChannels() {
                     <Toggle
                       checked={s.micPassthroughEnabled}
                       onChange={(micPassthroughEnabled) => void updateSettings({ micPassthroughEnabled }, true)}
+                    />
+                  </OptionRow>
+                  <OptionRow label={<>{t.micMonitor}<HelpTip>{t.micMonitorHelp}</HelpTip></>}>
+                    <Toggle
+                      checked={s.micMonitorEnabled}
+                      onChange={(micMonitorEnabled) => void updateSettings({ micMonitorEnabled }, true)}
                     />
                   </OptionRow>
                   <OptionRow label={t.micMode}>
@@ -466,11 +472,8 @@ const MixerChannels = memo(function MixerChannels() {
             icon={browserIsOpen && browserMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
             label={t.webChannel}
             on={!browserIsOpen || !browserMuted}
-            toggleTitle={!browserIsOpen ? t.openBrowserShort : browserMuted ? t.browserUnmutePage : t.browserMutePage}
-            onToggle={() => {
-              if (!browserIsOpen) void openBrowser()
-              else void callSafe(api.browserCommand('mute', !browserMuted))
-            }}
+            toggleTitle={browserIsOpen ? (browserMuted ? t.browserUnmutePage : t.browserMutePage) : undefined}
+            onToggle={browserIsOpen ? () => void callSafe(api.browserCommand('mute', !browserMuted)) : undefined}
             meter="browser"
             options={
               <button
@@ -484,8 +487,7 @@ const MixerChannels = memo(function MixerChannels() {
                     : 'border-subtle text-muted hover:text-primary hover-surface'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${s.browserMixEnabled ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`} />
-                {s.browserMixEnabled ? t.mix : t.localOnly}
+                {s.browserMixEnabled ? t.browserSend : t.localOnly}
               </button>
             }
           >
@@ -586,102 +588,113 @@ export function MixerDock() {
     playlistVoice ??
     (nonFadingVoices.length > 0 ? nonFadingVoices[nonFadingVoices.length - 1] : activeVoices[activeVoices.length - 1]) ??
     null
-  const skipBtn = 'icon-btn w-6 h-6'
+  const transportBtn = 'icon-btn w-8 h-8 rounded-full disabled:opacity-30 disabled:cursor-default'
   const primaryClip = primaryVoice ? clips.find((c) => c.id === primaryVoice.clipId) : undefined
 
   return (
     <footer className="px-4 pt-2.5 pb-3 border-t border-subtle bg-surface flex flex-col gap-2.5 shrink-0 select-none shadow-[0_-1px_0_rgba(0,0,0,0.25)]">
-      {/* Now playing: transport, scrubber and the panic button */}
-      <div className="flex items-center gap-3">
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-3 h-6">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {playlist.active && (
-                <button type="button" onClick={() => void playlistPrevious()} title={t.previousTrack} className={skipBtn}>
-                  <SkipBack className="w-3 h-3 fill-current" />
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={!primaryVoice}
-                onClick={() => primaryVoice && void callSafe(api.pauseToggle(primaryVoice.voiceId))}
-                className="icon-btn w-6 h-6 disabled:opacity-30 disabled:cursor-default"
-                title={primaryVoice?.isPaused ? t.resume : t.pause}
-              >
-                {primaryVoice?.isPaused ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3 fill-current" />}
-              </button>
-              {playlist.active && (
-                <button type="button" onClick={() => void playlistNext()} title={t.nextTrack} className={skipBtn}>
-                  <SkipForward className="w-3 h-3 fill-current" />
-                </button>
-              )}
+      {/* Now playing: transport, title and scrubber, then the panic button */}
+      <div className="flex items-stretch gap-3">
+        <div className="flex items-center gap-1 shrink-0" role="group" aria-label={t.nowPlaying}>
+          <button
+            type="button"
+            disabled={!playlist.active}
+            onClick={() => void playlistPrevious()}
+            title={t.previousTrack}
+            className={transportBtn}
+          >
+            <SkipBack className="w-4 h-4 fill-current" />
+          </button>
+          <button
+            type="button"
+            disabled={!primaryVoice}
+            onClick={() => primaryVoice && void callSafe(api.pauseToggle(primaryVoice.voiceId))}
+            title={primaryVoice?.isPaused ? t.resume : t.pause}
+            data-state={!primaryVoice ? 'idle' : primaryVoice.isPaused ? 'paused' : 'playing'}
+            className="transport-main"
+          >
+            {primaryVoice && !primaryVoice.isPaused ? (
+              <Pause className="w-[18px] h-[18px] fill-current" />
+            ) : (
+              <Play className="w-[18px] h-[18px] fill-current translate-x-[1px]" />
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={!playlist.active}
+            onClick={() => void playlistNext()}
+            title={t.nextTrack}
+            className={transportBtn}
+          >
+            <SkipForward className="w-4 h-4 fill-current" />
+          </button>
+        </div>
 
-              {primaryVoice ? (
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="led"
-                    data-lit={!primaryVoice.isPaused && !primaryVoice.isFadingOut}
-                    style={{ '--led': primaryVoice.color } as React.CSSProperties}
-                  />
-                  <span className="text-(length:--fs-13) font-semibold text-primary truncate">{primaryVoice.name}</span>
-                  {playlist.active && playlistVoice && (
-                    <span className="text-(length:--fs-10-5) leading-4 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0 flex items-center gap-1">
-                      <ListMusic className="w-2.5 h-2.5" />
-                      {playlist.index + 1}/{playlist.count}
-                    </span>
-                  )}
-                  {playlist.active && playlist.nextName && (
-                    <span className="text-(length:--fs-11-5) text-muted truncate">{t.playlistNextUp(playlist.nextName)}</span>
-                  )}
-                  {!playlist.active && activeVoices.length > 1 && (
-                    <span className="text-(length:--fs-10-5) leading-4 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0">
-                      +{activeVoices.length - 1}
-                    </span>
-                  )}
-                  {primaryVoice.isLocalPreviewOnly && (
-                    <span className="text-(length:--fs-10-5) leading-4 px-1.5 rounded bg-[var(--bg-hover)] text-secondary shrink-0 flex items-center gap-1">
-                      <Headphones className="w-2.5 h-2.5" />
-                      {t.preview}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <span className="text-(length:--fs-12) text-muted truncate">{t.idle}</span>
-              )}
-            </div>
+        <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
+          <div className="flex items-center justify-between gap-3 h-7">
+            {primaryVoice ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-(length:--fs-14) font-semibold text-primary truncate">{primaryVoice.name}</span>
+                {playlist.active && playlistVoice && (
+                  <span className="text-(length:--fs-11) leading-5 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0 flex items-center gap-1">
+                    <ListMusic className="w-3 h-3" />
+                    {playlist.index + 1}/{playlist.count}
+                  </span>
+                )}
+                {playlist.active && playlist.nextName && (
+                  <span className="text-(length:--fs-12) text-muted truncate">{t.playlistNextUp(playlist.nextName)}</span>
+                )}
+                {!playlist.active && activeVoices.length > 1 && (
+                  <span className="text-(length:--fs-11) leading-5 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0">
+                    +{activeVoices.length - 1}
+                  </span>
+                )}
+                {primaryVoice.isLocalPreviewOnly && (
+                  <span className="text-(length:--fs-11) leading-5 px-1.5 rounded bg-[var(--bg-hover)] text-secondary shrink-0 flex items-center gap-1">
+                    <Headphones className="w-3 h-3" />
+                    {t.preview}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-(length:--fs-13) text-muted truncate">{t.idle}</span>
+            )}
 
             <span className="flex items-center gap-1 shrink-0">
-            {playlist.active && (
-              <span className="flex items-center gap-0.5 mr-1.5">
-                <button
-                  type="button"
-                  onClick={() => void setPlaylistOptions(!playlist.shuffle, playlist.repeat)}
-                  title={t.shuffle}
-                  aria-pressed={playlist.shuffle}
-                  className={`${skipBtn} ${playlist.shuffle ? '!text-[var(--accent)]' : ''}`}
-                >
-                  <Shuffle className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void setPlaylistOptions(playlist.shuffle, !playlist.repeat)}
-                  title={t.repeatList}
-                  aria-pressed={playlist.repeat}
-                  className={`${skipBtn} ${playlist.repeat ? '!text-[var(--accent)]' : ''}`}
-                >
-                  <Repeat className="w-3.5 h-3.5" />
-                </button>
-                <button type="button" onClick={() => void stopPlaylist()} title={t.stopPlaylist} className={skipBtn}>
-                  <X className="w-3.5 h-3.5" />
-                </button>
+              {playlist.active && (
+                <span className="flex items-center gap-0.5 mr-2">
+                  <button
+                    type="button"
+                    onClick={() => void setPlaylistOptions(!playlist.shuffle, playlist.repeat)}
+                    title={t.shuffle}
+                    aria-pressed={playlist.shuffle}
+                    data-active={playlist.shuffle}
+                    className="icon-btn"
+                  >
+                    <Shuffle className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void setPlaylistOptions(playlist.shuffle, !playlist.repeat)}
+                    title={t.repeatList}
+                    aria-pressed={playlist.repeat}
+                    data-active={playlist.repeat}
+                    className="icon-btn"
+                  >
+                    <Repeat className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => void stopPlaylist()} title={t.stopPlaylist} className="icon-btn">
+                    <X className="w-4 h-4" />
+                  </button>
+                </span>
+              )}
+              <span className="text-(length:--fs-13) tnum text-secondary font-medium">
+                {primaryVoice ? formatClock(primaryVoice.positionSec - primaryVoice.trimStartSec) : '0:00'}
+                <span className="text-muted">
+                  {' / '}
+                  {primaryVoice ? formatClock(primaryVoice.trimEndSec - primaryVoice.trimStartSec) : '0:00'}
+                </span>
               </span>
-            )}
-            <span className="text-(length:--fs-12) tnum text-secondary font-medium">
-              {primaryVoice ? formatClock(primaryVoice.positionSec - primaryVoice.trimStartSec) : '0:00'}
-              <span className="text-muted">
-                /{primaryVoice ? formatClock(primaryVoice.trimEndSec - primaryVoice.trimStartSec) : '0:00'}
-              </span>
-            </span>
             </span>
           </div>
 
@@ -704,7 +717,7 @@ export function MixerDock() {
           onClick={() => void stopAll()}
           title={stopAllHotkey ? `${t.stopAll} · ${stopAllHotkey}` : t.stopAll}
           data-live={activeVoices.length > 0}
-          className={`btn self-stretch h-auto min-h-[58px] w-[112px] flex-col !gap-1 !rounded-[10px] ${
+          className={`btn self-stretch h-auto min-h-[64px] w-[112px] flex-col !gap-1 !rounded-[10px] ${
             activeVoices.length > 0 ? 'btn-danger' : 'btn-danger-soft'
           }`}
         >

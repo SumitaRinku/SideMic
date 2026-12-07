@@ -1,6 +1,6 @@
 import { HelpTip } from './HelpTip'
 import { useEffect, useId, useRef } from 'react'
-import { X } from 'lucide-react'
+import { CircleCheck, CircleX, TriangleAlert, X } from 'lucide-react'
 import { tFor } from '../i18n/translations'
 import { usePresence } from '../lib/usePresence'
 import { useSideMicStore } from '../store/useSideMicStore'
@@ -264,10 +264,11 @@ export function SliderRow({
 export { Select } from './Select'
 
 export function StatusNote({ tone, children }: { tone: 'ok' | 'error' | 'warn'; children: React.ReactNode }) {
-  const dot = { ok: 'bg-success', error: 'bg-danger', warn: 'bg-warning' }[tone]
+  const Icon = { ok: CircleCheck, error: CircleX, warn: TriangleAlert }[tone]
+  const color = { ok: 'text-success', error: 'text-danger', warn: 'text-warning' }[tone]
   return (
     <div className="flex items-start gap-2 text-(length:--fs-12) text-secondary">
-      <span className={`w-1.5 h-1.5 rounded-full mt-[6px] shrink-0 ${dot}`} />
+      <Icon className={`w-3.5 h-3.5 mt-[2px] shrink-0 ${color}`} />
       <span>{children}</span>
     </div>
   )

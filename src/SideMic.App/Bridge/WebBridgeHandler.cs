@@ -652,7 +652,7 @@ public sealed class WebBridgeHandler
             clips = _library.Clips.OrderBy(c => c.SortOrder).ToList();
         }
         var hash = new HashCode();
-        foreach (var c in cats) { hash.Add(c.Id); hash.Add(c.Name); hash.Add(c.Color); hash.Add(c.Order); }
+        foreach (var c in cats) { hash.Add(c.Id); hash.Add(c.Name); hash.Add(c.Icon); hash.Add(c.Color); hash.Add(c.Order); }
         foreach (var c in clips)
         {
             hash.Add(c.Id);
@@ -670,7 +670,7 @@ public sealed class WebBridgeHandler
         return new
         {
             version,
-            categories = sendLibrary ? cats.OrderBy(c => c.Order).Select(c => new { c.Id, c.Name, c.Color }) : null,
+            categories = sendLibrary ? cats.OrderBy(c => c.Order).Select(c => new { c.Id, c.Name, c.Icon, c.Color }) : null,
             clips = sendLibrary
                 ? clips.Select(c => new { c.Id, c.Name, c.CategoryId, Color = ClipColors.Resolve(c, cats), c.Favorite, c.DurationSec, c.Hotkey })
                 : null,
@@ -1991,13 +1991,10 @@ public sealed class WebBridgeHandler
             case "categories.create":
             {
                 var name = GetRequiredString(p, "name");
-                var color = GetOptionalString(p, "color");
-                var cat = new Category { Name = name };
+                var cat = new Category { Name = name, Icon = GetOptionalString(p, "icon") ?? string.Empty };
+                cat.Color = ClipColors.CategoryColor(cat);
                 lock (_stateLock)
                 {
-                    cat.Color = string.IsNullOrWhiteSpace(color)
-                        ? ClipColors.Palette[1 + _library.Categories.Count % (ClipColors.Palette.Length - 1)]
-                        : ClipColors.MapLegacy(color);
                     cat.Order = _library.Categories.Count;
                     _library.Categories.Add(cat);
                     _configStore.SaveLibrary(_library);
@@ -2008,9 +2005,9 @@ public sealed class WebBridgeHandler
             case "categories.update":
             {
                 var cat = DeserializeRequired<Category>(p, "category");
-                List<SoundClip> followers;
                 cat.Name = cat.Name?.Trim() ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(cat.Color)) cat.Color = ClipColors.Neutral;
+                cat.Color = ClipColors.CategoryColor(cat);
+                List<SoundClip> followers;
                 if (cat.Name.Length == 0) throw new ArgumentException(BackendText.L("分类名称不能为空。", "Category name cannot be empty."));
                 lock (_stateLock)
                 {
@@ -2332,6 +2329,23 @@ public sealed class WebBridgeHandler
         }
         _windowHost.EmitBridgeEvent("libraryUpdated", libSnapshot);
         return (updatedClips.Count, libSnapshot.Clips);
+    }
+
+    /// <summary>
+    /// The color a playing sound shows. Runs while the engine holds its voice lock, so it must not take
+    /// <c>_stateLock</c>; a category list changing underneath only costs one neutral frame.
+    /// </summary>
+    private string ResolveClipColor(SoundClip clip)
+    {
+        if (!string.IsNullOrWhiteSpace(clip.Color)) return clip.Color;
+        try
+        {
+            return ClipColors.Resolve(clip, _library.Categories.ToArray());
+        }
+        catch (Exception)
+        {
+            return ClipColors.Neutral;
+        }
     }
 
     private const string NeutralClipColor = "#8E9AAF";
@@ -2911,22 +2925,6 @@ public sealed class WebBridgeHandler
         }
     }
 
-    /// <summary>
-    /// The color a playing sound shows. Runs while the engine holds its voice lock, so it must not take
-    /// <c>_stateLock</c>; a category list changing underneath only costs one neutral frame.
-    /// </summary>
-    private string ResolveClipColor(SoundClip clip)
-    {
-        if (!string.IsNullOrWhiteSpace(clip.Color)) return clip.Color;
-        try
-        {
-            return ClipColors.Resolve(clip, _library.Categories.ToArray());
-        }
-        catch (Exception)
-        {
-            return ClipColors.Neutral;
-        }
-    }
 
     private static string GetRequiredString(JsonElement? p, string prop)
     {

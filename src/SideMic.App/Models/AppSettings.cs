@@ -67,6 +67,12 @@ public sealed class AppSettings
     /// </summary>
     public bool MonitorFollowsSendVolume { get; set; } = false;
 
+    /// <summary>
+    /// Plays the microphone, as it is sent (after gain, gate, mute and push-to-talk), in the monitor so you can hear
+    /// yourself. Off by default: on speakers it feeds back.
+    /// </summary>
+    public bool MicMonitorEnabled { get; set; } = false;
+
     public bool DuckingEnabled { get; set; } = false;
     public float DuckingAmountDb { get; set; } = -12f;
     public float DuckingThresholdDb { get; set; } = -38f;

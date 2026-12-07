@@ -125,6 +125,13 @@ public sealed class AudioEngine : IDisposable
     private float _virtualVolRamp = 1f;
     private float _monitorVolRamp = 0.85f;
     private float _browserVolRamp = 0.85f;
+    // How far the monitor has moved towards following the send volume (0 = own fader, 1 = follows). Ramped on
+    // each bus so flipping the setting crossfades instead of stepping the level, which would click.
+    private float _teeFollowRamp;
+    private float _teeUnmutedRamp = 1f;
+    private float _micMonitorRamp;
+    private float _monitorFollowRamp;
+    private const float FollowFadeSeconds = 0.040f;
     private volatile bool _duckingActive;
     private volatile bool _pttActive;
     private volatile bool _windowVisible = true;
@@ -842,24 +849,15 @@ public sealed class AudioEngine : IDisposable
         _micProvider.Read(_virtMicBuf, 0, count);
 
         var s = _settings;
-        // Tee to Monitor Bus (soundboard clips only — browser already plays locally to speakers).
-        // Pre-fader by default; post-fader (written after the gain loop) when the monitor follows the send volume.
+        // Tee to Monitor Bus (soundboard clips only — browser already plays locally to speakers). Pre-fader by
+        // default, post-fader when the monitor follows the send volume; the two are crossfaded in the gain loop.
+        // The ring is fed even while muted so clock-drift tracking stays locked.
         bool teeToMonitor = Volatile.Read(ref _monitorOut) is not null;
-        bool postFaderTee = s.MonitorFollowsSendVolume;
-        if (teeToMonitor && !postFaderTee)
-        {
-            if (s.SoundboardMuted)
-            {
-                // Still keep adaptive ring fed with silence so clock-drift stays locked without clicks
-                EnsureCapacity(ref _monSbBuf, count);
-                Array.Clear(_monSbBuf, 0, count);
-                _monitorTeeRing.Write(_monSbBuf.AsSpan(0, count));
-            }
-            else
-            {
-                _monitorTeeRing.Write(_virtSbBuf.AsSpan(0, count));
-            }
-        }
+        if (teeToMonitor) EnsureCapacity(ref _monSbBuf, count);
+        float targetFollow = s.MonitorFollowsSendVolume ? 1f : 0f;
+        float targetUnmuted = s.SoundboardMuted ? 0f : 1f;
+        float followStep = 1f / (SampleRate * FollowFadeSeconds);
+        float targetMicMonitor = s.MicMonitorEnabled && _micProvider.Enabled ? 1f : 0f;
 
         float micRms = _micProvider.Rms;
         bool speaking = _micProvider.Enabled && !IsMicEffectivelyMuted(s, _pttActive) && micRms > AudioMath.DbToLinear(Math.Clamp(s.DuckingThresholdDb, -60f, -10f));
@@ -886,6 +884,19 @@ public sealed class AudioEngine : IDisposable
             else if (_browserVolRamp > targetBrowserVol) _browserVolRamp = Math.Max(targetBrowserVol, _browserVolRamp - volRampStep);
 
             float sbGain = _virtualVolRamp * _duckingGain;
+            if (teeToMonitor)
+            {
+                if (_teeFollowRamp < targetFollow) _teeFollowRamp = Math.Min(targetFollow, _teeFollowRamp + followStep);
+                else if (_teeFollowRamp > targetFollow) _teeFollowRamp = Math.Max(targetFollow, _teeFollowRamp - followStep);
+                if (_teeUnmutedRamp < targetUnmuted) _teeUnmutedRamp = Math.Min(targetUnmuted, _teeUnmutedRamp + volRampStep);
+                else if (_teeUnmutedRamp > targetUnmuted) _teeUnmutedRamp = Math.Max(targetUnmuted, _teeUnmutedRamp - volRampStep);
+                if (_micMonitorRamp < targetMicMonitor) _micMonitorRamp = Math.Min(targetMicMonitor, _micMonitorRamp + volRampStep);
+                else if (_micMonitorRamp > targetMicMonitor) _micMonitorRamp = Math.Max(targetMicMonitor, _micMonitorRamp - volRampStep);
+                float teeGain = (1f - _teeFollowRamp) * _teeUnmutedRamp + _teeFollowRamp * sbGain;
+                // Hearing yourself: the mic exactly as it is sent, added after the sounds' own gain.
+                _monSbBuf[i] = _virtSbBuf[i] * teeGain + _virtMicBuf[i] * _micMonitorRamp;
+                _monSbBuf[i + 1] = _virtSbBuf[i + 1] * teeGain + _virtMicBuf[i + 1] * _micMonitorRamp;
+            }
             float sbL = _virtSbBuf[i] * sbGain;
             float sbR = _virtSbBuf[i + 1] * sbGain;
             _virtSbBuf[i] = sbL;
@@ -901,9 +912,9 @@ public sealed class AudioEngine : IDisposable
             buffer[offset + i + 1] = AudioMath.SoftClip(sbR + brR + _virtMicBuf[i + 1]);
         }
 
-        if (teeToMonitor && postFaderTee)
+        if (teeToMonitor)
         {
-            _monitorTeeRing.Write(_virtSbBuf.AsSpan(0, count));
+            _monitorTeeRing.Write(_monSbBuf.AsSpan(0, count));
         }
 
         var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_virtSbBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
@@ -929,6 +940,7 @@ public sealed class AudioEngine : IDisposable
         Array.Clear(_monPreviewBuf, 0, count);
 
         var s = _settings;
+        float sendVolWithoutVirtual = 1f;
 
         if (Volatile.Read(ref _virtualOut) is not null)
         {
@@ -942,11 +954,11 @@ public sealed class AudioEngine : IDisposable
             {
                 Array.Clear(_monTeeBuf, 0, count);
             }
-            else if (s.MonitorFollowsSendVolume)
+            else
             {
-                // No virtual mic open: nothing is sent, but keep the fader audible so the setting behaves the same.
-                float sendVol = Math.Clamp(s.VirtualOutputVolume, 0f, 1.5f);
-                for (int i = 0; i < count; i++) _monTeeBuf[i] *= sendVol;
+                // No virtual mic open: nothing is sent, but keep the send fader audible when following so the
+                // setting behaves the same (applied in the loop below, crossfaded with the follow ramp).
+                sendVolWithoutVirtual = Math.Clamp(s.VirtualOutputVolume, 0f, 1.5f);
             }
 
             var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_monTeeBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
@@ -957,17 +969,25 @@ public sealed class AudioEngine : IDisposable
         MixVoices(_localPreviewVoices, _monPreviewBuf, count, ref _monVoiceTemp, ref _monPreviewSnapshot);
 
         // Following the send volume means hearing exactly what is sent, so the monitor's own fader steps aside.
-        float monitorFader = s.MonitorFollowsSendVolume ? 1f : Math.Clamp(s.MonitorVolume, 0f, 1.5f);
-        float targetMonVol = s.MonitorEnabled ? monitorFader : 0f;
+        // The switch between the two is crossfaded over the same time as the tee so it never clicks.
+        float targetFollowMon = s.MonitorFollowsSendVolume ? 1f : 0f;
+        float followStepMon = 1f / (SampleRate * FollowFadeSeconds);
+        float ownFader = Math.Clamp(s.MonitorVolume, 0f, 1.5f);
+        float targetMonVol = s.MonitorEnabled ? 1f : 0f;
         float volRampStep = 1f / (SampleRate * 0.005f);
 
         for (int i = 0; i + 1 < count; i += Channels)
         {
-            if (_monitorVolRamp < targetMonVol) _monitorVolRamp = Math.Min(targetMonVol, _monitorVolRamp + volRampStep);
-            else if (_monitorVolRamp > targetMonVol) _monitorVolRamp = Math.Max(targetMonVol, _monitorVolRamp - volRampStep);
+            if (_monitorFollowRamp < targetFollowMon) _monitorFollowRamp = Math.Min(targetFollowMon, _monitorFollowRamp + followStepMon);
+            else if (_monitorFollowRamp > targetFollowMon) _monitorFollowRamp = Math.Max(targetFollowMon, _monitorFollowRamp - followStepMon);
+            float fader = targetMonVol * (ownFader + (1f - ownFader) * _monitorFollowRamp);
+            float teeScale = 1f + (sendVolWithoutVirtual - 1f) * _monitorFollowRamp;
 
-            buffer[offset + i] = AudioMath.SoftClip((_monTeeBuf[i] + _monPreviewBuf[i]) * _monitorVolRamp);
-            buffer[offset + i + 1] = AudioMath.SoftClip((_monTeeBuf[i + 1] + _monPreviewBuf[i + 1]) * _monitorVolRamp);
+            if (_monitorVolRamp < fader) _monitorVolRamp = Math.Min(fader, _monitorVolRamp + volRampStep);
+            else if (_monitorVolRamp > fader) _monitorVolRamp = Math.Max(fader, _monitorVolRamp - volRampStep);
+
+            buffer[offset + i] = AudioMath.SoftClip((_monTeeBuf[i] * teeScale + _monPreviewBuf[i]) * _monitorVolRamp);
+            buffer[offset + i + 1] = AudioMath.SoftClip((_monTeeBuf[i + 1] * teeScale + _monPreviewBuf[i + 1]) * _monitorVolRamp);
         }
 
         var (mPeak, mRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _monitorPeak));

@@ -421,14 +421,7 @@ function SoundPadCardImpl({
       >
         {selectMode ? (
           <span className={showWaveform ? 'contents' : 'mt-0.5'}>{selectCheckbox}</span>
-        ) : (
-          // The tally lamp: dark at rest, on-air red while the sound is live, the same for every sound.
-          <span
-            className={`led ${showWaveform ? '' : 'mt-[7px]'}`}
-            data-lit={isActivelyPlaying}
-            style={{ '--led': 'var(--onair)' } as React.CSSProperties}
-          />
-        )}
+        ) : null}
         <span
           className={`text-(length:--fs-13-5) font-semibold text-primary leading-5 min-w-0 ${
             showWaveform ? 'truncate' : 'line-clamp-2 break-words'

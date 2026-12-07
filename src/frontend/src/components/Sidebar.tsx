@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   FolderPlus,
   Globe,
+  Headphones,
   Keyboard,
   Layers,
   MoreHorizontal,
@@ -13,13 +14,13 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Volume2,
 } from 'lucide-react'
 import { useT } from '../i18n/translations'
-import { nextCategoryColor } from '../lib/colors'
+import { CATEGORY_ICON_COLORS, CATEGORY_ICONS, CATEGORY_ICON_NAMES, CategoryIcon, categoryColor, categoryIconName } from '../lib/categoryIcons'
 import { findCategoryHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { Category } from '../types/sidemic'
-import { ColorSwatches } from './ColorSwatches'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
 import { Collapse } from './ui'
@@ -79,13 +80,9 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
           <PackageOpen className="w-3.5 h-3.5 text-secondary" />
           <span>{t.exportPack}</span>
         </button>
-        <div className="px-2.5 pt-2 pb-1 flex flex-col gap-2">
-          <span className="text-(length:--fs-11-5) text-muted">{t.categoryColor}</span>
-          <ColorSwatches
-            label={t.categoryColor}
-            value={cat.color}
-            onChange={(color) => void updateCategory({ ...cat, color })}
-          />
+        <div className="px-2.5 pt-2 pb-1 flex flex-col gap-1.5">
+          <span className="text-(length:--fs-11-5) text-muted">{t.categoryIcon}</span>
+          <IconPicker value={categoryIconName(cat)} label={t.categoryIcon} onChange={(icon) => void updateCategory({ ...cat, icon, color: CATEGORY_ICON_COLORS[icon] })} />
         </div>
         <div className="px-2.5 pt-2 pb-1.5 flex flex-col gap-1.5">
           <span className="text-(length:--fs-11-5) text-muted">{t.categoryHotkey}</span>
@@ -126,7 +123,35 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
   )
 }
 
-// The selected row carries a short lit bar on its left edge, in the category's own colour.
+/** A grid of the category icons; the current one is highlighted. */
+function IconPicker({ value, label, onChange }: { value: string; label: string; onChange: (icon: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-7 gap-0.5">
+      {CATEGORY_ICON_NAMES.map((name) => {
+        const Icon = CATEGORY_ICONS[name]
+        const checked = name === value
+        return (
+          <button
+            key={name}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            aria-label={name}
+            onClick={() => onChange(name)}
+            style={{ color: CATEGORY_ICON_COLORS[name] }}
+            className={`h-7 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
+              checked ? 'bg-[var(--bg-hover)] ring-1 ring-[var(--border-strong)]' : 'hover-surface opacity-75 hover:opacity-100'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// The selected row carries a short lit bar on its left edge, in the category's colour.
 const navItem = (active: boolean) =>
   `relative w-full h-8 pl-2.5 pr-2.5 rounded-lg text-(length:--fs-12-5) flex items-center justify-between transition-colors cursor-pointer before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--nav-color,var(--accent))] before:transition-opacity ${
     active
@@ -175,8 +200,7 @@ export function Sidebar() {
     e.preventDefault()
     const trimmed = newCatName.trim()
     if (!trimmed) return
-    const color = nextCategoryColor(categories.length)
-    await createCategory(trimmed, color)
+    await createCategory(trimmed)
     setNewCatName('')
     setAddingCat(false)
   }
@@ -342,18 +366,13 @@ export function Sidebar() {
                       startRename()
                     }
                   }}
-                  style={{ '--nav-color': cat.color } as React.CSSProperties}
+                  style={{ '--nav-color': categoryColor(cat) } as React.CSSProperties}
                   className={`group ${navItem(active)} ${
                     isDropTarget ? '!bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : ''
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-4 flex justify-center shrink-0">
-                      <span
-                        className={`w-2 h-2 rounded-[3px] transition-shadow ${active ? 'shadow-[0_0_0_3px_color-mix(in_srgb,var(--nav-color)_22%,transparent)]' : ''}`}
-                        style={{ backgroundColor: cat.color }}
-                      />
-                    </span>
+                    <CategoryIcon cat={cat} className="w-4 h-4 shrink-0" />
                     <span
                       className="truncate"
                       onDoubleClick={(e) => {
@@ -395,12 +414,13 @@ ${t.renameHint}`}
             <span>{t.webBrowser}</span>
           </span>
           {browserIsOpen && (
-            <span
-              className="led"
-              data-lit
-              title={browserMixEnabled ? t.browserMixOn : t.browserMixOff}
-              style={{ '--led': browserMixEnabled ? 'var(--success)' : 'var(--warning)' } as React.CSSProperties}
-            />
+            <span title={browserMixEnabled ? t.browserMixOn : t.browserMixOff} className="shrink-0">
+              {browserMixEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-accent" />
+              ) : (
+                <Headphones className="w-3.5 h-3.5 text-muted" />
+              )}
+            </span>
           )}
         </button>
         <button type="button" onClick={() => setShowSettingsModal(true)} className={navItem(false)}>

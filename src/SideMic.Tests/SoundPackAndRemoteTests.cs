@@ -28,7 +28,7 @@ public class SoundPackTests : IDisposable
     [Fact]
     public void ExportThenImport_KeepsSoundSettings_DropsPersonalOnes()
     {
-        var cat = new Category { Name = "梗", Color = "#4F97C8", Hotkey = "F9" };
+        var cat = new Category { Name = "梗", Color = "#D45DB0", Icon = "laugh", Hotkey = "F9" };
         var clips = new[]
         {
             new SoundClip { Name = "a/b:c", FilePath = MakeFile("a.wav"), TrimStartSec = 0.5, TrimEndSec = 2, Speed = 1.25,
@@ -43,7 +43,8 @@ public class SoundPackTests : IDisposable
 
         var result = SoundPack.Import(pack, Path.Combine(_dir, "packs"), ["梗"]);
         Assert.Equal("梗 (2)", result.Category.Name);
-        Assert.Equal("#4F97C8", result.Category.Color);
+        Assert.Equal("laugh", result.Category.Icon);
+        Assert.Equal("#D45DB0", result.Category.Color);
         Assert.Equal(string.Empty, result.Category.Hotkey);
 
         var clip = Assert.Single(result.Clips);

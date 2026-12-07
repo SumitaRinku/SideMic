@@ -4,8 +4,8 @@ import { PALETTE } from '../lib/colors'
 import { useSideMicStore } from '../store/useSideMicStore'
 
 /**
- * The palette as a row of swatches. With `followColor`, a first swatch stands for "no color of its own, use the
- * category's", which is what the empty value means.
+ * The palette as a row of swatches, led by one for "no color of its own, use the category's", which is what the
+ * empty value means.
  */
 export function ColorSwatches({
   value,
@@ -15,8 +15,8 @@ export function ColorSwatches({
 }: {
   value: string
   onChange: (color: string) => void
-  /** The category's color, offered as the "follow the category" choice. */
-  followColor?: string
+  /** The category's color, offered as the default choice. */
+  followColor: string
   label: string
 }) {
   const language = useSideMicStore((s) => s.settings.language)
@@ -43,12 +43,8 @@ export function ColorSwatches({
 
   return (
     <div role="radiogroup" aria-label={label} className="flex items-center gap-1 flex-wrap">
-      {followColor !== undefined && (
-        <>
-          {swatch('follow', followColor, t.followCategory, value === '', () => onChange(''), true)}
-          <span className="w-px h-4 bg-[var(--border-subtle)] mx-0.5" aria-hidden />
-        </>
-      )}
+      {swatch('follow', followColor, t.followCategory, value === '', () => onChange(''), true)}
+      <span className="w-px h-4 bg-[var(--border-subtle)] mx-0.5" aria-hidden />
       {PALETTE.map((hex, i) =>
         swatch(hex, hex, t.colorNames[i], value !== '' && current === hex.toLowerCase(), () => onChange(hex))
       )}
