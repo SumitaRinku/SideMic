@@ -13,11 +13,14 @@ interface HotkeyInputProps {
   block?: boolean
 }
 
+let activeRecorderCancel: (() => void) | null = null
+
 export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block = false }: HotkeyInputProps) {
   const language = useSideMicStore((s) => s.settings.language)
   const showToast = useSideMicStore((s) => s.showToast)
   const t = useT(language)
   const [recording, setRecording] = useState(false)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
 
   // Callers pass an inline arrow, so keeping it out of the effect deps stops the subscription
   // (and the host cancel below) from re-running on every parent render.
@@ -27,14 +30,32 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
   useEffect(() => {
     if (!recording) return
 
+    const cancelThis = () => setRecording(false)
+    if (activeRecorderCancel && activeRecorderCancel !== cancelThis) {
+      activeRecorderCancel()
+    }
+    activeRecorderCancel = cancelThis
+
     const unsub = bridge.on<{ hotkey: string }>('hotkeyRecorded', (payload) => {
       setRecording(false)
       if (payload?.hotkey && payload.hotkey !== 'Esc') onChangeRef.current(payload.hotkey)
     })
 
+    const onMouseDownOutside = (e: MouseEvent) => {
+      if (wrapRef.current?.contains(e.target as Node)) return
+      setRecording(false)
+    }
+
     const onKeyDownFallback = (e: KeyboardEvent) => {
-      if (bridge.isNativeHost) return
+      if (bridge.isNativeHost) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+        return
+      }
       e.preventDefault()
+      e.stopPropagation()
       if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return
       if (e.key === 'Escape') {
         setRecording(false)
@@ -49,10 +70,13 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
       onChangeRef.current(parts.join('+'))
     }
 
-    window.addEventListener('keydown', onKeyDownFallback)
+    window.addEventListener('mousedown', onMouseDownOutside, true)
+    window.addEventListener('keydown', onKeyDownFallback, true)
     return () => {
+      if (activeRecorderCancel === cancelThis) activeRecorderCancel = null
       unsub()
-      window.removeEventListener('keydown', onKeyDownFallback)
+      window.removeEventListener('mousedown', onMouseDownOutside, true)
+      window.removeEventListener('keydown', onKeyDownFallback, true)
       // Unmounting mid-recording would otherwise leave the host capturing keys globally.
       if (bridge.isNativeHost) {
         api.cancelHotkeyRecord().catch(() => {})
@@ -82,8 +106,10 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
     }
   }
 
+  const showClear = Boolean(value && !recording)
+
   return (
-    <div className={`flex flex-col gap-1 ${block ? 'w-full items-stretch' : 'items-end'}`}>
+    <div ref={wrapRef} className={`flex flex-col gap-1 ${block ? 'w-full items-stretch' : 'items-end'}`}>
       <div className={`flex items-center gap-1 ${block ? 'w-full' : ''}`}>
         <button
           type="button"
@@ -95,18 +121,21 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
           }`}
         >
           {recording ? (
-            <span className="text-accent animate-vox-pulse">{t.hotkeyRecording}</span>
+            <span className="text-accent animate-vox-pulse truncate">{t.hotkeyRecording}</span>
           ) : value ? (
-            <span className="keycap">{value}</span>
+            <span className="keycap truncate max-w-full">{value}</span>
           ) : (
-            <span className="text-muted">{t.hotkeyNone}</span>
+            <span className="text-muted truncate">{t.hotkeyNone}</span>
           )}
         </button>
         <button
           type="button"
           onClick={() => onChange('')}
           title={t.clear}
-          className={`icon-btn w-7 h-7 shrink-0 ${value && !recording ? '' : block ? 'hidden' : 'invisible'}`}
+          disabled={!showClear}
+          tabIndex={showClear ? 0 : -1}
+          aria-hidden={!showClear}
+          className={`icon-btn w-7 h-7 shrink-0 ${showClear ? '' : block ? 'hidden' : 'invisible pointer-events-none'}`}
         >
           <X className="w-3.5 h-3.5" />
         </button>

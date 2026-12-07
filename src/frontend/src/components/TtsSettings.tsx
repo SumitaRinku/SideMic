@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Download, FolderOpen, Loader2, Pencil, Play, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { api, bridge } from '../api/bridge'
 import { callSafe } from '../lib/bridgeCall'
@@ -114,7 +114,13 @@ export function TtsSettings() {
         aria-checked={selected}
         tabIndex={0}
         onClick={() => tune({ ttsVoiceId: v.id }, true)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tune({ ttsVoiceId: v.id }, true)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            tune({ ttsVoiceId: v.id }, true)
+          }
+        }}
         className={`flex items-center gap-3 min-h-9 px-2 -mx-2 rounded-md cursor-pointer ${
           selected ? 'bg-[var(--bg-hover)]' : 'hover-surface'
         }`}
@@ -314,7 +320,7 @@ export function TtsSettings() {
               onChange={(ttsVolume) => tune({ ttsVolume })}
               onDoubleClick={() => tune({ ttsVolume: 100 }, true)}
             />
-            <Row label={t.ttsPreview}>
+            <Row label={t.ttsPreviewRow}>
               <button
                 type="button"
                 onClick={() => void preview(effectiveId)}
@@ -548,7 +554,7 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
           placeholder={t.gsvRefTextHint}
           className="field h-8 flex-1 min-w-0 select-text"
         />
-        <Select value={form.refLang} onChange={(refLang) => set({ refLang })} className="w-[96px] shrink-0">
+        <Select value={form.refLang} onChange={(refLang) => set({ refLang })} className="w-[116px] shrink-0">
           {gsvLanguages.map((l) => (
             <option key={l} value={l}>
               {t.gsvLang[l]}
@@ -600,6 +606,8 @@ function GsvServerPanel({ t }: { t: T }) {
     return bridge.on<GsvStatus>('gsvStatus', setStatus)
   }, [settings.ttsGsvUrl, settings.ttsGsvFolder])
 
+  useEffect(() => setUrl(settings.ttsGsvUrl), [settings.ttsGsvUrl])
+
   const run = async (call: () => Promise<GsvStatus>) => {
     setBusy(true)
     const s = await callSafe(call())
@@ -614,9 +622,10 @@ function GsvServerPanel({ t }: { t: T }) {
   }
 
   const pickFolder = async () => {
+    setFolderError(null)
     const r = await callSafe(api.gsvPickFolder())
-    if (!r?.folder) return
-    setFolderError(r.error)
+    if (!r) return
+    setFolderError(r.error ?? null)
   }
 
   const starting = busy || status?.starting
@@ -688,7 +697,15 @@ function GsvServerPanel({ t }: { t: T }) {
             <span className="truncate">{settings.ttsGsvFolder || t.gsvNoFolder}</span>
           </span>
           {settings.ttsGsvFolder && (
-            <button type="button" onClick={() => void updateSettings({ ttsGsvFolder: '' }, true)} title={t.ttsRemove} className="icon-btn">
+            <button
+              type="button"
+              onClick={() => {
+                setFolderError(null)
+                void updateSettings({ ttsGsvFolder: '' }, true)
+              }}
+              title={t.ttsRemove}
+              className="icon-btn"
+            >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
@@ -718,6 +735,10 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(model.name)
+  const confirmTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => setName(model.name), [model.name])
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
 
   const rename = async () => {
     setEditing(false)
@@ -743,6 +764,8 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
             onKeyDown={(e) => {
               if (e.key === 'Enter') void rename()
               if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
                 setName(model.name)
                 setEditing(false)
               }
@@ -769,9 +792,11 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
         onClick={async () => {
           if (!confirming) {
             setConfirming(true)
-            window.setTimeout(() => setConfirming(false), 3000)
+            window.clearTimeout(confirmTimer.current)
+            confirmTimer.current = window.setTimeout(() => setConfirming(false), 3000)
             return
           }
+          window.clearTimeout(confirmTimer.current)
           setConfirming(false)
           const next = await callSafe(api.customTtsRemove(model.id))
           if (next) setCustom(next)
@@ -787,7 +812,10 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
 
 function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
   const [confirming, setConfirming] = useState(false)
+  const confirmTimer = useRef<number | undefined>(undefined)
   const loadPacks = useSideMicStore((s) => s.loadNeuralPacks)
+
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
   const name = pack.id === 'kokoro' ? t.ttsKokoroName : t.ttsAishellName
   const desc = pack.id === 'kokoro' ? t.ttsKokoroDesc : t.ttsAishellDesc
   const ratio = pack.totalBytes > 0 ? pack.receivedBytes / pack.totalBytes : 0
@@ -829,9 +857,11 @@ function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
           onClick={async () => {
             if (!confirming) {
               setConfirming(true)
-              window.setTimeout(() => setConfirming(false), 3000)
+              window.clearTimeout(confirmTimer.current)
+              confirmTimer.current = window.setTimeout(() => setConfirming(false), 3000)
               return
             }
+            window.clearTimeout(confirmTimer.current)
             setConfirming(false)
             await callSafe(api.neuralTtsRemove(pack.id))
             void loadPacks()
@@ -869,7 +899,10 @@ function RolesSection() {
   const { voices, effectiveId } = useTtsVoices(settings.ttsVoiceId)
   const [name, setName] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const confirmTimer = useRef<number | undefined>(undefined)
   const roles = settings.ttsRoles
+
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
 
   const save = () => {
     const trimmed = name.trim()
@@ -936,9 +969,11 @@ function RolesSection() {
                   onClick={() => {
                     if (confirmDeleteId !== role.id) {
                       setConfirmDeleteId(role.id)
-                      window.setTimeout(() => setConfirmDeleteId((cur) => (cur === role.id ? null : cur)), 3000)
+                      window.clearTimeout(confirmTimer.current)
+                      confirmTimer.current = window.setTimeout(() => setConfirmDeleteId((cur) => (cur === role.id ? null : cur)), 3000)
                       return
                     }
+                    window.clearTimeout(confirmTimer.current)
                     setConfirmDeleteId(null)
                     remove(role)
                   }}

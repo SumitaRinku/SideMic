@@ -242,4 +242,43 @@ public sealed class LibraryStorageTests : IDisposable
         var store = new ConfigStore(Dir("data"));
         Assert.Throws<InvalidDataException>(() => store.ImportBackupZip(zip));
     }
+
+    [Fact]
+    public void GetLibraryInfo_PopulatesMissingClipIds()
+    {
+        var store = new ConfigStore(Dir("data"));
+        var present = WriteFile(Path.Combine(store.ClipsDirectory, "ok.wav"), 16);
+        var lib = store.LoadLibrary();
+        var okClip = new SoundClip { Name = "ok", FilePath = present };
+        var missingClip = new SoundClip { Name = "missing", FilePath = Path.Combine(_root, "gone.wav") };
+        lib.Clips.Add(okClip);
+        lib.Clips.Add(missingClip);
+
+        var info = store.GetLibraryInfo(lib);
+        Assert.Equal(1, info.MissingCount);
+        Assert.Equal([missingClip.Id], info.MissingClipIds);
+    }
+
+    [Fact]
+    public void ImportBackup_SameFileNameWithDifferentContent_KeepsBothWithoutCollision()
+    {
+        var source = new ConfigStore(Dir("source"));
+        var extA = WriteFile(Path.Combine(_root, "a", "dup.wav"), 11);
+        var extB = WriteFile(Path.Combine(_root, "b", "dup.wav"), 22);
+        var srcLib = source.LoadLibrary();
+        srcLib.Clips.Add(new SoundClip { Name = "dupA", FilePath = extA });
+        srcLib.Clips.Add(new SoundClip { Name = "dupB", FilePath = extB });
+        source.SaveLibrary(srcLib);
+
+        var zip = Path.Combine(_root, "dups.zip");
+        source.ExportBackupZip(zip, includeAudioFiles: true);
+
+        var dest = new ConfigStore(Dir("dest"));
+        var (_, restored) = dest.ImportBackupZip(zip);
+
+        Assert.Equal(2, restored.Clips.Count);
+        Assert.NotEqual(restored.Clips[0].FilePath, restored.Clips[1].FilePath);
+        Assert.Equal(11, new FileInfo(restored.Clips[0].FilePath).Length);
+        Assert.Equal(22, new FileInfo(restored.Clips[1].FilePath).Length);
+    }
 }

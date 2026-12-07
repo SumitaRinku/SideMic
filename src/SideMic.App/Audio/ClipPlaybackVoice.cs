@@ -135,7 +135,8 @@ public sealed class ClipPlaybackVoice : ISampleProvider, IDisposable
             double maxDur = _totalDurationSec > 0 ? _totalDurationSec : 36000;
             TrimStartSec = Math.Clamp(clip.TrimStartSec, 0, Math.Max(0, maxDur - 0.05));
             double rawEnd = clip.TrimEndSec > 0 ? clip.TrimEndSec : maxDur;
-            TrimEndSec = Math.Clamp(rawEnd, TrimStartSec + 0.05, maxDur);
+            double minEnd = Math.Min(maxDur, TrimStartSec + 0.05);
+            TrimEndSec = Math.Clamp(rawEnd, minEnd, maxDur);
 
             _startFrame = (long)Math.Round(TrimStartSec * SampleRate);
             _endFrame = _cachedSamples is not null

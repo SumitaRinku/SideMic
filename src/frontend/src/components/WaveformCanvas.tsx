@@ -198,6 +198,7 @@ export function WaveformCanvas({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={() => setDragging(null)}
+      onPointerCancel={() => setDragging(null)}
       className="relative w-full h-[104px] rounded-lg bg-inset overflow-hidden cursor-crosshair"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />

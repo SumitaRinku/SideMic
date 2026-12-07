@@ -1,5 +1,5 @@
 import { memo, useId, useMemo, useRef, useState } from 'react'
-import { Check, Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
+import { Check, Headphones, Play, Repeat, SlidersHorizontal, Square, Star, TriangleAlert } from 'lucide-react'
 import { useT } from '../i18n/translations'
 import { useClipColor } from '../lib/colors'
 import { formatClock, formatSec } from '../lib/format'
@@ -121,6 +121,7 @@ function SoundPadCardImpl({
   const stopClip = useSideMicStore((s) => s.stopClip)
   const updateClip = useSideMicStore((s) => s.updateClip)
   const setEditingClipId = useSideMicStore((s) => s.setEditingClipId)
+  const isMissing = useSideMicStore((s) => s.missingClipIds.includes(clip.id))
   const t = useT(language)
 
   const activeVoice = useClipVoice(clip.id)
@@ -216,8 +217,8 @@ function SoundPadCardImpl({
       e.preventDefault()
       if (!dragOver) setDragOver(true)
     },
-    onDragLeave: () => {
-      if (dragOver) setDragOver(false)
+    onDragLeave: (e: React.DragEvent) => {
+      if (dragOver && !e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false)
     },
     onDrop: (e: React.DragEvent) => {
       if (!onReorderDrop) return
@@ -231,6 +232,7 @@ function SoundPadCardImpl({
     onPointerDown: handlePointerDown,
     onPointerUp: releaseHold,
     onPointerLeave: releaseHold,
+    onPointerCancel: releaseHold,
     onClick: handleClick,
     onContextMenu: (e: React.MouseEvent) => onContextMenu(e, clip),
   }
@@ -249,11 +251,13 @@ function SoundPadCardImpl({
 
   // While the sound plays the clock counts up against its length instead of only stating it.
   const elapsedSec = activeVoice ? Math.max(0, activeVoice.positionSec - activeVoice.trimStartSec) : 0
+  const useShortFmt = effectiveDur < 1
   const timeInfo = (
     <span className="text-(length:--fs-11) text-muted tnum whitespace-nowrap shrink-0">
       {isPlaying ? (
         <>
-          <span className="text-primary">{formatClock(elapsedSec)}</span>/{formatClock(effectiveDur)}
+          <span className="text-primary">{useShortFmt ? formatSec(elapsedSec) : formatClock(elapsedSec)}</span>/
+          {useShortFmt ? formatSec(effectiveDur) : formatClock(effectiveDur)}
         </>
       ) : (
         formatSec(effectiveDur)
@@ -273,7 +277,8 @@ function SoundPadCardImpl({
       type="button"
       tabIndex={-1}
       onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
-      title={t.favorites}
+      title={clip.favorite ? t.favoriteRemove : t.favoriteAdd}
+      aria-pressed={clip.favorite}
       className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : ''}`}
     >
       <Star className={`w-3.5 h-3.5 ${clip.favorite ? 'fill-current' : ''}`} />
@@ -330,17 +335,26 @@ function SoundPadCardImpl({
 
   if (viewMode === 'list') {
     return (
-      <div {...common} className="pad group h-12 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden">
+      <div {...common} className="pad group min-h-12 h-auto py-1.5 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden">
         <span className="pad-strip" aria-hidden />
         {hitFlash}
         {selectMode && selectCheckbox}
         <button
           type="button"
           tabIndex={-1}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || selectMode || clip.playMode !== 'Hold' || isActivelyPlaying) return
+            e.stopPropagation()
+            holdActiveRef.current = true
+            void playClip(clip.id, false)
+          }}
+          onPointerUp={releaseHold}
+          onPointerLeave={releaseHold}
+          onPointerCancel={releaseHold}
           onClick={(e) => {
             e.stopPropagation()
             if (isActivelyPlaying) void stopClip(clip.id)
-            else void playClip(clip.id, false)
+            else if (clip.playMode !== 'Hold') void playClip(clip.id, false)
           }}
           title={isActivelyPlaying ? t.stop : t.play}
           className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-[transform,background-color,color] active:scale-90 ${
@@ -353,8 +367,15 @@ function SoundPadCardImpl({
         </button>
 
         <div className={showWaveform ? 'w-[180px] min-w-0 shrink-0' : 'flex-1 min-w-0'}>
-          <div className="text-(length:--fs-13) font-medium text-primary truncate" title={clip.name}>
-            {clip.name}
+          <div className="flex items-center gap-1.5 min-w-0">
+            {isMissing && (
+              <span title={t.fileMissingHint} className="inline-flex text-warning shrink-0">
+                <TriangleAlert className="w-3.5 h-3.5" aria-label={t.fileMissingHint} />
+              </span>
+            )}
+            <span className="text-(length:--fs-13) font-medium text-primary truncate leading-snug" title={clip.name}>
+              {clip.name}
+            </span>
           </div>
           {categoryName && (
             <div className="text-(length:--fs-11) text-muted truncate leading-tight" title={categoryName}>
@@ -404,7 +425,7 @@ function SoundPadCardImpl({
       {...common}
       title={categoryName ? `${clip.name} · ${categoryName}` : undefined}
       className={`pad group p-3 pl-3.5 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
-        showWaveform ? 'h-[122px]' : 'h-[84px] justify-between gap-1'
+        showWaveform ? 'min-h-[122px]' : 'min-h-[84px] justify-between gap-1'
       }`}
     >
       <span className="pad-strip" aria-hidden />
@@ -415,15 +436,20 @@ function SoundPadCardImpl({
         being cut off.
       */}
       <div
-        className={`flex gap-2 min-w-0 ${showWaveform ? 'items-center h-6' : 'items-start min-h-6 pt-0.5'} ${
+        className={`flex gap-2 min-w-0 ${showWaveform ? 'items-center min-h-6' : 'items-start min-h-6 pt-0.5'} ${
           isActivelyPlaying ? 'pr-7' : ''
         }`}
       >
         {selectMode ? (
           <span className={showWaveform ? 'contents' : 'mt-0.5'}>{selectCheckbox}</span>
         ) : null}
+        {isMissing && (
+          <span title={t.fileMissingHint} className={`inline-flex text-warning shrink-0 ${showWaveform ? '' : 'mt-0.5'}`}>
+            <TriangleAlert className="w-3.5 h-3.5" aria-label={t.fileMissingHint} />
+          </span>
+        )}
         <span
-          className={`text-(length:--fs-13-5) font-semibold text-primary leading-5 min-w-0 ${
+          className={`text-(length:--fs-13-5) font-semibold text-primary leading-snug min-w-0 ${
             showWaveform ? 'truncate' : 'line-clamp-2 break-words'
           }`}
           title={clip.name}

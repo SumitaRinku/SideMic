@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowUpDown,
@@ -83,6 +83,7 @@ export function SoundboardView() {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const ctxMenuRef = useRef<HTMLDivElement | null>(null)
   const ctxOpenerRef = useRef<HTMLElement | null>(null)
+  const [ctxPos, setCtxPos] = useState<{ left: number; top: number } | null>(null)
   const [searchFocused, setSearchFocused] = useState(false)
   const t = useT(language)
 
@@ -108,7 +109,12 @@ export function SoundboardView() {
   useEffect(() => {
     if (!ctxMenu) return
     // Esc is also handled by the modals and the clip editor; only the topmost layer should react.
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !modalOpen && closeCtxMenu(true)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !modalOpen) {
+        e.preventDefault()
+        closeCtxMenu(true)
+      }
+    }
     // Any press outside the menu (sidebar, title bar, dock included) dismisses it, as does losing
     // the window or resizing it, which would leave the menu pointing at nothing.
     const onPointerDown = (e: PointerEvent) => {
@@ -163,22 +169,10 @@ export function SoundboardView() {
   }, [selectedFilter])
 
   useEffect(() => {
-    const existing = new Set(clips.map((c) => c.id))
-    setSelectedIds((prev) => {
-      let changed = false
-      const next = new Set<string>()
-      for (const id of prev) {
-        if (existing.has(id)) next.add(id)
-        else changed = true
-      }
-      return changed ? next : prev
-    })
-  }, [clips])
-
-  useEffect(() => {
     if (!selectMode) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !modalOpen && !ctxMenu) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !modalOpen && !ctxMenu) {
+        e.preventDefault()
         setSelectMode(false)
         setSelectedIds(new Set())
         lastSelectedIdRef.current = null
@@ -219,6 +213,39 @@ export function SoundboardView() {
       }
     })
   }, [clips, selectedFilter, searchQuery, sortMode])
+
+  useEffect(() => {
+    if (filteredClips.length === 0) {
+      if (selectMode) setSelectMode(false)
+      setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev))
+      lastSelectedIdRef.current = null
+      return
+    }
+    const existing = new Set(filteredClips.map((c) => c.id))
+    setSelectedIds((prev) => {
+      let changed = false
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (existing.has(id)) next.add(id)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [filteredClips, selectMode])
+
+  useLayoutEffect(() => {
+    if (!ctxMounted || !shownCtx) {
+      setCtxPos(null)
+      return
+    }
+    const el = ctxMenuRef.current
+    const w = el?.offsetWidth ?? 216
+    const h = el?.offsetHeight ?? (showMoveMenu ? 420 : 350)
+    setCtxPos({
+      left: Math.max(8, Math.min(shownCtx.x, window.innerWidth - w - 8)),
+      top: Math.max(8, Math.min(shownCtx.y, window.innerHeight - h - 8)),
+    })
+  }, [ctxMounted, shownCtx, showMoveMenu, filteredClips.length, categories.length])
 
   // In views that mix categories, each sound says which one it is in words too, not only by color.
   const mixedView = selectedFilter === 'all' || selectedFilter === 'favorites'
@@ -408,7 +435,7 @@ export function SoundboardView() {
               value={sortMode}
               onChange={(v) => setSortMode(v as SortMode)}
               leading={<ArrowUpDown className="w-3.5 h-3.5" />}
-              className="w-[132px]"
+              className="w-[152px]"
             >
               <option value="recent">{t.sortRecent}</option>
               <option value="manual">{t.sortManual}</option>
@@ -505,7 +532,7 @@ export function SoundboardView() {
                     void batchUpdateClips(selectedArray, { categoryId })
                   }
                 }}
-                className="w-[132px]"
+                className="w-[152px]"
                 title={t.batchMoveTo}
               >
                 <option value="" disabled>
@@ -526,7 +553,7 @@ export function SoundboardView() {
                   void batchUpdateClips(selectedArray, { playMode: pm as PlayMode })
                 }
               }}
-              className="w-[126px]"
+              className="w-[144px]"
               title={t.batchSetPlayMode}
             >
               <option value="" disabled>
@@ -705,11 +732,11 @@ export function SoundboardView() {
           onKeyDown={handleCtxMenuKeyDown}
           data-state={ctxState}
           style={{
-            left: Math.max(8, Math.min(shownCtx.x, window.innerWidth - 220)),
-            top: Math.max(8, Math.min(shownCtx.y, window.innerHeight - (showMoveMenu ? 420 : 350))),
+            left: ctxPos?.left ?? Math.max(8, Math.min(shownCtx.x, window.innerWidth - 224)),
+            top: ctxPos?.top ?? Math.max(8, Math.min(shownCtx.y, window.innerHeight - 360)),
             boxShadow: 'var(--shadow-pop)',
           }}
-          className={`select-pop fixed z-50 w-[208px] p-1 rounded-[10px] bg-elevated outline-none ${
+          className={`select-pop fixed z-50 min-w-[216px] w-auto max-w-[280px] max-h-[calc(100vh-16px)] overflow-y-auto p-1 rounded-[10px] bg-elevated outline-none ${
             ctxState === 'exit' ? 'pointer-events-none' : ''
           }`}
           onClick={(e) => e.stopPropagation()}

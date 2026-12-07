@@ -153,8 +153,8 @@ public sealed class FfmpegInstaller(string dataDirectory)
         {
             string msg = ex is HttpRequestException
                 ? BackendText.L(
-                    "下载失败：连不上服务器，可配置镜像前缀或本地导入。",
-                    "Download failed: unable to reach server. Try a mirror prefix or import locally.")
+                    "下载失败：无法连接服务器，可在设置中填写下载镜像或从本地导入。",
+                    "Download failed: can't reach server. Set a download mirror or import locally.")
                 : ex.Message;
 
             progress.Report(new FfmpegInstallProgress

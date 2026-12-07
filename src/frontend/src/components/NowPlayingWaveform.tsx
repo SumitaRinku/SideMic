@@ -209,6 +209,10 @@ export function NowPlayingWaveform({
         flushPendingSeek()
         setDragging(false)
       }}
+      onPointerCancel={() => {
+        flushPendingSeek()
+        setDragging(false)
+      }}
       onPointerLeave={() => {
         hideHover()
         if (dragging) flushPendingSeek()

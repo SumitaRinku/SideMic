@@ -13,6 +13,7 @@ interface PrecisionSliderProps {
   formatEdit: (v: number) => string
   parseEdit: (raw: string) => number | null
   readoutWidthClass?: string
+  ariaLabel?: string
   decreaseTitle: string
   increaseTitle: string
   readoutTitle: string
@@ -32,6 +33,7 @@ export const PrecisionSlider = memo(function PrecisionSlider({
   formatEdit,
   parseEdit,
   readoutWidthClass = 'w-12',
+  ariaLabel,
   decreaseTitle,
   increaseTitle,
   readoutTitle,
@@ -107,10 +109,11 @@ export const PrecisionSlider = memo(function PrecisionSlider({
         max={max}
         step={step}
         value={value}
+        aria-label={ariaLabel}
         style={{ '--fill': `${pct}%` } as React.CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}
         onDoubleClick={() => onCommit(defaultValue)}
-        className="flex-1 min-w-[90px] studio-slider"
+        className="flex-1 min-w-[48px] studio-slider"
       />
 
       <button
@@ -134,6 +137,8 @@ export const PrecisionSlider = memo(function PrecisionSlider({
             if (e.key === 'Enter') {
               e.currentTarget.blur()
             } else if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
               setEditing(false)
             }
           }}

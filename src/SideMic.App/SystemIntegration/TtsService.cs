@@ -103,7 +103,7 @@ public sealed class TtsService
         var voices = await GetVoicesAsync();
         if (voices.Count == 0) throw new InvalidOperationException(BackendText.L(
             "这台电脑没有安装可用的语音。请在 Windows 设置 › 时间和语言 › 语音 里添加。",
-            "No voices are installed on this PC. Add voices in Windows Settings > Time & language > Speech."));
+            "No voices are installed on this PC. Add voices in Windows Settings › Time & language › Speech."));
         var voice = voices.FirstOrDefault(v => v.Id == voiceId) ?? PickDefault(voices);
 
         if (NeuralTts.IsNeuralVoice(voice.Id))

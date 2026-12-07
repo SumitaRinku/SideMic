@@ -32,13 +32,29 @@ public sealed class LocalizationAndScaleTests
         };
 
         Assert.True(ConfigStore.LocalizeDefaultCategoryNames(lib, english: true));
-        Assert.Equal("Favorites", lib.Categories[0].Name);
+        Assert.Equal("General", lib.Categories[0].Name);
         Assert.Equal("我的开黑语音", lib.Categories[1].Name);
         Assert.Equal("游戏语音", lib.Categories[2].Name);
 
         Assert.True(ConfigStore.LocalizeDefaultCategoryNames(lib, english: false));
         Assert.Equal("常用音效", lib.Categories[0].Name);
         Assert.False(ConfigStore.LocalizeDefaultCategoryNames(lib, english: false));
+    }
+
+    [Fact]
+    public void LocalizeDefaultCategoryNames_MigratesLegacyFavoritesNameOnDefault()
+    {
+        var lib = new LibraryData
+        {
+            Categories = [new Category { Id = "default", Name = "Favorites" }]
+        };
+
+        Assert.True(ConfigStore.LocalizeDefaultCategoryNames(lib, english: true));
+        Assert.Equal("General", lib.Categories[0].Name);
+
+        lib.Categories[0].Name = "Favorites";
+        Assert.True(ConfigStore.LocalizeDefaultCategoryNames(lib, english: false));
+        Assert.Equal("常用音效", lib.Categories[0].Name);
     }
 
     [Theory]

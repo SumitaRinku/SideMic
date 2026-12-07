@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen, Headphones, Play, Repeat, Square, Trash2, X } from 'lucide-react'
+import { FolderOpen, Headphones, Play, Repeat, Square, Trash2, TriangleAlert, X } from 'lucide-react'
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
@@ -44,6 +44,7 @@ export function ClipEditorDrawer() {
   )
 
   const setEditingClipId = useSideMicStore((s) => s.setEditingClipId)
+  const isMissing = useSideMicStore((s) => Boolean(editingClipId && s.missingClipIds.includes(editingClipId)))
   const updateClip = useSideMicStore((s) => s.updateClip)
   const normalizeClip = useSideMicStore((s) => s.normalizeClip)
   const deleteClip = useSideMicStore((s) => s.deleteClip)
@@ -63,6 +64,8 @@ export function ClipEditorDrawer() {
   const confirmDeleteTimerRef = useRef<number | undefined>(undefined)
   const startFocusedRef = useRef(false)
   const endFocusedRef = useRef(false)
+  const skipStartCommitRef = useRef(false)
+  const skipEndCommitRef = useRef(false)
   const t = useT(language)
 
   const pendingClipRef = useRef<SoundClip | null>(null)
@@ -105,8 +108,13 @@ export function ClipEditorDrawer() {
     let cancelled = false
     void callSafe(api.getClipWaveform(current.id)).then((updated) => {
       if (cancelled || !updated) return
-      setDraft(updated)
-      void updateClip(updated)
+      setDraft((prev) => (prev && prev.id === updated.id ? { ...prev, waveformPeaks: updated.waveformPeaks } : prev))
+      if (pendingClipRef.current && pendingClipRef.current.id === updated.id) {
+        pendingClipRef.current = { ...pendingClipRef.current, waveformPeaks: updated.waveformPeaks }
+      } else {
+        const latest = useSideMicStore.getState().clips.find((c) => c.id === updated.id)
+        if (latest) void updateClip({ ...latest, waveformPeaks: updated.waveformPeaks })
+      }
     })
     return () => {
       cancelled = true
@@ -131,7 +139,12 @@ export function ClipEditorDrawer() {
   useEffect(() => {
     if (!editingClipId) return
     // Esc is also handled by the modals and the context menu; only the topmost layer should react.
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !modalOpen && setEditingClipId(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !modalOpen) {
+        e.preventDefault()
+        setEditingClipId(null)
+      }
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [editingClipId, modalOpen, setEditingClipId])
@@ -255,13 +268,20 @@ export function ClipEditorDrawer() {
 
           <Field label={t.sourceFile}>
             <div className="flex items-center gap-2">
-              <span className="field flex-1 min-w-0 flex items-center text-(length:--fs-12) text-muted truncate" title={activeDraft.filePath}>
+              <span
+                className={`field flex-1 min-w-0 flex items-center gap-1.5 text-(length:--fs-12) truncate ${
+                  isMissing ? 'text-warning border-[var(--warning)]/40' : 'text-muted'
+                }`}
+                title={isMissing ? `${t.fileMissingHint}: ${activeDraft.filePath}` : activeDraft.filePath}
+              >
+                {isMissing && <TriangleAlert className="w-3.5 h-3.5 shrink-0" />}
                 <span className="truncate">{activeDraft.filePath.split(/[\\/]/).pop() || activeDraft.filePath}</span>
               </span>
               <button
                 type="button"
+                disabled={isMissing}
                 onClick={() => void callSafe(api.revealFile(activeDraft.filePath))}
-                title={t.revealFile}
+                title={isMissing ? t.fileMissingHint : t.revealFile}
                 className="btn btn-outline h-[30px] shrink-0"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
@@ -304,12 +324,19 @@ export function ClipEditorDrawer() {
                 onChange={(e) => setStartText(e.target.value)}
                 onBlur={() => {
                   startFocusedRef.current = false
+                  if (skipStartCommitRef.current) {
+                    skipStartCommitRef.current = false
+                    return
+                  }
                   commitStart()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.currentTarget.blur()
                   } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    skipStartCommitRef.current = true
                     setStartText(activeDraft.trimStartSec.toFixed(2))
                     e.currentTarget.blur()
                   }
@@ -331,12 +358,19 @@ export function ClipEditorDrawer() {
                 onChange={(e) => setEndText(e.target.value)}
                 onBlur={() => {
                   endFocusedRef.current = false
+                  if (skipEndCommitRef.current) {
+                    skipEndCommitRef.current = false
+                    return
+                  }
                   commitEnd()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.currentTarget.blur()
                   } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    skipEndCommitRef.current = true
                     setEndText(shownEndSec.toFixed(2))
                     e.currentTarget.blur()
                   }
@@ -407,7 +441,7 @@ export function ClipEditorDrawer() {
                 className="w-full"
               />
             </Field>
-            <Field label={t.pitch} value={`${signed(activeDraft.pitchSemitones, 0)} st`}>
+            <Field label={t.pitch} value={t.semitones(signed(activeDraft.pitchSemitones, 0))}>
               <StudioSlider
                 min={-12}
                 max={12}

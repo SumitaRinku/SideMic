@@ -120,7 +120,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                 Percent = 100,
                 Completed = true,
                 Success = false,
-                Message = BackendText.L($"安装失败: {ex.Message}", $"Install failed: {ex.Message}")
+                Message = BackendText.L($"安装失败：{ex.Message}", $"Install failed: {ex.Message}")
             });
             return false;
         }
@@ -162,7 +162,7 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
                 Percent = 100,
                 Completed = true,
                 Success = false,
-                Message = BackendText.L($"安装失败: {ex.Message}", $"Install failed: {ex.Message}")
+                Message = BackendText.L($"安装失败：{ex.Message}", $"Install failed: {ex.Message}")
             });
             return false;
         }
@@ -195,8 +195,8 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         if (setupExe is null)
         {
             throw new InvalidOperationException(BackendText.L(
-                "驱动压缩包中未找到 VBCABLE_Setup_x64.exe。",
-                "VBCABLE_Setup_x64.exe was not found in the driver archive."));
+                $"驱动压缩包中未找到 {exeName}。",
+                $"{exeName} was not found in the driver archive."));
         }
 
         progress.Report(new DriverInstallProgress
@@ -318,14 +318,14 @@ public sealed partial class VirtualDriverInstaller(AudioDeviceService deviceServ
         {
             if (!WinTrustVerifyFile(exePath))
             {
-                reason = BackendText.L("Windows Authenticode 签名链验证失败", "Windows Authenticode signature chain check failed");
+                reason = BackendText.L("签名未通过系统验证", "Signature is not trusted by Windows");
                 return false;
             }
 
             using var cert = X509CertificateLoader.LoadCertificateFromFile(exePath);
             if (!cert.Subject.Contains(expectedPublisherSubstring, StringComparison.OrdinalIgnoreCase))
             {
-                reason = BackendText.L($"签名证书主体不匹配: {cert.Subject}", $"Signer subject mismatch: {cert.Subject}");
+                reason = BackendText.L($"签名发布者不是 VB-AUDIO：{cert.Subject}", $"Unexpected publisher: {cert.Subject}");
                 return false;
             }
 

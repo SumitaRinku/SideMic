@@ -342,6 +342,7 @@ export interface LibraryInfo {
   libraryBytes: number
   unusedCount: number
   unusedBytes: number
+  missingClipIds?: string[]
 }
 
 export interface InitialAppState {
@@ -358,6 +359,7 @@ export interface InitialAppState {
   libraryLocationError?: string | null
   /** Sounds whose audio file is gone, counted at startup. */
   missingClipCount?: number
+  missingClipIds?: string[]
   appVersion: string
   isElevated?: boolean
   browser?: BrowserState

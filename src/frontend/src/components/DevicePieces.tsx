@@ -183,9 +183,11 @@ export function RouteTest() {
     }
   }
 
+  const canTest = Boolean(active || (settings.manualRenderMode && settings.targetVirtualRenderId))
+
   return (
     <div className="flex items-center gap-3 min-h-9">
-      <button type="button" disabled={testing || !active} onClick={() => void run()} className="btn btn-outline shrink-0">
+      <button type="button" disabled={testing || !canTest} onClick={() => void run()} className="btn btn-outline shrink-0">
         <Activity className="w-3.5 h-3.5" />
         <span>{testing ? t.testing : t.testRoute}</span>
       </button>

@@ -197,7 +197,7 @@ public sealed class GptSovitsServer : IDisposable
             var root = doc.RootElement;
             string message = root.TryGetProperty("message", out var m) ? m.ToString() : string.Empty;
             string exception = root.TryGetProperty("Exception", out var e) ? e.ToString() : string.Empty;
-            string text = string.Join("：", new[] { message, exception }.Where(s => s.Length > 0));
+            string text = string.Join(BackendText.L("：", ": "), new[] { message, exception }.Where(s => s.Length > 0));
             if (text.Length > 0) return text.Length > 300 ? text[..300] + "…" : text;
         }
         catch (JsonException)

@@ -63,7 +63,7 @@ export function RoutingSetupModal() {
         action={
           <button
             type="button"
-            onClick={() => void refreshDevices().then(() => showToast(t.devicesRefreshed))}
+            onClick={() => void refreshDevices().then((ok) => ok && showToast(t.devicesRefreshed))}
             className="btn btn-ghost h-6 !px-1.5 text-(length:--fs-12)"
           >
             <RefreshCw className="w-3 h-3" />
@@ -104,7 +104,7 @@ export function RoutingSetupModal() {
           </div>
         )}
 
-        {hasAnyVirtual && (
+        {(hasAnyVirtual || (settings.manualRenderMode && settings.targetVirtualRenderId)) && (
           <div className="pt-2">
             <RouteTest />
           </div>
@@ -178,7 +178,7 @@ export function RoutingSetupModal() {
               <option value="">{t.selectDevice}</option>
               {devices.renderDevices.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.friendlyName} ({d.channels} ch)
+                  {d.friendlyName} ({t.channelsCount(d.channels)})
                 </option>
               ))}
             </Select>

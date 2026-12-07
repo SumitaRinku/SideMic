@@ -84,8 +84,8 @@ public sealed class LoopbackVerifier(AudioDeviceService deviceService)
                 $"通路正常（峰值 {peakDb:F1} dBFS）",
                 $"Loopback OK (Peak {peakDb:F1} dBFS)")
             : SideMic.App.SystemIntegration.BackendText.L(
-                $"未收到信号（峰值 {peakDb:F1} dBFS）。请检查虚拟麦克风是否被静音，或麦克风隐私权限是否开启。",
-                $"No signal received (Peak {peakDb:F1} dBFS). Check that the virtual mic is unmuted and Windows microphone privacy permissions are enabled.");
+                $"未收到声音（峰值 {peakDb:F1} dBFS）。请检查虚拟麦克风是否静音，并确认 Windows 麦克风权限已开启。",
+                $"No signal received (Peak {peakDb:F1} dBFS). Check that the virtual mic is unmuted and Windows microphone access is enabled.");
 
         return new LoopbackTestResult
         {

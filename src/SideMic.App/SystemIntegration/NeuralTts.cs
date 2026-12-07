@@ -253,7 +253,7 @@ public sealed partial class NeuralTts : IDisposable
                     if (!IsInstalled(pack))
                     {
                         throw new InvalidOperationException(BackendText.L(
-                            $"已从本地压缩包安装语音引擎。请再选择模型压缩包（{Path.GetFileName(pack.Url)}）完成安装。",
+                            $"语音引擎已安装，请再选择模型压缩包（{Path.GetFileName(pack.Url)}）完成安装。",
                             $"Runtime installed from local archive. Now select the model archive ({Path.GetFileName(pack.Url)}) to finish."));
                     }
                     lock (_lock) _jobs.Remove(packId);
@@ -263,7 +263,7 @@ public sealed partial class NeuralTts : IDisposable
                 if (hash != pack.Sha256)
                 {
                     throw new InvalidDataException(BackendText.L(
-                        $"文件校验不通过。请选择官方 {Path.GetFileName(pack.Url)} 或 {Path.GetFileName(Runtime.Url)}。",
+                        $"文件校验失败，请选择官方的 {Path.GetFileName(pack.Url)} 或 {Path.GetFileName(Runtime.Url)}。",
                         $"Checksum mismatch. Please choose official {Path.GetFileName(pack.Url)} or {Path.GetFileName(Runtime.Url)}."));
                 }
 
@@ -609,7 +609,7 @@ public sealed partial class NeuralTts : IDisposable
         try
         {
             var model = EnsureLoaded(packId);
-            if (sid < 0 || sid >= model.Speakers) throw new ArgumentException(BackendText.L("这个音色不存在。", "This voice speaker does not exist."));
+            if (sid < 0 || sid >= model.Speakers) throw new ArgumentException(BackendText.L("这个音色不存在。", "This voice doesn't exist."));
             var (samples, rate) = await Task.Run(() => model.Generate(text, sid, speed));
             if (samples.Length == 0) throw new InvalidOperationException(BackendText.L("没有生成出声音，换一句试试。", "No audio was generated; try another phrase."));
             WriteWav(path, samples, rate);
@@ -635,8 +635,8 @@ public sealed partial class NeuralTts : IDisposable
     {
         if (_loaded?.PackId == packId) return _loaded;
         if (!IsInstalled(Runtime)) throw new InvalidOperationException(BackendText.L(
-            "语音引擎还没下载，请在设置 › 神经网络音色 里下载一个语音包。",
-            "Voice engine is not installed yet. Download a voice pack in Settings > Text to speech."));
+            "语音引擎还没下载，请在设置 › 文字转语音 里下载一个语音包。",
+            "Voice engine is not installed yet. Download a voice pack in Settings › Text to speech."));
 
         ModelSpec spec;
         if (packId.StartsWith(CustomPrefix, StringComparison.Ordinal))
@@ -650,8 +650,8 @@ public sealed partial class NeuralTts : IDisposable
             var pack = Models.FirstOrDefault(m => m.Id == packId)
                        ?? throw new ArgumentException(BackendText.L($"未知的语音包：{packId}", $"Unknown voice pack: {packId}"));
             if (!IsInstalled(pack)) throw new InvalidOperationException(BackendText.L(
-                "这个音色的语音包还没下载，请在设置 › 神经网络音色 里下载。",
-                "This voice's pack is not downloaded yet. Download it in Settings > Text to speech."));
+                "这个音色的语音包还没下载，请在设置 › 文字转语音 里下载。",
+                "This voice's pack is not downloaded yet. Download it in Settings › Text to speech."));
             spec = BuiltInSpec(pack, Path.Combine(_modelsDir, pack.Id));
         }
 

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Globe, RotateCw, Volume2, VolumeX, X } from 'lucide-react'
 import { api, bridge } from '../api/bridge'
 import { useT } from '../i18n/translations'
+import { callSafe } from '../lib/bridgeCall'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { BrowserViewport } from '../types/sidemic'
 import { VuMeterCanvas } from './VuMeterCanvas'
@@ -119,7 +120,7 @@ export function BrowserView() {
             type="button"
             title={t.browserBack}
             disabled={!browserState.canGoBack}
-            onClick={() => void api.browserCommand('back')}
+            onClick={() => void callSafe(api.browserCommand('back'))}
             className="icon-btn disabled:opacity-35 disabled:pointer-events-none"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -128,7 +129,7 @@ export function BrowserView() {
             type="button"
             title={t.browserForward}
             disabled={!browserState.canGoForward}
-            onClick={() => void api.browserCommand('forward')}
+            onClick={() => void callSafe(api.browserCommand('forward'))}
             className="icon-btn disabled:opacity-35 disabled:pointer-events-none"
           >
             <ArrowRight className="w-4 h-4" />
@@ -136,7 +137,7 @@ export function BrowserView() {
           <button
             type="button"
             title={browserState.isLoading ? t.browserStop : t.browserReload}
-            onClick={() => void api.browserCommand(browserState.isLoading ? 'stop' : 'reload')}
+            onClick={() => void callSafe(api.browserCommand(browserState.isLoading ? 'stop' : 'reload'))}
             className="icon-btn"
           >
             {browserState.isLoading ? <X className="w-4 h-4" /> : <RotateCw className="w-3.5 h-3.5" />}
@@ -188,7 +189,7 @@ export function BrowserView() {
         <button
           type="button"
           title={browserState.isMuted ? t.browserUnmutePage : t.browserMutePage}
-          onClick={() => void api.browserCommand('mute', !browserState.isMuted)}
+          onClick={() => void callSafe(api.browserCommand('mute', !browserState.isMuted))}
           className={`icon-btn ${browserState.isMuted ? '!text-danger' : ''}`}
         >
           {browserState.isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}

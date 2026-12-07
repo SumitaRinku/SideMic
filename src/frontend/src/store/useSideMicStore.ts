@@ -43,6 +43,7 @@ interface SideMicStore {
   ffmpegAvailable: boolean
   dataDirectory: string
   isElevated: boolean
+  missingClipIds: string[]
 
   /** Which page fills the main area. The browser keeps playing while the soundboard is shown. */
   view: AppView
@@ -80,9 +81,10 @@ interface SideMicStore {
   setMusicReturnToSettings: (back: boolean) => void
   setShowCloseModal: (open: boolean) => void
   setShowOnboardingWizard: (open: boolean) => void
+  setMissingClipIds: (ids: string[]) => void
   showToast: (msg: string, action?: { label: string; onAction: () => void } | null) => void
   dismissToast: () => void
-  refreshDevices: () => Promise<void>
+  refreshDevices: () => Promise<boolean>
   setDevices: (devices: DeviceInventory) => void
 
   updateSettings: (partial: Partial<AppSettings>, immediate?: boolean) => Promise<void>
@@ -289,6 +291,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
   ffmpegAvailable: false,
   dataDirectory: '',
   isElevated: false,
+  missingClipIds: [],
 
   view: 'soundboard',
   overlayCount: 0,
@@ -320,7 +323,21 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
     bridge.on<DeviceInventory>('devicesChanged', (devices) => set({ devices }))
     bridge.on<AudioEngineStatus>('audioStatus', (audioStatus) => set({ audioStatus }))
     bridge.on<{ categories: Category[]; clips: SoundClip[] }>('libraryUpdated', (lib) =>
-      set({ categories: lib.categories, clips: lib.clips })
+      set((s) => {
+        const catIds = new Set(lib.categories.map((c) => c.id))
+        const clipIds = new Set(lib.clips.map((c) => c.id))
+        const nextFilter =
+          s.selectedFilter !== 'all' && s.selectedFilter !== 'favorites' && !catIds.has(s.selectedFilter)
+            ? 'all'
+            : s.selectedFilter
+        return {
+          categories: lib.categories,
+          clips: lib.clips,
+          selectedFilter: nextFilter,
+          editingClipId: s.editingClipId && !clipIds.has(s.editingClipId) ? null : s.editingClipId,
+          missingClipIds: s.missingClipIds.filter((id) => clipIds.has(id)),
+        }
+      })
     )
     bridge.on<AppSettings>('settingsUpdated', (incoming) => {
       const settings = { ...defaultSettings, ...incoming }
@@ -454,6 +471,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
         ffmpegAvailable: state.ffmpegAvailable,
         dataDirectory: state.dataDirectory,
         isElevated: Boolean(state.isElevated),
+        missingClipIds: state.missingClipIds ?? [],
         showOnboardingWizard: !mergedSettings.onboardingCompleted,
       })
       // A library on an unplugged drive, or sounds whose files went away, should not fail silently on first play.
@@ -493,6 +511,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
   setMusicReturnToSettings: (musicReturnToSettings) => set({ musicReturnToSettings }),
   setShowCloseModal: (showCloseModal) => set({ showCloseModal }),
   setShowOnboardingWizard: (showOnboardingWizard) => set({ showOnboardingWizard }),
+  setMissingClipIds: (missingClipIds) => set({ missingClipIds }),
 
   showToast: (toastMessage, toastAction = null) => {
     window.clearTimeout(toastTimer)
@@ -506,13 +525,14 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
   },
 
   refreshDevices: async () => {
-    await guard(
+    return guard(
       get,
       async () => {
         const [devices, audioStatus] = await Promise.all([api.listDevices(), api.reconfigureAudio()])
         set({ devices, audioStatus })
+        return true
       },
-      undefined
+      false
     )
   },
 

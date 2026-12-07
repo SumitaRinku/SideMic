@@ -104,13 +104,14 @@ public sealed class MainForm : Form, IWindowHost
 
         Controls.Add(_webView);
 
+        bool isEn = !System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
         var trayMenu = new ContextMenuStrip();
-        _trayOpenItem = new ToolStripMenuItem("打开 SideMic", null, (_, _) => RestoreFromTray());
-        _trayBrowserItem = new ToolStripMenuItem("打开网页浏览器", null, (_, _) => ShowBrowserFromTray());
-        _trayStopAllItem = new ToolStripMenuItem("全部停止", null, (_, _) => _bridge?.StopAllSounds());
-        _trayMuteMicItem = new ToolStripMenuItem("麦克风静音", null, (_, _) => _bridge?.ToggleMicMute());
-        _trayMuteSbItem = new ToolStripMenuItem("音效静音", null, (_, _) => _bridge?.ToggleSoundboardMute());
-        _trayExitItem = new ToolStripMenuItem("退出", null, (_, _) => ExitApplication());
+        _trayOpenItem = new ToolStripMenuItem(isEn ? "Open SideMic" : "打开 SideMic", null, (_, _) => RestoreFromTray());
+        _trayBrowserItem = new ToolStripMenuItem(isEn ? "Open Web Browser" : "打开网页浏览器", null, (_, _) => ShowBrowserFromTray());
+        _trayStopAllItem = new ToolStripMenuItem(isEn ? "Stop All" : "全部停止", null, (_, _) => _bridge?.StopAllSounds());
+        _trayMuteMicItem = new ToolStripMenuItem(isEn ? "Mute Mic" : "麦克风静音", null, (_, _) => _bridge?.ToggleMicMute());
+        _trayMuteSbItem = new ToolStripMenuItem(isEn ? "Mute Sounds" : "音效静音", null, (_, _) => _bridge?.ToggleSoundboardMute());
+        _trayExitItem = new ToolStripMenuItem(isEn ? "Exit" : "退出", null, (_, _) => ExitApplication());
 
         trayMenu.Items.AddRange([_trayOpenItem, _trayBrowserItem, new ToolStripSeparator(), _trayStopAllItem, _trayMuteMicItem, _trayMuteSbItem, new ToolStripSeparator(), _trayExitItem]);
 
@@ -251,8 +252,10 @@ public sealed class MainForm : Form, IWindowHost
             var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
             if (!Directory.Exists(wwwroot) || !File.Exists(Path.Combine(wwwroot, "index.html")))
             {
+                bool isEn = !System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
                 MessageBox.Show(
-                    BackendText.L(
+                    BackendText.Pick(
+                        isEn,
                         "未找到前端界面资源（wwwroot/index.html）。请先运行前端构建脚本。",
                         "The app interface files (wwwroot/index.html) are missing. Build the frontend first."),
                     "SideMic",

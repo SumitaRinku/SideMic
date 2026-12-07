@@ -102,9 +102,12 @@ type Labels = { ttsFemale: string; ttsMale: string }
  */
 export function voiceDisplayName(v: TtsVoice, t: Labels) {
   if (v.engine === 'kokoro') {
-    const [prefix, id] = v.name.split('_')
+    const idx = v.name.indexOf('_')
+    if (idx < 0) return v.name
+    const prefix = v.name.slice(0, idx)
+    const id = v.name.slice(idx + 1)
     if (prefix.startsWith('z')) return `${prefix[1] === 'm' ? t.ttsMale : t.ttsFemale} ${id}`
-    return id.charAt(0).toUpperCase() + id.slice(1)
+    return id ? id.charAt(0).toUpperCase() + id.slice(1) : v.name
   }
   if (v.engine === 'aishell3' || v.engine === 'custom') return v.name
   return v.name

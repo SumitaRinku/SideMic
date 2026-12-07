@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FolderPlus,
   Globe,
@@ -39,7 +39,10 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
   const deleteCategory = useSideMicStore((s) => s.deleteCategory)
   const exportPack = useSideMicStore((s) => s.exportPack)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const confirmTimer = useRef<number | undefined>(undefined)
   const t = useT(language)
+
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
 
   const conflict = useMemo(
     () => findCategoryHotkeyConflict(cat.hotkey, cat.id, settings, clips, categories, t),
@@ -48,8 +51,14 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
 
   return (
     <Popover
-      width={248}
+      width={268}
       align="start"
+      onOpenChange={(open) => {
+        if (!open) {
+          setConfirmDelete(false)
+          window.clearTimeout(confirmTimer.current)
+        }
+      }}
       trigger={({ open, toggle, ref }) => (
         <button
           ref={ref}
@@ -60,6 +69,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
             e.stopPropagation()
             toggle()
           }}
+          onDoubleClick={(e) => e.stopPropagation()}
           className={`h-5 items-center justify-center rounded text-muted hover:text-primary cursor-pointer flex overflow-hidden transition-all duration-150 ${
             open ? 'w-5 opacity-100' : 'w-0 opacity-0 group-hover:w-5 group-hover:opacity-100 group-focus-within:w-5 group-focus-within:opacity-100'
           }`}
@@ -82,7 +92,12 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
         </button>
         <div className="px-2.5 pt-2 pb-1 flex flex-col gap-1.5">
           <span className="text-(length:--fs-11-5) text-muted">{t.categoryIcon}</span>
-          <IconPicker value={categoryIconName(cat)} label={t.categoryIcon} onChange={(icon) => void updateCategory({ ...cat, icon, color: CATEGORY_ICON_COLORS[icon] })} />
+          <IconPicker
+            value={categoryIconName(cat)}
+            label={t.categoryIcon}
+            iconNames={t.categoryIconNames}
+            onChange={(icon) => void updateCategory({ ...cat, icon, color: CATEGORY_ICON_COLORS[icon] })}
+          />
         </div>
         <div className="px-2.5 pt-2 pb-1.5 flex flex-col gap-1.5">
           <span className="text-(length:--fs-11-5) text-muted">{t.categoryHotkey}</span>
@@ -101,10 +116,12 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
               onClick={() => {
                 if (!confirmDelete) {
                   setConfirmDelete(true)
-                  window.setTimeout(() => setConfirmDelete(false), 3000)
+                  window.clearTimeout(confirmTimer.current)
+                  confirmTimer.current = window.setTimeout(() => setConfirmDelete(false), 3000)
                   return
                 }
                 setConfirmDelete(false)
+                window.clearTimeout(confirmTimer.current)
                 close()
                 void deleteCategory(cat.id)
               }}
@@ -124,19 +141,31 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
 }
 
 /** A grid of the category icons; the current one is highlighted. */
-function IconPicker({ value, label, onChange }: { value: string; label: string; onChange: (icon: string) => void }) {
+function IconPicker({
+  value,
+  label,
+  iconNames,
+  onChange,
+}: {
+  value: string
+  label: string
+  iconNames: Record<string, string>
+  onChange: (icon: string) => void
+}) {
   return (
     <div role="radiogroup" aria-label={label} className="grid grid-cols-7 gap-0.5">
       {CATEGORY_ICON_NAMES.map((name) => {
         const Icon = CATEGORY_ICONS[name]
         const checked = name === value
+        const localizedName = iconNames[name] ?? name
         return (
           <button
             key={name}
             type="button"
             role="radio"
             aria-checked={checked}
-            aria-label={name}
+            aria-label={localizedName}
+            title={localizedName}
             onClick={() => onChange(name)}
             style={{ color: CATEGORY_ICON_COLORS[name] }}
             className={`h-7 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
@@ -222,13 +251,13 @@ export function Sidebar() {
     <aside className="w-[188px] lg:w-[220px] shrink-0 border-r border-subtle bg-surface flex flex-col select-none">
       <div className="p-3 space-y-2">
         <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary w-full h-8">
-          <Plus className="w-4 h-4" />
-          <span>{t.importAudio}</span>
+          <Plus className="w-4 h-4 shrink-0" />
+          <span className="truncate">{t.importAudio}</span>
         </button>
         {clips.length === 0 && (
           <button type="button" onClick={() => void generateDemoClips()} className="btn btn-outline w-full h-8">
-            <Sparkles className="w-3.5 h-3.5 text-accent" />
-            <span>{t.generateDemos}</span>
+            <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
+            <span className="truncate">{t.generateDemos}</span>
           </button>
         )}
       </div>
@@ -241,11 +270,11 @@ export function Sidebar() {
             aria-current={selectedFilter === 'all' ? 'page' : undefined}
             className={navItem(selectedFilter === 'all')}
           >
-            <span className="flex items-center gap-2.5">
-              <Layers className={`w-4 h-4 ${selectedFilter === 'all' ? 'text-accent' : 'text-muted'}`} />
-              <span>{t.allSounds}</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Layers className={`w-4 h-4 shrink-0 ${selectedFilter === 'all' ? 'text-accent' : 'text-muted'}`} />
+              <span className="truncate">{t.allSounds}</span>
             </span>
-            <span className="text-(length:--fs-11) text-muted tnum">{clips.length}</span>
+            <span className="text-(length:--fs-11) text-muted tnum shrink-0">{clips.length}</span>
           </button>
 
           <button
@@ -255,11 +284,11 @@ export function Sidebar() {
             style={{ '--nav-color': 'var(--warning)' } as React.CSSProperties}
             className={navItem(selectedFilter === 'favorites')}
           >
-            <span className="flex items-center gap-2.5">
-              <Star className={`w-4 h-4 ${selectedFilter === 'favorites' ? 'text-warning' : 'text-muted'}`} />
-              <span>{t.favorites}</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Star className={`w-4 h-4 shrink-0 ${selectedFilter === 'favorites' ? 'text-warning' : 'text-muted'}`} />
+              <span className="truncate">{t.favorites}</span>
             </span>
-            <span className="text-(length:--fs-11) text-muted tnum">{favoriteCount}</span>
+            <span className="text-(length:--fs-11) text-muted tnum shrink-0">{favoriteCount}</span>
           </button>
         </div>
 
@@ -350,9 +379,12 @@ export function Sidebar() {
                       setDragOverCatId(cat.id)
                     }
                   }}
-                  onDragLeave={() => setDragOverCatId(null)}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverCatId(null)
+                  }}
                   onDrop={(e) => void handleDropClipToCategory(e, cat.id)}
                   onClick={() => setSelectedFilter(cat.id)}
+                  onDoubleClick={() => startRename()}
                   role="button"
                   tabIndex={0}
                   aria-current={active ? 'page' : undefined}
@@ -375,10 +407,6 @@ export function Sidebar() {
                     <CategoryIcon cat={cat} className="w-4 h-4 shrink-0" />
                     <span
                       className="truncate"
-                      onDoubleClick={(e) => {
-                        e.stopPropagation()
-                        startRename()
-                      }}
                       title={`${cat.name}
 ${t.renameHint}`}
                     >
@@ -393,7 +421,7 @@ ${t.renameHint}`}
                       </span>
                     )}
                     <CategoryMenu cat={cat} onRename={startRename} />
-                    <span className="w-5 text-right text-(length:--fs-11) text-muted tnum">{count}</span>
+                    <span className="min-w-5 text-right text-(length:--fs-11) text-muted tnum">{count}</span>
                   </span>
                 </div>
               )
@@ -409,9 +437,9 @@ ${t.renameHint}`}
           title={t.browserOpenHint}
           className={navItem(view === 'browser')}
         >
-          <span className="flex items-center gap-2.5">
-            <Globe className={`w-4 h-4 ${view === 'browser' ? 'text-accent' : 'text-muted'}`} />
-            <span>{t.webBrowser}</span>
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Globe className={`w-4 h-4 shrink-0 ${view === 'browser' ? 'text-accent' : 'text-muted'}`} />
+            <span className="truncate">{t.webBrowser}</span>
           </span>
           {browserIsOpen && (
             <span title={browserMixEnabled ? t.browserMixOn : t.browserMixOff} className="shrink-0">
@@ -424,9 +452,9 @@ ${t.renameHint}`}
           )}
         </button>
         <button type="button" onClick={() => setShowSettingsModal(true)} className={navItem(false)}>
-          <span className="flex items-center gap-2.5">
-            <Settings className="w-4 h-4 text-muted" />
-            <span>{t.settings}</span>
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Settings className="w-4 h-4 text-muted shrink-0" />
+            <span className="truncate">{t.settings}</span>
           </span>
         </button>
       </div>

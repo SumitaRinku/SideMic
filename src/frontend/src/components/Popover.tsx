@@ -17,6 +17,7 @@ export function Popover({
   children,
   width = 280,
   align = 'end',
+  onOpenChange,
 }: {
   /** Receives the open state and a toggle; must render a single button. */
   trigger: (props: { open: boolean; toggle: () => void; ref: React.Ref<HTMLButtonElement> }) => React.ReactNode
@@ -24,6 +25,7 @@ export function Popover({
   children: React.ReactNode | ((close: () => void) => React.ReactNode)
   width?: number
   align?: 'start' | 'end'
+  onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const { mounted, state } = usePresence(open, 120)
@@ -55,9 +57,22 @@ export function Popover({
       }
     }
     place()
+    const onScroll = (e: Event) => {
+      const t = e.target as Node | null
+      if (t && (panelRef.current?.contains(t) || triggerRef.current?.contains(t))) return
+      setOpen(false)
+    }
     window.addEventListener('resize', place)
-    return () => window.removeEventListener('resize', place)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', onScroll, true)
+    }
   }, [open, width, align])
+
+  useEffect(() => {
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
 
   useEffect(() => {
     if (!open) return
@@ -70,15 +85,16 @@ export function Popover({
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      e.stopPropagation()
+      e.preventDefault()
+      e.stopImmediatePropagation()
       setOpen(false)
       triggerRef.current?.focus()
     }
     window.addEventListener('mousedown', onDown, true)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('mousedown', onDown, true)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
     }
   }, [open])
 

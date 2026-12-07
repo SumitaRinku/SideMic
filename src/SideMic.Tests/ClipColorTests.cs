@@ -21,6 +21,7 @@ public sealed class ClipColorTests
     public void CategoryColor_ComesFromItsIconOrTheBuiltInIcon()
     {
         Assert.Equal(ClipColors.IconColors["laugh"], ClipColors.CategoryColor(new Category { Id = "x", Icon = "laugh" }));
+        Assert.Equal("#8B7CF6", ClipColors.CategoryColor(new Category { Id = "bgm", Name = "BGM" }));
         Assert.Equal(ClipColors.IconColors["music"], ClipColors.CategoryColor(new Category { Id = "bgm" }));
         Assert.Equal(ClipColors.IconColors["folder"], ClipColors.CategoryColor(new Category { Id = "x", Icon = "no-such-icon" }));
     }

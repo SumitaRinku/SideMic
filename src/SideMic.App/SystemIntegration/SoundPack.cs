@@ -33,7 +33,7 @@ public static class SoundPack
         public string Format { get; set; } = SoundPack.Format;
         public int Version { get; set; } = SoundPack.Version;
         public string Name { get; set; } = string.Empty;
-        public string Color { get; set; } = "#8E9AAF";
+        public string Color { get; set; } = string.Empty;
         public string Icon { get; set; } = string.Empty;
         public string ExportedWith { get; set; } = string.Empty;
         public List<PackSound> Sounds { get; set; } = [];
@@ -43,7 +43,7 @@ public static class SoundPack
     {
         public string File { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        public string Color { get; set; } = "#8E9AAF";
+        public string Color { get; set; } = string.Empty;
         public float GainDb { get; set; }
         public double TrimStartSec { get; set; }
         public double TrimEndSec { get; set; }
@@ -65,49 +65,64 @@ public static class SoundPack
     /// <summary>Writes <paramref name="clips"/> of <paramref name="category"/> to <paramref name="path"/>. Sounds whose file is gone are skipped.</summary>
     public static ExportResult Export(string path, Category category, IEnumerable<SoundClip> clips, string appVersion)
     {
-        var manifest = new PackManifest { Name = category.Name, Color = category.Color, Icon = category.Icon, ExportedWith = $"SideMic {appVersion}" };
+        var manifest = new PackManifest
+        {
+            Name = category.Name,
+            Color = ClipColors.CategoryColor(category),
+            Icon = ClipColors.EffectiveIcon(category),
+            ExportedWith = $"SideMic {appVersion}"
+        };
         int skipped = 0;
         string temp = path + ".partial";
-        using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
+        if (File.Exists(temp)) File.Delete(temp);
+        try
         {
-            int n = 0;
-            foreach (var clip in clips)
+            using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
             {
-                if (string.IsNullOrWhiteSpace(clip.FilePath) || !File.Exists(clip.FilePath))
+                int n = 0;
+                foreach (var clip in clips)
                 {
-                    skipped++;
-                    continue;
+                    if (string.IsNullOrWhiteSpace(clip.FilePath) || !File.Exists(clip.FilePath))
+                    {
+                        skipped++;
+                        continue;
+                    }
+                    n++;
+                    string entryName = $"sounds/{n:D3}-{SafeFileName(clip.Name)}{Path.GetExtension(clip.FilePath).ToLowerInvariant()}";
+                    // Audio is already compressed (mostly); storing it is much faster and barely bigger.
+                    zip.CreateEntryFromFile(clip.FilePath, entryName, CompressionLevel.NoCompression);
+                    manifest.Sounds.Add(new PackSound
+                    {
+                        File = entryName,
+                        Name = clip.Name,
+                        Color = clip.Color,
+                        GainDb = clip.GainDb,
+                        TrimStartSec = clip.TrimStartSec,
+                        TrimEndSec = clip.TrimEndSec,
+                        FadeInSec = clip.FadeInSec,
+                        FadeOutSec = clip.FadeOutSec,
+                        Speed = clip.Speed,
+                        PitchSemitones = clip.PitchSemitones,
+                        PlayMode = clip.PlayMode,
+                        Loop = clip.Loop,
+                        DurationSec = clip.DurationSec,
+                        PeakDb = clip.PeakDb,
+                        RmsDb = clip.RmsDb,
+                        WaveformPeaks = clip.WaveformPeaks
+                    });
                 }
-                n++;
-                string entryName = $"sounds/{n:D3}-{SafeFileName(clip.Name)}{Path.GetExtension(clip.FilePath).ToLowerInvariant()}";
-                // Audio is already compressed (mostly); storing it is much faster and barely bigger.
-                zip.CreateEntryFromFile(clip.FilePath, entryName, CompressionLevel.NoCompression);
-                manifest.Sounds.Add(new PackSound
-                {
-                    File = entryName,
-                    Name = clip.Name,
-                    Color = clip.Color,
-                    GainDb = clip.GainDb,
-                    TrimStartSec = clip.TrimStartSec,
-                    TrimEndSec = clip.TrimEndSec,
-                    FadeInSec = clip.FadeInSec,
-                    FadeOutSec = clip.FadeOutSec,
-                    Speed = clip.Speed,
-                    PitchSemitones = clip.PitchSemitones,
-                    PlayMode = clip.PlayMode,
-                    Loop = clip.Loop,
-                    DurationSec = clip.DurationSec,
-                    PeakDb = clip.PeakDb,
-                    RmsDb = clip.RmsDb,
-                    WaveformPeaks = clip.WaveformPeaks
-                });
-            }
 
-            var entry = zip.CreateEntry(ManifestName, CompressionLevel.Optimal);
-            using var stream = entry.Open();
-            JsonSerializer.Serialize(stream, manifest, Json);
+                var entry = zip.CreateEntry(ManifestName, CompressionLevel.Optimal);
+                using var stream = entry.Open();
+                JsonSerializer.Serialize(stream, manifest, Json);
+            }
+            File.Move(temp, path, overwrite: true);
         }
-        File.Move(temp, path, overwrite: true);
+        catch
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            throw;
+        }
         return new ExportResult(manifest.Sounds.Count, skipped);
     }
 
@@ -131,12 +146,15 @@ public static class SoundPack
         if (manifest.Sounds.Count > MaxSounds) throw new InvalidDataException(BackendText.L($"音效包里的音效太多（超过 {MaxSounds} 个）。", $"Too many sounds in pack (exceeds {MaxSounds})."));
 
         long total = manifest.Sounds
-            .Select(snd => zip.GetEntry(snd.File)?.Length ?? 0)
+            .Select(snd => string.IsNullOrWhiteSpace(snd.File) ? 0 : (zip.GetEntry(snd.File)?.Length ?? 0))
             .Sum();
         if (total > MaxTotalBytes) throw new InvalidDataException(BackendText.L("音效包太大（解压后超过 2 GB）。", "Sound pack is too large (exceeds 2 GB uncompressed)."));
 
         string name = UniqueName(string.IsNullOrWhiteSpace(manifest.Name) ? BackendText.L("导入的音效包", "Imported Sound Pack") : manifest.Name.Trim(), existingCategoryNames);
-        var category = new Category { Name = name, Icon = manifest.Icon ?? string.Empty };
+        string safeIcon = !string.IsNullOrWhiteSpace(manifest.Icon) && ClipColors.IconColors.ContainsKey(manifest.Icon)
+            ? manifest.Icon
+            : string.Empty;
+        var category = new Category { Name = name, Icon = safeIcon };
         category.Color = ClipColors.CategoryColor(category);
         // Packs from older versions carry a category color; a sound that only copied it follows the category.
         string packColor = IsColor(manifest.Color) ? ClipColors.MapLegacy(manifest.Color) : category.Color;

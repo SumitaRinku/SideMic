@@ -112,4 +112,17 @@ public class RemoteDeviceGateTests
         Assert.Equal("手机", RemoteDeviceGate.CleanName("  \u0007 "));
         Assert.Equal(40, RemoteDeviceGate.CleanName(new string('a', 100)).Length);
     }
+
+    [Fact]
+    public void Check_RemovesKnownDeviceFromPendingOnceAllowedOrBlocked()
+    {
+        var (gate, _) = MakeGate();
+        var emptySettings = With();
+        Assert.Equal(RemoteAccess.Pending, gate.Check(Phone, emptySettings, out _));
+        Assert.Single(gate.GetState(emptySettings, running: true).Pending);
+
+        var allowedSettings = With(new RemoteDevice { Id = PhoneId, Name = "Phone" });
+        Assert.Equal(RemoteAccess.Allowed, gate.Check(Phone, allowedSettings, out _));
+        Assert.Empty(gate.GetState(allowedSettings, running: true).Pending);
+    }
 }

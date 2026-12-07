@@ -99,7 +99,7 @@ public sealed class AudioClipDecoder
         if (!File.Exists(filePath))
         {
             throw new FileNotFoundException(
-                SideMic.App.SystemIntegration.BackendText.L($"找不到音频文件: {filePath}", $"Audio file not found: {filePath}"),
+                SideMic.App.SystemIntegration.BackendText.L($"找不到音频文件：{filePath}", $"Audio file not found: {filePath}"),
                 filePath);
         }
 
@@ -427,8 +427,8 @@ public sealed class AudioClipDecoder
             {
                 throw new NotSupportedException(
                     SideMic.App.SystemIntegration.BackendText.L(
-                        $"格式 {ext} 需要 FFmpeg 解码支持。请安装 FFmpeg 并将其加入 PATH 或放入软件目录 tools\\ffmpeg.exe，或先转为 WAV/MP3/OGG/FLAC。",
-                        $"Format {ext} requires FFmpeg. Install FFmpeg on PATH or place tools\\ffmpeg.exe in the app folder, or convert to WAV/MP3/OGG/FLAC."));
+                        $"导入 {ext} 需要 FFmpeg，请在「设置 › 常规」里安装，或先转为 WAV / MP3。",
+                        $"Importing {ext} needs FFmpeg. Install it in Settings › General, or convert to WAV or MP3."));
             }
 
             var tempWav = Path.Combine(_decodedCacheDir, $"{hash}.{Guid.NewGuid():N}.tmp.wav");
@@ -450,7 +450,7 @@ public sealed class AudioClipDecoder
                 if (proc.ExitCode != 0 || !File.Exists(tempWav))
                 {
                     throw new InvalidOperationException(
-                        SideMic.App.SystemIntegration.BackendText.L($"FFmpeg 解码失败: {stderr}", $"FFmpeg decode failed: {stderr}"));
+                        SideMic.App.SystemIntegration.BackendText.L($"FFmpeg 解码失败：{stderr}", $"FFmpeg decode failed: {stderr}"));
                 }
 
                 File.Move(tempWav, cachedWav, overwrite: true);

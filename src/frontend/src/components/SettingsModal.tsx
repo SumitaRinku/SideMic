@@ -99,7 +99,7 @@ export function SettingsModal() {
 
   return (
     <Modal open={show} title={t.settings} onClose={() => setShow(false)} width={800} height={680}>
-      <nav className="w-[168px] shrink-0 border-r border-subtle p-2 flex flex-col gap-0.5 overflow-y-auto" aria-label={t.settings}>
+      <nav className="w-[184px] shrink-0 border-r border-subtle p-2 flex flex-col gap-0.5 overflow-y-auto" aria-label={t.settings}>
         {pages.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -193,7 +193,7 @@ export function SettingsModal() {
                       true,
                     )
                   }}
-                  className="w-[150px]"
+                  className="w-[164px]"
                 >
                   <option value="Ask">{t.closeBehaviors.Ask}</option>
                   <option value="MinimizeToTray">{t.closeBehaviors.MinimizeToTray}</option>
@@ -381,7 +381,7 @@ export function SettingsModal() {
                 {isElevated ? (
                   <span className="inline-flex items-center gap-1.5 text-(length:--fs-12) text-success">
                     <Shield className="w-3.5 h-3.5" />
-                    <span>OK</span>
+                    <span>{t.healthy}</span>
                   </span>
                 ) : (
                   <button type="button" onClick={() => void callSafe(api.restartAsAdmin())} className="btn btn-outline h-7 shrink-0">
@@ -436,6 +436,7 @@ export function SettingsModal() {
                 disabled={!settings.noiseGateEnabled}
                 format={(v) => `${v} dB`}
                 onChange={(noiseGateThresholdDb) => void updateSettings({ noiseGateThresholdDb })}
+                onDoubleClick={() => void updateSettings({ noiseGateThresholdDb: -45 }, true)}
               />
               <Row label={t.ducking}>
                 <Toggle checked={settings.duckingEnabled} onChange={(duckingEnabled) => void updateSettings({ duckingEnabled }, true)} />
@@ -450,6 +451,7 @@ export function SettingsModal() {
                     step={1}
                     format={(v) => `${v} dB`}
                     onChange={(duckingAmountDb) => void updateSettings({ duckingAmountDb })}
+                    onDoubleClick={() => void updateSettings({ duckingAmountDb: -12 }, true)}
                   />
                   <SliderRow
                     label={t.duckingThreshold}
@@ -468,7 +470,7 @@ export function SettingsModal() {
                 <Select
                   value={settings.transitionMode}
                   onChange={(v) => void updateSettings({ transitionMode: v as TransitionMode }, true)}
-                  className="w-[150px]"
+                  className="w-[164px]"
                 >
                   {(['None', 'FadeIn', 'FadeOut', 'FadeInOut'] as TransitionMode[]).map((m) => (
                     <option key={m} value={m}>
@@ -486,6 +488,7 @@ export function SettingsModal() {
                 disabled={settings.transitionMode === 'None'}
                 format={(v) => `${v.toFixed(1)} s`}
                 onChange={(transitionDurationSec) => void updateSettings({ transitionDurationSec })}
+                onDoubleClick={() => void updateSettings({ transitionDurationSec: 1.2 }, true)}
               />
               <SliderRow
                 label={t.normalizeTarget}
@@ -495,6 +498,7 @@ export function SettingsModal() {
                 step={1}
                 format={(v) => `${v} dB`}
                 onChange={(normalizeTargetDb) => void updateSettings({ normalizeTargetDb })}
+                onDoubleClick={() => void updateSettings({ normalizeTargetDb: -14 }, true)}
               />
               <Row label={t.autoNormalizeOnImport}>
                 <Toggle

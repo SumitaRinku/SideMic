@@ -135,6 +135,7 @@ public sealed class LibraryInfo
     public int ClipCount { get; set; }
     /// <summary>Sounds whose audio file no longer exists.</summary>
     public int MissingCount { get; set; }
+    public List<string> MissingClipIds { get; set; } = [];
     /// <summary>Sounds that play a file outside the library folder (imported without copying).</summary>
     public int ExternalCount { get; set; }
     /// <summary>Total size of the audio files kept inside the library folder.</summary>
@@ -169,6 +170,7 @@ public sealed class InitialAppState
     public string? LibraryLocationError { get; set; }
     /// <summary>Sounds whose audio file is gone, counted at startup.</summary>
     public int MissingClipCount { get; set; }
+    public List<string> MissingClipIds { get; set; } = [];
     public string AppVersion { get; set; } = "1.0.0";
     public bool IsElevated { get; set; }
     public BrowserState Browser { get; set; } = new();

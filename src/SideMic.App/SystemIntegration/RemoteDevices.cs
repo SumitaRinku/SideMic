@@ -76,6 +76,7 @@ public sealed class RemoteDeviceGate
         {
             if (known is not null)
             {
+                if (_pending.Remove(caller.DeviceId)) changed = true;
                 bool wasOnline = _seen.TryGetValue(caller.DeviceId, out var seen) && now - seen.At < OnlineWindow;
                 _seen[caller.DeviceId] = (now, caller.Ip);
                 if (!wasOnline && !known.Blocked) changed = true;
@@ -174,6 +175,6 @@ public sealed class RemoteDeviceGate
     {
         name = new string((name ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
         if (name.Length > 40) name = name[..40];
-        return name.Length == 0 ? "手机" : name;
+        return name.Length == 0 ? BackendText.L("手机", "Phone") : name;
     }
 }

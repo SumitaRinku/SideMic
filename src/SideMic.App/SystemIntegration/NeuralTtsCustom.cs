@@ -511,8 +511,8 @@ public sealed partial class NeuralTts
                 "Missing tokens.txt (not sherpa-onnx format; raw Piper models must be converted first)."));
         if (onnx.Any(f => Path.GetFileName(f).Contains("vocoder", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(f).Contains("vocos", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException(BackendText.L(
-                "暂不支持需独立声码器的模型（如 Matcha），仅支持 VITS / Kokoro。",
-                "Models needing a separate vocoder (like Matcha) aren't supported; only VITS and Kokoro work."));
+                "暂不支持 Matcha 这类需要独立声码器的模型，目前仅支持 VITS 和 Kokoro。",
+                "Models that need a separate vocoder (like Matcha) aren't supported; only VITS and Kokoro work."));
 
         string? voices = Find("voices.bin");
         string model = Find("model.onnx")

@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
@@ -302,7 +304,8 @@ public sealed class ConfigStore
             if (!File.Exists(LibraryPath))
             {
                 var def = CreateDefaultLibrary();
-                SaveLibrary(def);
+                // Do not write an empty library into the default folder while the chosen drive is unreachable.
+                if (LibraryLocationError is null) SaveLibrary(def);
                 return def;
             }
 
@@ -387,6 +390,7 @@ public sealed class ConfigStore
                 if (!File.Exists(clip.FilePath))
                 {
                     info.MissingCount++;
+                    info.MissingClipIds.Add(clip.Id);
                     continue;
                 }
                 used.Add(Path.GetFullPath(clip.FilePath));
@@ -614,11 +618,42 @@ public sealed class ConfigStore
         catch { return path; }
     }
 
-    private static void SendToRecycleBin(string file) =>
-        Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(
-            file,
-            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHFileOperationW(ref SHFILEOPSTRUCT lpFileOp);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHFILEOPSTRUCT
+    {
+        public IntPtr hwnd;
+        public uint wFunc;
+        public string pFrom;
+        public string? pTo;
+        public ushort fFlags;
+        public int fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        public string? lpszProgressTitle;
+    }
+
+    private const uint FO_DELETE = 0x0003;
+    private const ushort FOF_SILENT = 0x0004;
+    private const ushort FOF_NOCONFIRMATION = 0x0010;
+    private const ushort FOF_ALLOWUNDO = 0x0040;
+    private const ushort FOF_NOERRORUI = 0x0400;
+
+    private static void SendToRecycleBin(string file)
+    {
+        var op = new SHFILEOPSTRUCT
+        {
+            wFunc = FO_DELETE,
+            pFrom = file + "\0\0",
+            fFlags = (ushort)(FOF_ALLOWUNDO | FOF_SILENT | FOF_NOCONFIRMATION | FOF_NOERRORUI)
+        };
+        int res = SHFileOperationW(ref op);
+        if (res != 0 || op.fAnyOperationsAborted != 0)
+        {
+            throw new IOException($"Could not move '{file}' to Recycle Bin (error {res}).");
+        }
+    }
 
     private static void DeleteEmptyDirectories(string root, bool keepRoot = false)
     {
@@ -641,67 +676,76 @@ public sealed class ConfigStore
             var settings = LoadSettings();
             var library = LoadLibrary();
             var tempZip = zipPath + ".tmp";
+            if (File.Exists(tempZip)) File.Delete(tempZip);
 
-            using (var archive = ZipFile.Open(tempZip, ZipArchiveMode.Create))
+            try
             {
-                var manifestEntry = archive.CreateEntry(BackupManifestName);
-                using (var s = manifestEntry.Open())
+                using (var archive = ZipFile.Open(tempZip, ZipArchiveMode.Create))
                 {
-                    JsonSerializer.Serialize(s, new
+                    var manifestEntry = archive.CreateEntry(BackupManifestName);
+                    using (var s = manifestEntry.Open())
                     {
-                        format = 2,
-                        createdUtc = DateTime.UtcNow,
-                        appVersion = typeof(ConfigStore).Assembly.GetName().Version?.ToString(),
-                        includesAudio = includeAudioFiles,
-                    }, JsonOptions);
-                }
+                        JsonSerializer.Serialize(s, new
+                        {
+                            format = 2,
+                            createdUtc = DateTime.UtcNow,
+                            appVersion = typeof(ConfigStore).Assembly.GetName().Version?.ToString(),
+                            includesAudio = includeAudioFiles,
+                        }, JsonOptions);
+                    }
 
-                var settingsEntry = archive.CreateEntry("settings.json");
-                using (var s = settingsEntry.Open())
-                {
-                    JsonSerializer.Serialize(s, settings, JsonOptions);
-                }
-
-                var exportLib = new LibraryData
-                {
-                    Categories = library.Categories,
-                    Clips = library.Clips.Select(c => c.Clone()).ToList()
-                };
-
-                if (includeAudioFiles)
-                {
-                    var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    var exported = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var clip in exportLib.Clips)
+                    var settingsEntry = archive.CreateEntry("settings.json");
+                    using (var s = settingsEntry.Open())
                     {
-                        if (!File.Exists(clip.FilePath)) continue;
-                        var fileName = Path.GetFileName(clip.FilePath);
-                        // Several sounds can share one file (duplicates): store it once.
-                        if (exported.TryGetValue(Path.GetFullPath(clip.FilePath), out var already))
+                        JsonSerializer.Serialize(s, settings, JsonOptions);
+                    }
+
+                    var exportLib = new LibraryData
+                    {
+                        Categories = library.Categories,
+                        Clips = library.Clips.Select(c => c.Clone()).ToList()
+                    };
+
+                    if (includeAudioFiles)
+                    {
+                        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        var exported = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var clip in exportLib.Clips)
                         {
-                            clip.FilePath = already;
-                            continue;
+                            if (!File.Exists(clip.FilePath)) continue;
+                            var fileName = Path.GetFileName(clip.FilePath);
+                            // Several sounds can share one file (duplicates): store it once.
+                            if (exported.TryGetValue(Path.GetFullPath(clip.FilePath), out var already))
+                            {
+                                clip.FilePath = already;
+                                continue;
+                            }
+                            if (!usedNames.Add(fileName))
+                            {
+                                fileName = $"{clip.Id}_{fileName}";
+                                usedNames.Add(fileName);
+                            }
+                            var entryPath = $"audio/{fileName}";
+                            archive.CreateEntryFromFile(clip.FilePath, entryPath);
+                            exported[Path.GetFullPath(clip.FilePath)] = entryPath;
+                            clip.FilePath = entryPath;
                         }
-                        if (!usedNames.Add(fileName))
-                        {
-                            fileName = $"{clip.Id}_{fileName}";
-                            usedNames.Add(fileName);
-                        }
-                        var entryPath = $"audio/{fileName}";
-                        archive.CreateEntryFromFile(clip.FilePath, entryPath);
-                        exported[Path.GetFullPath(clip.FilePath)] = entryPath;
-                        clip.FilePath = entryPath;
+                    }
+
+                    var libEntry = archive.CreateEntry("library.json");
+                    using (var s = libEntry.Open())
+                    {
+                        JsonSerializer.Serialize(s, exportLib, JsonOptions);
                     }
                 }
 
-                var libEntry = archive.CreateEntry("library.json");
-                using (var s = libEntry.Open())
-                {
-                    JsonSerializer.Serialize(s, exportLib, JsonOptions);
-                }
+                File.Move(tempZip, zipPath, overwrite: true);
             }
-
-            File.Move(tempZip, zipPath, overwrite: true);
+            catch
+            {
+                try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+                throw;
+            }
         }
     }
 
@@ -720,8 +764,8 @@ public sealed class ConfigStore
             if (settingsEntry is null && libEntry is null)
             {
                 throw new InvalidDataException(BackendText.L(
-                    "这不是 SideMic 备份文件（里面没有设置或音频库）。",
-                    "This is not a SideMic backup (it has no settings or library)."));
+                    "这不是 SideMic 备份文件，里面没有设置或音频库。",
+                    "Not a SideMic backup: no settings or library found."));
             }
 
             AppSettings current = LoadSettings();
@@ -755,8 +799,11 @@ public sealed class ConfigStore
                 }
                 var audioEntry = archive.GetEntry(clip.FilePath);
                 if (audioEntry is null) continue;
+                string fileName = Path.GetFileName(clip.FilePath);
+                if (string.IsNullOrWhiteSpace(fileName)) continue;
                 Directory.CreateDirectory(restoreDir);
-                string destFile = UniqueRestorePath(restoreDir, Path.GetFileName(clip.FilePath), audioEntry.Length);
+                string destFile = UniqueRestorePath(restoreDir, fileName, audioEntry);
+                if (!IsUnder(destFile, restoreDir)) continue;
                 if (!File.Exists(destFile)) audioEntry.ExtractToFile(destFile);
                 extracted[clip.FilePath] = destFile;
                 clip.FilePath = destFile;
@@ -764,6 +811,7 @@ public sealed class ConfigStore
 
             EnsureDefaultCategories(library);
             ClipColors.Normalize(library);
+            RebaseMovedLibrary(library, LibraryDirectory);
             library.LibraryRoot = LibraryDirectory;
             WriteAtomicJson(SettingsPath, settings);
             WriteAtomicJson(LibraryPath, library);
@@ -789,18 +837,35 @@ public sealed class ConfigStore
         }
     }
 
-    /// <summary>The same file (same name and size) is reused; a different file with that name gets a numbered name.</summary>
-    private static string UniqueRestorePath(string directory, string fileName, long length)
+    /// <summary>The same file (same name, size, and content hash) is reused; a different file with that name gets a numbered name.</summary>
+    private static string UniqueRestorePath(string directory, string fileName, ZipArchiveEntry entry)
     {
         string stem = Path.GetFileNameWithoutExtension(fileName);
         string ext = Path.GetExtension(fileName);
         string candidate = Path.Combine(directory, fileName);
+        byte[]? entryHash = null;
         for (int i = 2; File.Exists(candidate); i++)
         {
-            if (SafeLength(candidate) == length) return candidate;
+            if (SafeLength(candidate) == entry.Length)
+            {
+                entryHash ??= HashEntry(entry);
+                if (HashFile(candidate).AsSpan().SequenceEqual(entryHash)) return candidate;
+            }
             candidate = Path.Combine(directory, $"{stem} ({i}){ext}");
         }
         return candidate;
+    }
+
+    private static byte[] HashEntry(ZipArchiveEntry entry)
+    {
+        using var s = entry.Open();
+        return SHA256.HashData(s);
+    }
+
+    private static byte[] HashFile(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return SHA256.HashData(fs);
     }
 
     /// <summary>Copies settings.json and library.json aside before a restore replaces them; keeps the newest few.</summary>
@@ -861,7 +926,7 @@ public sealed class ConfigStore
     /// <summary>Built-in category names, by id, as (Chinese, English).</summary>
     private static readonly Dictionary<string, (string Zh, string En)> DefaultCategoryNames = new()
     {
-        ["default"] = ("常用音效", "Favorites"),
+        ["default"] = ("常用音效", "General"),
         ["gaming"] = ("游戏语音", "Game voice"),
         ["bgm"] = ("氛围背景", "Ambience"),
     };
@@ -869,22 +934,28 @@ public sealed class ConfigStore
     private static string DefaultCategoryName(string id) =>
         BackendText.L(DefaultCategoryNames[id].Zh, DefaultCategoryNames[id].En);
 
-    private static LibraryData CreateDefaultLibrary() => new()
+    private static LibraryData CreateDefaultLibrary()
     {
-        Categories =
-        [
-            new Category { Id = "default", Name = DefaultCategoryName("default"), Color = ClipColors.Neutral, Order = 0 },
-            new Category { Id = "gaming", Name = DefaultCategoryName("gaming"), Color = "#4F97C8", Order = 1 },
-            new Category { Id = "bgm", Name = DefaultCategoryName("bgm"), Color = "#9BBF3A", Order = 2 }
-        ],
-        Clips = []
-    };
+        Category Make(string id, int order)
+        {
+            var cat = new Category { Id = id, Name = DefaultCategoryName(id), Order = order };
+            cat.Color = ClipColors.CategoryColor(cat);
+            return cat;
+        }
+        return new()
+        {
+            Categories = [Make("default", 0), Make("gaming", 1), Make("bgm", 2)],
+            Clips = []
+        };
+    }
 
     private static void EnsureDefaultCategories(LibraryData data)
     {
         if (data.Categories.Count == 0)
         {
-            data.Categories.Add(new Category { Id = "default", Name = DefaultCategoryName("default"), Color = ClipColors.Neutral, Order = 0 });
+            var def = new Category { Id = "default", Name = DefaultCategoryName("default"), Order = 0 };
+            def.Color = ClipColors.CategoryColor(def);
+            data.Categories.Add(def);
         }
     }
 
@@ -900,7 +971,7 @@ public sealed class ConfigStore
             if (!DefaultCategoryNames.TryGetValue(cat.Id, out var names)) continue;
             var target = english ? names.En : names.Zh;
             var other = english ? names.Zh : names.En;
-            if (cat.Name == other)
+            if (cat.Name == other || (cat.Id == "default" && cat.Name == "Favorites" && target != "Favorites"))
             {
                 cat.Name = target;
                 changed = true;

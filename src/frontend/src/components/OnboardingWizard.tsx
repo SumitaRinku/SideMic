@@ -214,7 +214,7 @@ export function OnboardingWizard() {
                 <p className="text-(length:--fs-12) text-muted">{t.onboardingRebootHint}</p>
                 <button
                   type="button"
-                  onClick={() => void refreshDevices().then(() => showToast(t.devicesRefreshed))}
+                  onClick={() => void refreshDevices().then((ok) => ok && showToast(t.devicesRefreshed))}
                   className="btn btn-ghost h-7 shrink-0"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -241,7 +241,7 @@ export function OnboardingWizard() {
                 ))}
               </Select>
             </Row>
-            <Row label={t.mix}>
+            <Row label={t.micMixLabel}>
               <Toggle
                 checked={settings.micPassthroughEnabled}
                 onChange={(micPassthroughEnabled) => void updateSettings({ micPassthroughEnabled }, true)}
@@ -250,7 +250,9 @@ export function OnboardingWizard() {
             <Row label={<span className="text-muted">{t.speakToTest}</span>}>
               <VuMeterCanvas channel="mic" width={180} height={6} />
             </Row>
-            <p className="text-(length:--fs-11-5) text-muted pt-0.5">{t.onboardingMicNoEchoNote}</p>
+            {!settings.micMonitorEnabled && (
+              <p className="text-(length:--fs-11-5) text-muted pt-0.5">{t.onboardingMicNoEchoNote}</p>
+            )}
 
             <div className="h-px bg-[var(--border-subtle)] !my-3" />
 
@@ -269,19 +271,20 @@ export function OnboardingWizard() {
                 ))}
               </Select>
             </Row>
-            <Row label={t.monitorChannel}>
+            <Row label={t.monitorEnabledLabel}>
               <Toggle
                 checked={settings.monitorEnabled}
                 onChange={(monitorEnabled) => void updateSettings({ monitorEnabled }, true)}
               />
             </Row>
-            <Row label={t.outputVolume}>
+            <Row label={t.monitorVolumeLabel}>
               <StudioSlider
                 min={0}
-                max={1.2}
+                max={1.5}
                 step={0.02}
                 value={settings.monitorVolume}
                 onChange={(monitorVolume) => void updateSettings({ monitorVolume })}
+                onDoubleClick={() => void updateSettings({ monitorVolume: 0.85 }, true)}
                 className="w-32"
               />
               <span className="w-10 text-right text-(length:--fs-12) tnum text-secondary">{Math.round(settings.monitorVolume * 100)}%</span>

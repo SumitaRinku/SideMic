@@ -118,7 +118,7 @@ export function guessDeviceName(ua = navigator.userAgent, touch = navigator.maxT
   else if (/Mac OS X/.test(ua)) os = 'Mac'
 
   const browser = /MicroMessenger/.test(ua)
-    ? '微信'
+    ? 'WeChat'
     : /\bQQ\//.test(ua)
       ? 'QQ'
       : /EdgA|EdgiOS|Edg\//.test(ua)

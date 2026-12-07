@@ -146,12 +146,12 @@ function RemoteApp() {
   }, [refresh])
 
   // Progress bars move between polls.
-  const anyPlaying = (state?.activeVoices.length ?? 0) > 0
+  const anyMoving = state?.activeVoices.some((v) => !v.isPaused) ?? false
   useEffect(() => {
-    if (!anyPlaying) return
+    if (!anyMoving) return
     const tick = window.setInterval(() => setNow(performance.now()), 200)
     return () => window.clearInterval(tick)
-  }, [anyPlaying])
+  }, [anyMoving])
 
   const lang = (state?.language ?? navigator.language).startsWith('en') ? 'en' : 'zh'
   const t = remoteText[lang]
@@ -199,10 +199,10 @@ function RemoteApp() {
       if (p) {
         setProblem(p)
       } else {
-        showToast(e instanceof Error && e.message ? e.message : 'Error')
+        showToast(e instanceof Error && e.message ? e.message : t.actionError)
       }
     },
-    [showToast],
+    [showToast, t.actionError],
   )
 
   // Act, then poll at once so the screen catches up without waiting for the next tick.
@@ -290,10 +290,10 @@ function RemoteApp() {
                   <span className="truncate">{problem ? t.reconnecting : state.pcName || t.connected}</span>
                 </span>
               </div>
-              <ToggleChip on={!state.micMuted} label={t.mic} onClick={() => act('mic.toggleMute')}>
+              <ToggleChip on={!state.micMuted} label={state.micMuted ? t.micOff : t.mic} onClick={() => act('mic.toggleMute')}>
                 {state.micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </ToggleChip>
-              <ToggleChip on={!state.soundboardMuted} label={t.sounds} onClick={() => act('sounds.toggleMute')}>
+              <ToggleChip on={!state.soundboardMuted} label={state.soundboardMuted ? t.soundsOff : t.sounds} onClick={() => act('sounds.toggleMute')}>
                 {state.soundboardMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </ToggleChip>
             </>
@@ -610,6 +610,8 @@ function SoundButton({
   const cancel = () => window.clearTimeout(timer.current)
   const progress = voice ? voiceProgress(voice, since) : null
 
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
   return (
     <button
       type="button"
@@ -629,7 +631,11 @@ function SoundButton({
       onPointerLeave={cancel}
       onContextMenu={(e) => e.preventDefault()}
       onClick={() => {
-        if (!fired.current) onPlay()
+        if (fired.current) {
+          fired.current = false
+          return
+        }
+        onPlay()
       }}
       data-playing={Boolean(voice)}
       className={`pad overflow-hidden rounded-xl text-left ${
@@ -637,6 +643,7 @@ function SoundButton({
       }`}
       style={{ '--pad-color': clip.color } as React.CSSProperties}
     >
+      <span className="pad-strip" aria-hidden />
       <span className={`block leading-snug font-medium text-primary line-clamp-2 break-words ${compact ? 'text-[13px]' : 'text-[15px]'}`}>
         {clip.name}
       </span>
@@ -673,7 +680,7 @@ function NowPlaying({
     `-${formatTime(p.remainingSec)}`,
     extra > 0 ? t.playingCount(extra + 1) : null,
     playlist.active ? `${playlist.index + 1}/${playlist.count}` : null,
-    playlist.active && playlist.nextName ? `${t.nextUp}: ${playlist.nextName}` : null,
+    playlist.active && playlist.nextName ? t.nextUpLabel(playlist.nextName) : null,
   ].filter(Boolean)
 
   return (
@@ -794,7 +801,16 @@ function Level({
   const lastSent = useRef(0)
   const lastValue = useRef<number | null>(null)
   const pending = useRef<number | undefined>(undefined)
+  const draftTimer = useRef<number | undefined>(undefined)
   const shown = draft ?? value
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(pending.current)
+      window.clearTimeout(draftTimer.current)
+    },
+    [],
+  )
 
   const send = (v: number, final: boolean) => {
     window.clearTimeout(pending.current)
@@ -812,8 +828,9 @@ function Level({
   const end = () => {
     if (draft !== null) send(draft, true)
     lastValue.current = null
+    window.clearTimeout(draftTimer.current)
     // Hold the draft a moment so the slider doesn't jump back before the next poll arrives.
-    window.setTimeout(() => setDraft(null), 1200)
+    draftTimer.current = window.setTimeout(() => setDraft(null), 1200)
   }
 
   return (
@@ -831,12 +848,13 @@ function Level({
         value={shown}
         aria-label={label}
         onChange={(e) => {
+          window.clearTimeout(draftTimer.current)
           const v = Number(e.target.value)
           setDraft(v)
           send(v, false)
         }}
         onPointerUp={end}
-        onTouchEnd={end}
+        onPointerCancel={end}
         onKeyUp={end}
         className={`w-full h-8 [accent-color:var(--accent)] ${disabled ? 'opacity-50' : ''}`}
       />
@@ -910,7 +928,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative w-11 h-6 rounded-full transition-colors ${checked ? 'bg-[var(--accent-strong)]' : 'bg-inset border border-strong'}`}
+      className={`relative w-11 h-6 rounded-full border transition-colors ${checked ? 'bg-[var(--accent-strong)] border-transparent' : 'bg-inset border-strong'}`}
     >
       <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-[left] ${checked ? 'left-[22px]' : 'left-0.5'}`} />
     </button>

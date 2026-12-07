@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, KeyRound, Pencil, Smartphone, Trash2, X } from 'lucide-react'
 import { api } from '../api/bridge'
@@ -152,7 +152,7 @@ export function RemoteSettings() {
                 className="field w-[88px] h-8 tnum"
               />
             </Row>
-            <Row label={t.remoteRegenerate} help={t.remoteRegenerateHelp}>
+            <Row label={t.remoteAccessKey} help={t.remoteRegenerateHelp}>
               <button type="button" onClick={() => void regenerate()} className="btn btn-outline">
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>{t.remoteRegenerate}</span>
@@ -208,8 +208,10 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(device.name)
   const [confirming, setConfirming] = useState(false)
+  const confirmTimer = useRef<number | undefined>(undefined)
 
   useEffect(() => setName(device.name), [device.name])
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
 
   const rename = () => {
     setEditing(false)
@@ -239,6 +241,8 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) rename()
               if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
                 setName(device.name)
                 setEditing(false)
               }
@@ -256,7 +260,7 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
       <button
         type="button"
         onClick={() => void run(() => api.remoteDeviceSetBlocked(device.id, !device.blocked))}
-        className="btn btn-outline h-7 w-[88px] justify-center"
+        className="btn btn-outline h-7 min-w-[88px] justify-center shrink-0"
       >
         {device.blocked ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
         <span>{device.blocked ? t.remoteUnblock : t.remoteBlock}</span>
@@ -266,9 +270,11 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
         onClick={() => {
           if (!confirming) {
             setConfirming(true)
-            window.setTimeout(() => setConfirming(false), 3000)
+            window.clearTimeout(confirmTimer.current)
+            confirmTimer.current = window.setTimeout(() => setConfirming(false), 3000)
             return
           }
+          window.clearTimeout(confirmTimer.current)
           setConfirming(false)
           void run(() => api.remoteDeviceForget(device.id))
         }}

@@ -618,7 +618,7 @@ public sealed class WebBridgeHandler
                 bool en = CurrentSettings.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
                 _windowHost.RunOnUiThread(() => _windowHost.NotifyIfHidden(
                     en ? "A new device wants control" : "新设备请求遥控",
-                    en ? $"{caller.Name} ({caller.Ip}). Open SideMic to allow or deny it." : $"{caller.Name}（{caller.Ip}）。打开 SideMic 允许或拒绝。"));
+                    en ? $"{caller.Name} ({caller.Ip}) wants to connect. Open SideMic to allow or deny." : $"{caller.Name}（{caller.Ip}）请求连接，打开 SideMic 处理。"));
             }
         }
         if (access != RemoteAccess.Allowed)
@@ -737,6 +737,7 @@ public sealed class WebBridgeHandler
                 var inv = _deviceService.GetInventory();
                 lock (_stateLock)
                 {
+                    var missingIds = _library.Clips.Where(c => !File.Exists(c.FilePath)).Select(c => c.Id).ToList();
                     return new InitialAppState
                     {
                         Settings = _settings,
@@ -749,7 +750,8 @@ public sealed class WebBridgeHandler
                         DataDirectory = _configStore.DataDirectory,
                         LibraryDirectory = _configStore.LibraryDirectory,
                         LibraryLocationError = _configStore.LibraryLocationError,
-                        MissingClipCount = _library.Clips.Count(c => !File.Exists(c.FilePath)),
+                        MissingClipCount = missingIds.Count,
+                        MissingClipIds = missingIds,
                         AppVersion = _windowHost.GetUpdateState().CurrentVersion,
                         IsElevated = IsRunningAsAdministrator(),
                         Browser = _windowHost.GetBrowserState(),
@@ -911,7 +913,7 @@ public sealed class WebBridgeHandler
                 string target = Path.Combine(dir, $"{SafeClipFileName(text)}-{Guid.NewGuid().ToString("N")[..6]}.wav");
                 File.Copy(wav, target);
                 var imported = await ImportPathsAsync([target], categoryId);
-                if (imported.Count == 0) throw new InvalidOperationException(BackendText.L("保存失败。", "Failed to save TTS clip."));
+                if (imported.Count == 0) throw new InvalidOperationException(BackendText.L("保存失败。", "Couldn't save sound."));
                 if (!string.Equals(imported[0].FilePath, target, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(target); } catch { }
@@ -937,7 +939,7 @@ public sealed class WebBridgeHandler
             case "tts.neuralImportArchiveDialog":
             {
                 string id = GetRequiredString(p, "id");
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -979,7 +981,7 @@ public sealed class WebBridgeHandler
 
             case "tts.customImportDialog":
             {
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -1019,7 +1021,7 @@ public sealed class WebBridgeHandler
                     "audio" => (BackendText.L("选择 3～10 秒的参考音频", "Select a 3–10 s reference clip"), BackendText.L("音频 (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a", "Audio (*.wav;*.mp3;*.flac;*.ogg;*.m4a)|*.wav;*.mp3;*.flac;*.ogg;*.m4a")),
                     _ => throw new ArgumentException(BackendText.L("未知的文件类型。", "Unknown file type."))
                 };
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -1068,7 +1070,7 @@ public sealed class WebBridgeHandler
 
             case "tts.gsvPickFolder":
             {
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new FolderBrowserDialog
@@ -1084,8 +1086,8 @@ public sealed class WebBridgeHandler
                     ? File.Exists(Path.Combine(folder, "runtime", "python.exe"))
                         ? null
                         : BackendText.L(
-                            @"缺少 runtime\python.exe（仅支持自动启动整合包，自建环境请手动运行 api_v2.py）。",
-                            @"Missing runtime\python.exe (auto-start only supports all-in-one packages; run api_v2.py manually for custom setups).")
+                            @"未找到 runtime\python.exe。自动启动仅支持整合包，自建环境请手动运行 api_v2.py。",
+                            @"runtime\python.exe not found. Auto-start only supports all-in-one packages; run api_v2.py manually for custom setups.")
                     : BackendText.L(
                         "未找到 api_v2.py，请选择 GPT-SoVITS 根目录。",
                         "api_v2.py not found; pick the GPT-SoVITS root folder.");
@@ -1111,7 +1113,7 @@ public sealed class WebBridgeHandler
                 string roleId = GetRequiredString(p, "roleId");
                 var next = MutateSettings(st =>
                 {
-                    var role = st.TtsRoles.FirstOrDefault(r => r.Id == roleId) ?? throw new KeyNotFoundException(BackendText.L("找不到这个角色。", "Character preset not found."));
+                    var role = st.TtsRoles.FirstOrDefault(r => r.Id == roleId) ?? throw new KeyNotFoundException(BackendText.L("找不到这个角色。", "Character not found."));
                     st.TtsVoiceId = role.VoiceId;
                     st.TtsRate = Math.Clamp(role.Rate, -10, 10);
                     st.TtsPitch = Math.Clamp(role.Pitch, -10, 10);
@@ -1181,7 +1183,7 @@ public sealed class WebBridgeHandler
                     clips = _library.Clips.Where(c => c.CategoryId == categoryId).Select(c => c.Clone()).ToList();
                 }
                 if (clips.Count == 0) throw new InvalidOperationException(BackendText.L("这个分类里还没有音效。", "This category has no sounds yet."));
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new SaveFileDialog
@@ -1200,7 +1202,7 @@ public sealed class WebBridgeHandler
 
             case "packs.importDialog":
             {
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -1407,7 +1409,7 @@ public sealed class WebBridgeHandler
             case "driver.installFromZip":
             {
                 string? zipPath = null;
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -1470,7 +1472,7 @@ public sealed class WebBridgeHandler
             case "ffmpeg.importLocal":
             {
                 string? localPath = null;
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -1632,7 +1634,7 @@ public sealed class WebBridgeHandler
             case "clips.importDialog":
             {
                 var categoryId = GetOptionalString(p, "categoryId") ?? "default";
-                var tcs = new TaskCompletionSource<string[]?>();
+                var tcs = new TaskCompletionSource<string[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
@@ -1640,8 +1642,8 @@ public sealed class WebBridgeHandler
                         Title = BackendText.L("导入音频文件", "Import Audio Files"),
                         Multiselect = true,
                         Filter = BackendText.L(
-                            "音频文件 (*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.opus;*.webm;*.mp4;*.mkv)|*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.opus;*.webm;*.mp4;*.mkv|所有文件 (*.*)|*.*",
-                            "Audio Files (*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.opus;*.webm;*.mp4;*.mkv)|*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.opus;*.webm;*.mp4;*.mkv|All files (*.*)|*.*")
+                            "音频文件 (*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.aiff;*.aif;*.opus;*.webm;*.mp4;*.mkv;*.mov;*.avi;*.m4v;*.mka)|*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.aiff;*.aif;*.opus;*.webm;*.mp4;*.mkv;*.mov;*.avi;*.m4v;*.mka|所有文件 (*.*)|*.*",
+                            "Audio Files (*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.aiff;*.aif;*.opus;*.webm;*.mp4;*.mkv;*.mov;*.avi;*.m4v;*.mka)|*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma;*.aiff;*.aif;*.opus;*.webm;*.mp4;*.mkv;*.mov;*.avi;*.m4v;*.mka|All files (*.*)|*.*")
                     };
                     tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileNames : null);
                 });
@@ -1710,7 +1712,7 @@ public sealed class WebBridgeHandler
                 lock (_stateLock)
                 {
                     var idx = _library.Clips.FindIndex(c => c.Id == incoming.Id);
-                    if (idx < 0) throw new KeyNotFoundException(BackendText.L("找不到指定的音效片段。", "Sound clip not found."));
+                    if (idx < 0) throw new KeyNotFoundException(BackendText.L("找不到这个音效。", "Sound not found."));
                     _library.Clips[idx] = incoming;
                     saved = incoming;
                     _configStore.SaveLibrary(_library);
@@ -1877,7 +1879,7 @@ public sealed class WebBridgeHandler
                 lock (_stateLock)
                 {
                     var src = _library.Clips.FirstOrDefault(c => c.Id == clipId)
-                              ?? throw new KeyNotFoundException(BackendText.L("找不到指定的音效片段。", "Sound clip not found."));
+                              ?? throw new KeyNotFoundException(BackendText.L("找不到这个音效。", "Sound not found."));
                     copy = src.Clone();
                     copy.Id = Guid.NewGuid().ToString("N");
                     copy.Name = BackendText.L($"{src.Name} (副本)", $"{src.Name} (Copy)");
@@ -1931,7 +1933,7 @@ public sealed class WebBridgeHandler
                 lock (_stateLock)
                 {
                     clip = _library.Clips.FirstOrDefault(c => c.Id == clipId)
-                           ?? throw new KeyNotFoundException(BackendText.L("找不到指定的音效片段。", "Sound clip not found."));
+                           ?? throw new KeyNotFoundException(BackendText.L("找不到这个音效。", "Sound not found."));
                     targetDb = _settings.NormalizeTargetDb;
                 }
 
@@ -1973,7 +1975,7 @@ public sealed class WebBridgeHandler
                 lock (_stateLock)
                 {
                     clip = _library.Clips.FirstOrDefault(c => c.Id == clipId)
-                           ?? throw new KeyNotFoundException(BackendText.L("找不到指定的音效片段。", "Sound clip not found."));
+                           ?? throw new KeyNotFoundException(BackendText.L("找不到这个音效。", "Sound not found."));
                 }
                 var analysis = await _decoder.AnalyzeAsync(clip.FilePath);
                 clip.DurationSec = analysis.DurationSec;
@@ -2026,14 +2028,24 @@ public sealed class WebBridgeHandler
             {
                 var catId = GetRequiredString(p, "categoryId");
                 if (catId == "default") throw new InvalidOperationException(BackendText.L("默认分类不可删除。", "Default category cannot be deleted."));
+                List<SoundClip> moved;
                 lock (_stateLock)
                 {
                     _library.Categories.RemoveAll(c => c.Id == catId);
-                    foreach (var clip in _library.Clips.Where(c => c.CategoryId == catId))
+                    moved = _library.Clips.Where(c => c.CategoryId == catId).ToList();
+                    foreach (var clip in moved)
                     {
                         clip.CategoryId = "default";
                     }
                     _configStore.SaveLibrary(_library);
+                }
+                foreach (var clip in moved)
+                {
+                    if (string.IsNullOrWhiteSpace(clip.Color)) _audioEngine.RefreshLiveClipParameters(clip);
+                }
+                if (string.Equals(CurrentSettings.HotkeyCategoryId, catId, StringComparison.Ordinal))
+                {
+                    MutateSettings(st => st.HotkeyCategoryId = "default");
                 }
                 return true;
             }
@@ -2046,7 +2058,7 @@ public sealed class WebBridgeHandler
                 lock (_stateLock)
                 {
                     clip = _library.Clips.FirstOrDefault(c => c.Id == clipId)?.Clone()
-                           ?? throw new KeyNotFoundException(BackendText.L("找不到音效片段。", "Sound clip not found."));
+                           ?? throw new KeyNotFoundException(BackendText.L("找不到这个音效。", "Sound not found."));
                 }
                 var voiceId = _audioEngine.PlayClip(clip, localPreviewOnly);
                 if (!localPreviewOnly && !string.IsNullOrEmpty(voiceId))
@@ -2180,12 +2192,12 @@ public sealed class WebBridgeHandler
             case "backup.exportDialog":
             {
                 bool includeAudio = p?.TryGetProperty("includeAudio", out var inc) != true || inc.GetBoolean();
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new SaveFileDialog
                     {
-                        Title = BackendText.L("导出 SideMic 配置与音效库备份", "Export SideMic Settings & Library Backup"),
+                        Title = BackendText.L("导出备份", "Export Backup"),
                         Filter = BackendText.L("SideMic 备份文件 (*.zip)|*.zip", "SideMic Backup Files (*.zip)|*.zip"),
                         FileName = $"SideMic-Backup-{DateTime.Now:yyyyMMdd}.zip"
                     };
@@ -2194,18 +2206,18 @@ public sealed class WebBridgeHandler
                 var path = await tcs.Task;
                 if (string.IsNullOrWhiteSpace(path)) return new { exported = false };
                 FlushPendingSaves();
-                _configStore.ExportBackupZip(path, includeAudio);
+                await Task.Run(() => _configStore.ExportBackupZip(path, includeAudio));
                 return new { exported = true, path };
             }
 
             case "backup.importDialog":
             {
-                var tcs = new TaskCompletionSource<string?>();
+                var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _windowHost.RunOnUiThread(() =>
                 {
                     using var dlg = new OpenFileDialog
                     {
-                        Title = BackendText.L("导入 SideMic 备份文件", "Import SideMic Backup File"),
+                        Title = BackendText.L("导入备份", "Import Backup"),
                         Filter = BackendText.L("SideMic 备份文件 (*.zip)|*.zip", "SideMic Backup Files (*.zip)|*.zip")
                     };
                     tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.FileName : null);
@@ -2213,10 +2225,15 @@ public sealed class WebBridgeHandler
                 var path = await tcs.Task;
                 if (string.IsNullOrWhiteSpace(path)) return new { imported = false };
                 FlushPendingSaves();
-                StopAllSounds();
-                var (settings, library) = _configStore.ImportBackupZip(path);
+                _playlist.Stop(stopAudio: false);
+                _audioEngine.StopAllImmediate();
+                var (settings, library) = await Task.Run(() => _configStore.ImportBackupZip(path));
                 lock (_stateLock)
                 {
+                    if (!library.Categories.Any(c => c.Id == settings.HotkeyCategoryId))
+                    {
+                        settings.HotkeyCategoryId = library.Categories.FirstOrDefault()?.Id ?? "default";
+                    }
                     _settings = settings;
                     _library = library;
                 }
@@ -2232,6 +2249,7 @@ public sealed class WebBridgeHandler
                 _tts.Neural.Gsv.Folder = current.TtsGsvFolder;
                 ApplyRemoteSettings();
                 SyncTrayState();
+                WarmClipCache();
                 _windowHost.EmitBridgeEvent("settingsUpdated", current);
                 _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
                 return new { imported = true, missingCount = library.Clips.Count(c => !File.Exists(c.FilePath)) };
@@ -2782,21 +2800,28 @@ public sealed class WebBridgeHandler
 
     private void OnPttReleaseElapsed()
     {
-        bool emit;
-        lock (_pttLock)
+        try
         {
-            if (_pttHeldKeys.Count > 0) return;
-            _pttReleaseTimer?.Dispose();
-            _pttReleaseTimer = null;
-            emit = SetPttInactiveLocked();
-        }
-        if (emit)
-        {
-            _windowHost.EmitBridgeEvent("pttState", new { active = false });
-            if (CurrentSettings.MicPushToTalkCueEnabled)
+            bool emit;
+            lock (_pttLock)
             {
-                _audioEngine.PlayMonitorCue(MonitorCue.PttOff);
+                if (_pttHeldKeys.Count > 0) return;
+                _pttReleaseTimer?.Dispose();
+                _pttReleaseTimer = null;
+                emit = SetPttInactiveLocked();
             }
+            if (emit)
+            {
+                _windowHost.EmitBridgeEvent("pttState", new { active = false });
+                if (CurrentSettings.MicPushToTalkCueEnabled)
+                {
+                    _audioEngine.PlayMonitorCue(MonitorCue.PttOff);
+                }
+            }
+        }
+        catch
+        {
+            // Never let a background timer callback crash the process.
         }
     }
 
@@ -2879,7 +2904,7 @@ public sealed class WebBridgeHandler
 
     private async Task<string?> PickFolderAsync(string description, string? initialDirectory)
     {
-        var tcs = new TaskCompletionSource<string?>();
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _windowHost.RunOnUiThread(() =>
         {
             using var dlg = new FolderBrowserDialog
@@ -2900,15 +2925,28 @@ public sealed class WebBridgeHandler
     /// </summary>
     private async Task<object> ReplaceLibraryAsync(Func<LibraryData, LibraryData> replace)
     {
-        StopAllSounds();
+        _playlist.Stop(stopAudio: false);
+        _audioEngine.StopAllImmediate();
         FlushPendingSaves();
+        bool resetHotkeyCat = false;
+        string fallbackCatId = "default";
         await Task.Run(() =>
         {
             lock (_stateLock)
             {
                 _library = replace(_library);
+                if (!_library.Categories.Any(c => c.Id == _settings.HotkeyCategoryId))
+                {
+                    resetHotkeyCat = true;
+                    fallbackCatId = _library.Categories.FirstOrDefault()?.Id ?? "default";
+                }
             }
         });
+        if (resetHotkeyCat)
+        {
+            MutateSettings(st => st.HotkeyCategoryId = fallbackCatId);
+        }
+        WarmClipCache();
         _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
         return new { changed = true, info = _configStore.GetLibraryInfo(GetLibrarySnapshot()) };
     }

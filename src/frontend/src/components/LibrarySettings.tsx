@@ -47,19 +47,22 @@ export function LibrarySettings() {
   const dataDirectory = useSideMicStore((s) => s.dataDirectory)
   const updateSettings = useSideMicStore((s) => s.updateSettings)
   const showToast = useSideMicStore((s) => s.showToast)
+  const setMissingClipIds = useSideMicStore((s) => s.setMissingClipIds)
   const t = useT(settings.language)
 
   const [info, setInfo] = useState<LibraryInfo | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [includeAudio, setIncludeAudio] = useState(true)
-  const [confirmImport, setConfirmImport] = useState(false)
-  const [confirmClean, setConfirmClean] = useState(false)
+  const [confirmKind, setConfirmKind] = useState<'import' | 'clean' | null>(null)
   const confirmTimer = useRef<number | undefined>(undefined)
 
   const refresh = useCallback(async () => {
     const next = await callSafe(api.getLibraryInfo())
-    if (next) setInfo(next)
-  }, [])
+    if (next) {
+      setInfo(next)
+      setMissingClipIds(next.missingClipIds ?? [])
+    }
+  }, [setMissingClipIds])
 
   // File state follows the sound list: imports, deletes and relinks all change it.
   useEffect(() => {
@@ -80,21 +83,22 @@ export function LibrarySettings() {
     }
   }
 
-  const armConfirm = (set: (v: boolean) => void) => {
-    set(true)
+  const armConfirm = (kind: 'import' | 'clean') => {
+    setConfirmKind(kind)
     window.clearTimeout(confirmTimer.current)
-    confirmTimer.current = window.setTimeout(() => set(false), 3000)
+    confirmTimer.current = window.setTimeout(() => setConfirmKind(null), 3000)
   }
 
   const spin = (kind: Busy, icon: React.ReactNode) =>
     busy === kind ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : icon
 
   const handleImport = () => {
-    if (!confirmImport) {
-      armConfirm(setConfirmImport)
+    if (confirmKind !== 'import') {
+      armConfirm('import')
       return
     }
-    setConfirmImport(false)
+    setConfirmKind(null)
+    window.clearTimeout(confirmTimer.current)
     void run('import', () => callSafe(api.importBackupDialog()), (res) => {
       if (!res.imported) return
       const missing = res.missingCount ?? 0
@@ -103,11 +107,12 @@ export function LibrarySettings() {
   }
 
   const handleClean = () => {
-    if (!confirmClean) {
-      armConfirm(setConfirmClean)
+    if (confirmKind !== 'clean') {
+      armConfirm('clean')
       return
     }
-    setConfirmClean(false)
+    setConfirmKind(null)
+    window.clearTimeout(confirmTimer.current)
     void run('clean', () => callSafe(api.removeUnusedLibraryFiles()), (res) =>
       showToast(t.libraryCleaned(res.count, formatBytes(res.bytes)))
     )
@@ -126,7 +131,7 @@ export function LibrarySettings() {
               type="button"
               disabled={busy !== null}
               onClick={() =>
-                void run('reset', () => callSafe(api.resetLibraryLocation()), () => showToast(t.librarySwitched))
+                void run('reset', () => callSafe(api.resetLibraryLocation()), (res) => res.changed && showToast(t.librarySwitched))
               }
               className="btn btn-outline h-7 shrink-0"
             >
@@ -274,10 +279,10 @@ export function LibrarySettings() {
                     type="button"
                     disabled={busy !== null}
                     onClick={handleClean}
-                    className={`btn h-7 ${confirmClean ? 'btn-danger' : 'btn-danger-soft'}`}
+                    className={`btn h-7 ${confirmKind === 'clean' ? 'btn-danger' : 'btn-danger-soft'}`}
                   >
                     {spin('clean', <Trash2 className="w-3.5 h-3.5" />)}
-                    <span>{confirmClean ? t.libraryCleanConfirm : t.libraryClean}</span>
+                    <span>{confirmKind === 'clean' ? t.libraryCleanConfirm : t.libraryClean}</span>
                   </button>
                 }
               />
@@ -306,12 +311,12 @@ export function LibrarySettings() {
           </button>
           <button
             type="button"
-            disabled={busy !== null && busy !== 'import'}
+            disabled={busy !== null}
             onClick={handleImport}
-            className={confirmImport ? 'btn btn-danger' : 'btn btn-outline'}
+            className={confirmKind === 'import' ? 'btn btn-danger' : 'btn btn-outline'}
           >
             {spin('import', <FolderUp className="w-3.5 h-3.5" />)}
-            <span>{confirmImport ? t.importBackupConfirm : t.importBackup}</span>
+            <span>{confirmKind === 'import' ? t.importBackupConfirm : t.importBackup}</span>
           </button>
         </div>
       </Section>

@@ -256,7 +256,7 @@ public sealed class RemoteControlServer : IDisposable
             string? key = ParseQuery(req.Query).GetValueOrDefault("k");
             if (key is null || !KeyMatches(key))
             {
-                return Text(403, BackendText.L("请用 SideMic「设置 › 手机遥控」里的二维码或完整地址打开。", "Open using the QR code or full link in SideMic Settings > Phone remote."));
+                return Text(403, BackendText.L("请用 SideMic「设置 › 手机遥控」里的二维码或完整地址打开。", "Open using the QR code or full link in SideMic Settings › Phone remote."));
             }
             return Asset("remote.html") ?? Text(404, BackendText.L("remote.html 未找到，请重新构建前端。", "remote.html not found; rebuild the frontend."));
         }

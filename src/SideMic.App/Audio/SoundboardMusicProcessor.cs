@@ -123,7 +123,7 @@ public sealed class SoundboardMusicProcessor
             return;
         }
 
-        if (!ReferenceEquals(p, _appliedParams))
+        if (!Equals(p, _appliedParams))
         {
             UpdateCoefficients(p);
             _appliedParams = p;

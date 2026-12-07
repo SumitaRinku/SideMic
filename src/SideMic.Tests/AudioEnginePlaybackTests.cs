@@ -186,4 +186,52 @@ public class AudioEnginePlaybackTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public void ClipPlaybackVoice_ShortClipUnderFiftyMs_DoesNotThrowAndFinishes()
+    {
+        var clip = new SoundClip
+        {
+            Id = "short-cue",
+            Name = "Cue",
+            FilePath = "cue.wav",
+            TrimStartSec = 0,
+            TrimEndSec = 0.032,
+            DurationSec = 0.032,
+            PlayMode = PlayMode.Overlap
+        };
+        int frames = (int)(AudioClipDecoder.TargetSampleRate * 0.032);
+        var samples = new float[frames * 2];
+        Array.Fill(samples, 0.25f);
+
+        var voice = new ClipPlaybackVoice(clip, samples, default, false);
+        var outBuf = new float[AudioClipDecoder.TargetSampleRate * 2];
+        int read1 = voice.Read(outBuf, 0, outBuf.Length);
+        int read2 = voice.Read(outBuf, 0, outBuf.Length);
+
+        Assert.True(read1 > 0);
+        Assert.Equal(0, read2);
+        Assert.True(voice.IsFinished);
+    }
+
+    [Fact]
+    public void StopAllImmediate_ClearsActiveVoicesImmediately()
+    {
+        var (engine, devices, tempDir) = CreateHeadlessEngine();
+        try
+        {
+            engine.VoiceFactory = MakeSyntheticVoice;
+            engine.PlayClip(MakeClip("a", "Clip A"));
+            Assert.Single(engine.GetActiveVoices());
+
+            engine.StopAllImmediate();
+            Assert.Empty(engine.GetActiveVoices());
+        }
+        finally
+        {
+            engine.Dispose();
+            devices.Dispose();
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+    }
 }

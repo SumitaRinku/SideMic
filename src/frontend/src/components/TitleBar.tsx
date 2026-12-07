@@ -3,6 +3,7 @@ import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { useSideMicStore } from '../store/useSideMicStore'
+import { useActivePair } from './DevicePieces'
 import { downloadRatio } from './UpdateProgress'
 import { SideMicLogo } from './SideMicLogo'
 
@@ -16,7 +17,6 @@ export function TitleBar() {
   const language = useSideMicStore((s) => s.settings.language)
   const ttsBarOpen = useSideMicStore((s) => s.settings.ttsBarOpen)
   const ttsHotkey = useSideMicStore((s) => s.settings.ttsHotkey)
-  const targetVirtualMicId = useSideMicStore((s) => s.settings.targetVirtualMicId)
   const manualRenderMode = useSideMicStore((s) => s.settings.manualRenderMode)
   const targetVirtualRenderId = useSideMicStore((s) => s.settings.targetVirtualRenderId)
   const devices = useSideMicStore((s) => s.devices)
@@ -27,10 +27,10 @@ export function TitleBar() {
   const updateDownloadPercent = useSideMicStore((s) =>
     s.updateState.status === 'downloading' ? Math.round(downloadRatio(s.updateState) * 100) : null
   )
-  const setShowSettingsModal = useSideMicStore((s) => s.setShowSettingsModal)
+  const openSettingsAt = useSideMicStore((s) => s.openSettingsAt)
+  const selectedPair = useActivePair()
   const t = useT(language)
 
-  const selectedPair = devices.virtualPairs.find((p) => p.captureDevice.id === targetVirtualMicId)
   const manualDevice = manualRenderMode && targetVirtualRenderId
     ? devices.renderDevices.find((d) => d.id === targetVirtualRenderId)
     : undefined
@@ -112,7 +112,7 @@ export function TitleBar() {
         {updateDownloadPercent !== null && (
           <button
             type="button"
-            onClick={() => setShowSettingsModal(true)}
+            onClick={() => openSettingsAt('about')}
             title={t.updateDownloadingShort(updateDownloadPercent)}
             className="h-7 pl-2 pr-2.5 mr-2 rounded-full text-(length:--fs-12) text-secondary flex items-center gap-2 cursor-pointer hover-surface hover:text-primary transition-colors"
           >

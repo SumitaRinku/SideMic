@@ -125,6 +125,30 @@ public class SoundPackTests : IDisposable
         string pack = MakePack("other.voxpack", "something-else");
         Assert.Throws<InvalidDataException>(() => SoundPack.Import(pack, Path.Combine(_dir, "packs"), []));
     }
+
+    [Fact]
+    public void Export_PreservesEffectiveIcon_AndImport_FallsBackOnUnknownIcon()
+    {
+        var cat = new Category { Id = "bgm", Name = "BGM" };
+        var clips = new[] { new SoundClip { Name = "loop", FilePath = MakeFile("loop.wav") } };
+        string pack = Path.Combine(_dir, "bgm.voxpack");
+
+        SoundPack.Export(pack, cat, clips, "1.6.0");
+        var imported = SoundPack.Import(pack, Path.Combine(_dir, "packs1"), []);
+        Assert.Equal("music", imported.Category.Icon);
+        Assert.Equal("#8B7CF6", imported.Category.Color);
+
+        string unknownPack = Path.Combine(_dir, "unknown-icon.voxpack");
+        using (var zip = ZipFile.Open(unknownPack, ZipArchiveMode.Create))
+        {
+            using (var wav = new StreamWriter(zip.CreateEntry("sounds/ok.wav").Open())) wav.Write("RIFF");
+            using var manifest = new StreamWriter(zip.CreateEntry("pack.json").Open());
+            manifest.Write("""{"format":"sidemic-pack","version":1,"name":"Unknown","icon":"does-not-exist","sounds":[{"file":"sounds/ok.wav","name":"ok"}]}""");
+        }
+        var fallback = SoundPack.Import(unknownPack, Path.Combine(_dir, "packs2"), []);
+        Assert.Equal(string.Empty, fallback.Category.Icon);
+        Assert.Equal(ClipColors.IconColors["folder"], fallback.Category.Color);
+    }
 }
 
 public class RemoteControlServerTests

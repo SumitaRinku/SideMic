@@ -273,7 +273,7 @@ export const api = {
 export function errorMessage(e: unknown): string {
   if (e instanceof Error && e.message) return e.message
   if (typeof e === 'string' && e) return e
-  return 'Unknown error'
+  return document.documentElement.lang.startsWith('en') ? 'Unknown error' : '操作失败'
 }
 
 export type BridgeEventTypes = {
