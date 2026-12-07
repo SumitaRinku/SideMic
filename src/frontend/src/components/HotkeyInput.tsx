@@ -9,9 +9,11 @@ interface HotkeyInputProps {
   onChange: (nextHotkey: string) => void
   conflictLabel?: string | null
   width?: number
+  /** Fill the container instead of using a fixed width, for narrow panels like menus. */
+  block?: boolean
 }
 
-export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: HotkeyInputProps) {
+export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block = false }: HotkeyInputProps) {
   const language = useSideMicStore((s) => s.settings.language)
   const showToast = useSideMicStore((s) => s.showToast)
   const t = useT(language)
@@ -81,14 +83,14 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: Hot
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-1">
+    <div className={`flex flex-col gap-1 ${block ? 'w-full items-stretch' : 'items-end'}`}>
+      <div className={`flex items-center gap-1 ${block ? 'w-full' : ''}`}>
         <button
           type="button"
           onClick={() => void toggleRecording()}
           title={t.hotkeyRecord}
-          style={{ width }}
-          className={`field flex items-center justify-between gap-2 cursor-pointer ${
+          style={block ? undefined : { width }}
+          className={`field flex items-center justify-between gap-2 cursor-pointer min-w-0 ${block ? 'flex-1' : ''} ${
             recording ? '!border-[var(--accent)] !shadow-[0_0_0_3px_var(--accent-soft)]' : ''
           }`}
         >
@@ -104,7 +106,7 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180 }: Hot
           type="button"
           onClick={() => onChange('')}
           title={t.clear}
-          className={`icon-btn w-7 h-7 ${value && !recording ? '' : 'invisible'}`}
+          className={`icon-btn w-7 h-7 shrink-0 ${value && !recording ? '' : block ? 'hidden' : 'invisible'}`}
         >
           <X className="w-3.5 h-3.5" />
         </button>

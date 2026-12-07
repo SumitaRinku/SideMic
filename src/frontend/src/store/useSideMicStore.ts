@@ -24,7 +24,7 @@ import type {
   CustomTtsState,
 } from '../types/sidemic'
 
-export type SettingsPage = 'general' | 'hotkeys' | 'audio' | 'tts' | 'remote' | 'about'
+export type SettingsPage = 'general' | 'library' | 'hotkeys' | 'audio' | 'tts' | 'remote' | 'about'
 
 interface SideMicStore {
   initialized: boolean
@@ -180,11 +180,12 @@ const defaultSettings: AppSettings = {
   hotkeyCueEnabled: true,
   theme: 'dark',
   language: 'zh-CN',
+  uiScale: 1,
   minimizeToTray: true,
   closeBehavior: 'Ask',
   showPadWaveforms: true,
   launchOnStartup: false,
-  copyFilesToLibrary: false,
+  copyFilesToLibrary: true,
   viewMode: 'grid',
   onboardingCompleted: false,
   transitionMode: 'None',
@@ -452,6 +453,14 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
         isElevated: Boolean(state.isElevated),
         showOnboardingWizard: !mergedSettings.onboardingCompleted,
       })
+      // A library on an unplugged drive, or sounds whose files went away, should not fail silently on first play.
+      const tt = tFor(mergedSettings.language)
+      const openLibrary = { label: tt.libraryReview, onAction: () => get().openSettingsAt('library') }
+      if (state.libraryLocationError) {
+        get().showToast(tt.libraryUnreachableToast, openLibrary)
+      } else if ((state.missingClipCount ?? 0) > 0) {
+        get().showToast(tt.libraryMissingToast(state.missingClipCount ?? 0), openLibrary)
+      }
     } catch (e) {
       // Without initial state the app would stay blank with no explanation.
       set({ initialized: true })

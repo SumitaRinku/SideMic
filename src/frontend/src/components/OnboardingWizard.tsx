@@ -150,10 +150,11 @@ export function OnboardingWizard() {
               key={label}
               type="button"
               onClick={() => setStep(n)}
-              className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer group"
+              aria-current={current ? 'step' : undefined}
+              className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer group rounded-md"
             >
               <span
-                className={`w-5 h-5 rounded-full text-[11px] tnum flex items-center justify-center shrink-0 ${
+                className={`w-5 h-5 rounded-full text-[11px] tnum flex items-center justify-center shrink-0 transition-colors ${
                   current
                     ? 'bg-[var(--accent-strong)] text-white'
                     : done
@@ -166,13 +167,21 @@ export function OnboardingWizard() {
               <span className={`text-[12.5px] truncate ${current ? 'text-primary font-medium' : 'text-muted group-hover:text-secondary'}`}>
                 {label}
               </span>
-              {n < steps.length && <span className="flex-1 h-px bg-[var(--border-subtle)] ml-1" />}
+              {n < steps.length && (
+                <span className={`flex-1 h-px ml-1 transition-colors ${done ? 'bg-[var(--accent)]/50' : 'bg-[var(--border-subtle)]'}`} />
+              )}
             </button>
           )
         })}
       </div>
 
-      <div key={step} className="p-5 min-h-[280px] animate-panel-in">
+      <div key={step} className="px-5 pt-5 pb-5 min-h-[300px] animate-panel-in">
+        <div className="mb-4">
+          <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-primary [font-family:var(--font-display)]">
+            {t.stepIntros[step - 1][0]}
+          </h3>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-secondary max-w-[56ch]">{t.stepIntros[step - 1][1]}</p>
+        </div>
         {step === 1 &&
           (hasAnyVirtual ? (
             <div className="space-y-3">
@@ -285,7 +294,6 @@ export function OnboardingWizard() {
 
         {step === 3 && (
           <div className="space-y-3">
-            <p className="text-[12px] text-muted">{t.onboardingExtrasHint}</p>
 
             <div className="rounded-lg border border-subtle bg-inset px-3.5 py-2.5">
               <Row label={t.ffmpeg} hint={t.onboardingFfmpegDesc}>

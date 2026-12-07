@@ -84,7 +84,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
             value={cat.hotkey ?? ''}
             onChange={(hotkey) => void updateCategory({ ...cat, hotkey })}
             conflictLabel={conflict}
-            width={208}
+            block
           />
         </div>
         {cat.id !== 'default' && (
@@ -117,11 +117,12 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
   )
 }
 
+// The selected row carries a short lit bar on its left edge, in the category's own colour.
 const navItem = (active: boolean) =>
-  `w-full h-8 pl-2 pr-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer border-l-2 ${
+  `relative w-full h-8 pl-2.5 pr-2.5 rounded-lg text-[12.5px] flex items-center justify-between transition-colors cursor-pointer before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--nav-color,var(--accent))] before:transition-opacity ${
     active
-      ? 'bg-[var(--bg-hover)] text-primary font-medium border-accent'
-      : 'text-secondary hover-surface hover:text-primary border-transparent'
+      ? 'bg-[var(--bg-hover)] text-primary font-medium before:opacity-100'
+      : 'text-secondary hover-surface hover:text-primary before:opacity-0'
   }`
 
 export function Sidebar() {
@@ -200,7 +201,12 @@ export function Sidebar() {
 
       <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-5">
         <div className="space-y-0.5">
-          <button type="button" onClick={() => setSelectedFilter('all')} className={navItem(selectedFilter === 'all')}>
+          <button
+            type="button"
+            onClick={() => setSelectedFilter('all')}
+            aria-current={selectedFilter === 'all' ? 'page' : undefined}
+            className={navItem(selectedFilter === 'all')}
+          >
             <span className="flex items-center gap-2.5">
               <Layers className={`w-4 h-4 ${selectedFilter === 'all' ? 'text-accent' : 'text-muted'}`} />
               <span>{t.allSounds}</span>
@@ -211,6 +217,8 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => setSelectedFilter('favorites')}
+            aria-current={selectedFilter === 'favorites' ? 'page' : undefined}
+            style={{ '--nav-color': 'var(--warning)' } as React.CSSProperties}
             className={navItem(selectedFilter === 'favorites')}
           >
             <span className="flex items-center gap-2.5">
@@ -311,21 +319,39 @@ export function Sidebar() {
                   onDragLeave={() => setDragOverCatId(null)}
                   onDrop={(e) => void handleDropClipToCategory(e, cat.id)}
                   onClick={() => setSelectedFilter(cat.id)}
+                  role="button"
+                  tabIndex={0}
+                  aria-current={active ? 'page' : undefined}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setSelectedFilter(cat.id)
+                    } else if (e.key === 'F2') {
+                      e.preventDefault()
+                      startRename()
+                    }
+                  }}
+                  style={{ '--nav-color': cat.color } as React.CSSProperties}
                   className={`group ${navItem(active)} ${
                     isDropTarget ? '!bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : ''
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <span className="w-4 flex justify-center shrink-0">
-                      <span className="w-2 h-2 rounded-[3px]" style={{ backgroundColor: cat.color }} />
+                      <span
+                        className={`w-2 h-2 rounded-[3px] transition-shadow ${active ? 'shadow-[0_0_0_3px_color-mix(in_srgb,var(--nav-color)_22%,transparent)]' : ''}`}
+                        style={{ backgroundColor: cat.color }}
+                      />
                     </span>
                     <span
                       className="truncate"
-                      title={cat.name}
                       onDoubleClick={(e) => {
                         e.stopPropagation()
                         startRename()
                       }}
+                      title={`${cat.name}
+${t.renameHint}`}
                     >
                       {cat.name}
                     </span>
@@ -360,7 +386,10 @@ export function Sidebar() {
           </span>
           {browserIsOpen && (
             <span
-              className={`w-2 h-2 rounded-full ${browserMixEnabled ? 'bg-success' : 'bg-warning'}`}
+              className="led"
+              data-lit
+              title={browserMixEnabled ? t.browserMixOn : t.browserMixOff}
+              style={{ '--led': browserMixEnabled ? 'var(--success)' : 'var(--warning)' } as React.CSSProperties}
             />
           )}
         </button>

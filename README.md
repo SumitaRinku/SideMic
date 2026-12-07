@@ -1,36 +1,89 @@
-# SideMic
+<div align="center">
+  <img src="src/SideMic.App/Assets/SideMic.ico" width="88" height="88" alt="SideMic">
+  <h1>SideMic</h1>
+  <p><strong>Windows 虚拟麦克风音效台</strong></p>
+  <p>将本地音效、内置浏览器音频与真实麦克风混入同一路虚拟麦克风。<br>在 Discord、QQ、TeamSpeak 或游戏内选择该设备，对方即可同步听到语音与播放内容。</p>
+  <p>
+    <a href="https://github.com/SumitaRinku/SideMic/releases/latest/download/SideMic-win-Setup.exe"><img src="https://img.shields.io/badge/%E5%AE%89%E8%A3%85%E7%89%88-Setup.exe-ea580c?style=for-the-badge" alt="下载安装版"></a>
+    <a href="https://github.com/SumitaRinku/SideMic/releases/latest/download/SideMic-win-Portable.zip"><img src="https://img.shields.io/badge/%E4%BE%BF%E6%90%BA%E7%89%88-Portable.zip-334155?style=for-the-badge" alt="下载便携版"></a>
+  </p>
+  <p>
+    <a href="https://github.com/SumitaRinku/SideMic/releases/latest"><img src="https://img.shields.io/github/v/release/SumitaRinku/SideMic?style=flat-square&label=release&color=ea580c" alt="最新版本"></a>
+    <a href="https://github.com/SumitaRinku/SideMic/actions/workflows/ci.yml"><img src="https://github.com/SumitaRinku/SideMic/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/SumitaRinku/SideMic?style=flat-square&color=475569" alt="许可证"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4?style=flat-square" alt="平台要求">
+  </p>
+  <p>
+    <a href="#核心功能">核心功能</a> ·
+    <a href="#界面预览">界面预览</a> ·
+    <a href="#快速开始">快速开始</a> ·
+    <a href="#音频路由">音频路由</a> ·
+    <a href="#系统要求">系统要求</a> ·
+    <a href="#常见问题">常见问题</a> ·
+    <a href="#从源码构建">从源码构建</a>
+  </p>
+</div>
 
-SideMic 是一个 Windows 音效台。它把音效和网页里的声音混进一个虚拟麦克风，你在 Discord、QQ、TeamSpeak 或游戏里选这个麦克风，对方就能同时听到你说话和你放的声音。
+![SideMic 主窗口：音效台、波形播放条与底部混音台](docs/screenshot-main.png)
 
-写它是因为 Windows 自己做不好这件事：「立体声混音」会把系统里所有声音都送出去，包括通知音和你耳机里对方的声音；而手动用 Voicemeeter 接线，每换一台电脑都要重新配一遍。SideMic 只发送你选的声音，并在首次启动时帮你装好虚拟声卡、测通线路。
+---
 
-下载：[最新版本](https://github.com/SumitaRinku/SideMic/releases/latest)，运行 `SideMic-win-Setup.exe`。
+## 概述
 
-## 从 VoxDeck 改名的
+Windows 自带的「立体声混音」会转发系统中的全部音频，容易将系统提示音与队友语音回传给对方；手动通过 Voicemeeter 搭建虚拟路由则配置繁琐，每次更换设备都需要重新接线。
 
-SideMic 原名 VoxDeck，因为和另一款工具重名而改名，程序本身没有变。
+SideMic 将音频隔离与虚拟路由收拢为一个独立桌面应用，仅混入你显式选择的三路音源——音效台、内置浏览器与真实麦克风。首次启动时通过引导向导完成虚拟声卡安装与回路校验，此后在通话软件或游戏中将输入设备指定为 `CABLE Output` 即可使用。
 
-- 第一次启动 SideMic 时，`%APPDATA%\VoxDeck` 里的设置、音效库和语音模型会自动搬到 `%APPDATA%\SideMic`，开机自启项也会一并接管。
-- 已安装的 VoxDeck 不会自动变成 SideMic（两者的安装包标识不同），需要单独安装 SideMic，之后可以把 VoxDeck 卸载掉。
-- 旧的 `.voxpack` 音效包照常能导入，已配对的手机也不用重新允许。
-- 便携版的数据在程序旁边而不是 `%APPDATA%`，需要手动把旧版的 `data/` 文件夹复制到新版旁边。
+## 核心功能
 
-## 能做什么
+### 音效台与音频处理
 
-- 导入音效（WAV、MP3、OGG、FLAC、M4A、AAC、WMA；装了 FFmpeg 还支持 OPUS、WEBM、MP4、MKV），按分类整理，用全局热键或鼠标侧键触发。
-- 每个音效可以裁剪起止点、加淡入淡出、调增益、变速变调，选择叠加、重新开始、独占或按住播放。
-- 在主窗口里打开网页（Bilibili、YouTube 之类），只把这个浏览器的声音混进麦克风。
-- 麦克风、音效、网页三路分别调音量和静音；麦克风有噪声门，你说话时可以自动压低音效。
-- 耳机里能听到自己放的音效，但听不到自己的麦克风；也可以让耳机音量跟随发送音量，直接判断对方听到有多大。
-- 一个分类可以连续播放：顺序或随机、循环，开了淡入淡出时相邻两首交叉过渡。
-- 用热键切换分类；可以让音效热键只在当前分类生效，同一个键在不同分类放不同的音。
-- 手机遥控：在设置里打开后用手机扫码，同一局域网内就能点音效、切分类、搜索、连续播放、调发送音量和麦克风增益、全部停止。第一次打开时 Windows 防火墙会询问，需要允许。每台新手机第一次连接要在电脑上点「允许」，之后可以在设置里屏蔽或移除，也能暂停新设备连接。
-- 文字转语音：不方便说话时打字，对方从麦克风里听到。可以用 Windows 自带语音，也可以下载神经网络音色（Kokoro 103 个、AISHELL-3 174 个，在本机运行、不联网）。音色、语速、音调能存成"角色"一键切换；游戏里按热键打字，发送后自动切回游戏；手机遥控也能打字。
-- 导入自己的语音模型：sherpa-onnx 格式（VITS、转换后的 Piper、Kokoro）直接在 SideMic 里运行；GPT-SoVITS 模型通过你电脑上的 GPT-SoVITS（api_v2.py）合成，选了整合包文件夹就能自动启动。只导入你有权使用的声音。
-- 把一个分类导出成 .voxpack 音效包分享给别人，导入时会新建分类；热键、收藏和播放次数不会带过去。
-- 安装版会在后台下载更新，重启后生效。
+- **多格式支持与库管理**：原生支持 WAV、MP3、OGG、FLAC、M4A、AAC、WMA；配置 FFmpeg 后可扩展支持 OPUS、WEBM、MP4、MKV。支持按分类整理、收藏、按名称或热键检索、拖拽排序与批量操作。
+- **非破坏性剪辑**：每个音频片段均可独立设置起止裁剪点、淡入淡出时长、增益与响度标准化，并基于 SoundTouch 进行实时变速与变调。
+- **触发模式与连续播放**：支持叠加、重新开始、独占与按住播放四种触发策略；分类支持顺序或随机连续播放、循环播放，在开启淡入淡出时自动完成相邻曲目的交叉过渡。
 
-## 声音怎么走
+### 三路混音与内置浏览器
+
+- **独立三路推子**：麦克风、音效、网页三路通道各自提供音量调节与静音开关。
+- **按进程捕获网页音频**：内置浏览器仅捕获自身进程的音频输出（Windows 11 Build 20348 及以上），避免误收系统通知或其他应用声音。
+- **麦克风链路与避让**：提供噪声门与 `-18` 至 `+18 dB` 增益调节；开启人声避让后，说话期间自动压低音效输出电平。
+- **独立耳机监听**：本地监听仅输出音效，不回传麦克风自身声音以消除回声；支持开启「跟随发送音量」，直接以对方视角校准输出响度。
+
+### 触发控制与局域网遥控
+
+- **全局热键与分类作用域**：支持全局键盘组合键与鼠标侧键触发音效或切换分类；可启用「热键仅在当前分类生效」，让同一按键在不同分类下复用不同音效。
+- **局域网手机遥控**：在设置中启用后扫码即可通过手机浏览器访问，在同一局域网内实现点播音效、切换分类、搜索、连续播放、调节发送音量与麦克风增益、输入文字转语音以及全部停止。
+- **连接安全控制**：首次开启时响应 Windows 防火墙授权；每台新设备首次接入均需在桌面端手动点击「允许」，可在设置中随时屏蔽、移除已配对设备或暂停新设备接入。
+
+### 本地文字转语音与扩展
+
+- **内置与离线神经语音**：支持调用 Windows 系统语音，并可按需下载本地离线神经音色（Kokoro 103 种音色、AISHELL-3 174 种音色，全部在本地推理，不上传数据）。
+- **语音角色与快捷上屏**：可将音色、语速与音调保存为「角色」一键切换；支持游戏内全局热键呼出输入框，发送后自动切回原窗口，亦可通过手机遥控输入发送。
+- **自定义语音模型**：支持直接加载本地 `sherpa-onnx` 模型（VITS、转换后的 Piper、Kokoro）；支持接入本地 GPT-SoVITS（`api_v2.py`），选定整合包目录后自动拉起服务。请仅导入拥有合法使用授权的声音资产。
+- **音效包分享与自动更新**：可将单个分类导出为 `.voxpack` 音效包用于分享（导入时自动新建分类，不包含个人热键、收藏与播放计数）；安装版支持通过 Velopack 在后台静默下载更新并在重启后生效。
+
+## 界面预览
+
+| | |
+| --- | --- |
+| ![音效编辑器](docs/screenshot-editor.png) | ![首次启动向导](docs/screenshot-onboarding.png) |
+| 音效编辑：波形裁剪、淡入淡出、增益标准化与变速变调 | 首次启动向导：四步完成虚拟声卡安装、设备配置与通路测试 |
+
+<div align="center">
+  <img src="docs/screenshot-remote.png" width="280" alt="局域网手机遥控界面">
+  <p>局域网手机遥控：扫码即用，支持音效触发、分类切换、音量调节与文字转语音</p>
+</div>
+
+## 快速开始
+
+1. 下载并运行 [`SideMic-win-Setup.exe`](https://github.com/SumitaRinku/SideMic/releases/latest/download/SideMic-win-Setup.exe)。由于安装包未进行商业代码签名，Windows SmartScreen 首次拦截时请点击「更多信息」→「仍要运行」。
+2. 根据首次启动向导完成虚拟声卡安装、默认麦克风与监听设备选择，并运行线路测试。
+3. 在 Discord、QQ、TeamSpeak 或目标游戏设置中，将麦克风输入设备更改为 `CABLE Output`。
+
+> [!NOTE]
+> 如需免安装运行，可下载 [`SideMic-win-Portable.zip`](https://github.com/SumitaRinku/SideMic/releases/latest/download/SideMic-win-Portable.zip) 解压使用。便携版不支持自动更新；在 `SideMic.exe` 同级目录创建一个名为 `portable.flag` 的空文件，配置与音频素材将保存在程序旁的 `data/` 目录，而非 `%APPDATA%\SideMic`。
+
+## 音频路由
 
 ```mermaid
 flowchart LR
@@ -49,63 +102,93 @@ flowchart LR
     MON["监听"] --> HP["耳机"]
 ```
 
-几处取舍：
+### 设计取舍
 
-- 真实麦克风不进耳机。这样不会听到自己的回声，代价是你没法在耳机里确认自己的音量，只能看底栏的电平条。
-- 浏览器声音不进耳机，因为网页本来就会从你的默认扬声器播放，再进一次会听到两遍。
-- 网页用 Windows 的按进程音频捕获，而不是录整个系统，所以别的程序的声音不会被发出去。代价是这个功能需要 Windows 11（Build 20348 及以上）。
-- 输出用 WASAPI 共享模式、60 ms 缓冲，不独占声卡，其他程序照常出声。代价是延迟比独占模式高，用来放音效没问题，但不适合实时监听乐器。
-- 虚拟声卡和耳机是两个独立时钟，长时间运行会慢慢错开。耳机这一路用可变长度的缓冲吸收差异，挂一晚上也不会越来越延迟。
+- **真实麦克风不回传至监听耳机**：彻底避免说话回声，个人输入音量可通过底部混音台的电平表观察。
+- **内置浏览器音频不进入本地监听**：网页本身已通过默认扬声器输出，监听通道不再叠加，防止产生双倍重音。
+- **按进程音频捕获替代全局内录**：仅录制内置浏览器进程，杜绝系统与聊天软件声音泄漏；该特性依赖 Windows 11 Build 20348 及以上版本的系统接口。
+- **WASAPI 共享模式（60 ms 缓冲）**：不独占声卡硬件，保证其他桌面软件正常发声；延迟高于独占模式，适合音效播控与语音场景，不适合乐器实时监听。
+- **监听通道可变长环形缓冲**：虚拟声卡与物理耳机各自拥有独立硬件时钟，长时间运行会产生时钟漂移，自适应缓冲可吸收时钟差以维持连续播放。
 
-## 已知限制
+## 系统要求
 
-- 只支持 Windows 10 / 11 x64。
-- 需要第三方虚拟声卡，默认是 VB-Audio Virtual Cable（向导可以帮你装，装之前会校验它的官方签名）。
-- 安装程序没有代码签名，SmartScreen 会拦一次，点「更多信息 → 仍要运行」。
-- 游戏以管理员身份运行时，SideMic 也要以管理员身份运行，热键才收得到。
-- 更新下载显示的速度是按进度推算的，不是精确测量值。
-- 界面只有中文和英文。
+| 项目 | 要求 |
+| --- | --- |
+| 操作系统 | Windows 10 / 11 x64 |
+| 界面运行时 | Microsoft Edge WebView2 运行时 |
+| 虚拟声卡 | 第三方虚拟声卡（默认 VB-Audio Virtual Cable，向导安装前校验官方签名） |
+| 网页音频捕获 | Windows 11 Build 20348 及以上 |
+| 界面语言 | 简体中文 / English |
+
+### 已知限制
+
+- 安装程序无代码签名，首次运行需手动通过 SmartScreen 确认。
+- 当游戏以管理员权限运行时，SideMic 也需要以管理员权限启动才能捕获全局热键。
+- 更新下载界面显示的速度基于进度增量估算，并非精确带宽测量值。
+
+## 从 VoxDeck 迁移
+
+SideMic 原名 VoxDeck，因项目重名更名为 SideMic，核心功能与本地数据格式保持兼容：
+
+- **自动迁移配置**：首次启动 SideMic 时，会自动将 `%APPDATA%\VoxDeck` 中的配置、音效库与语音模型迁移至 `%APPDATA%\SideMic`，并接管开机自启项。
+- **独立安装包覆盖**：由于安装包标识不同，旧版 VoxDeck 不会通过自动更新变为 SideMic，请单独安装 SideMic 后手动卸载旧版 VoxDeck。
+- **资源与设备兼容**：历史导出的 `.voxpack` 音效包可直接导入，已配对的局域网遥控设备无需重新授权。
+- **便携版迁移**：便携版数据保存在程序目录旁，请手动将旧版 `data/` 文件夹复制到新版 `SideMic.exe` 同级目录。
 
 ## 常见问题
 
-**对方听不到音效。** 确认通话软件里的麦克风选的是 `CABLE Output`。然后点 SideMic 标题栏的设备状态，在「音频设备」里点「测试通路」，它会发一段提示音并检查虚拟麦克风有没有收到。
+**对方听不到音效**
+确认通话软件或游戏中的麦克风输入设备已选为 `CABLE Output`。随后点击 SideMic 标题栏的设备状态入口，在「音频设备」中点击「测试通路」，程序会发出测试信号并校验虚拟麦克风是否正确接收。
 
-**对方听不到我说话，或者声音很小。** 点底栏「麦克风」右上角的设置，确认「混入真实麦克风」是开的，再用这一路的滑块调增益（−18 到 +18 dB）。
+**对方听不到我说话，或人声过小**
+点击底部「麦克风」面板右上角的设置图标，确认已开启「混入真实麦克风」，并使用该通道滑块调整增益（`-18` 至 `+18 dB`）。
 
-**网页的声音没发出去。** 看系统版本是不是 Windows 11 Build 20348 以上，以及底栏「网页」这一路有没有被静音。
+**内置浏览器的声音没有发送出去**
+确认当前系统为 Windows 11 Build 20348 或更高版本，并检查底部混音台的「网页」通道是否处于未静音状态。
 
-**不想装，能直接用吗？** 下载 `SideMic-win-Portable.zip` 解压即可，但便携版不会自动更新。在 `SideMic.exe` 旁边放一个空文件 `portable.flag`，配置和素材就存在程序旁边的 `data/` 里，而不是 `%APPDATA%\SideMic`。
+## 从源码构建
 
-## 构建
-
-需要 Windows、[.NET 10 SDK](https://dotnet.microsoft.com/download) 和 [Node.js 22](https://nodejs.org/) 以上。
+构建环境需具备 Windows 10/11、[.NET 10 SDK](https://dotnet.microsoft.com/download) 与 [Node.js 22](https://nodejs.org/) 或更高版本。
 
 ```powershell
-# 开发：启动 Vite，程序从 http://localhost:5173 加载界面，改前端即时生效
+# 开发模式：启动 Vite 开发服务器，界面修改即时生效
 powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1
 
-# 只改界面时，可以只开前端，在浏览器里用模拟数据预览
+# 仅调试前端界面：使用内置模拟数据在浏览器预览
 npm --prefix src/frontend run dev
 
-# 完整构建并跑测试
+# 完整构建并执行单元测试
 npm --prefix src/frontend ci
 npm --prefix src/frontend run build
 dotnet test .\SideMic.sln -c Release
 
-# 便携包，输出到 dist/SideMic-win-x64.zip
+# 生成便携版压缩包，输出至 dist/SideMic-win-x64.zip
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 ```
 
-代码结构：`src/SideMic.App` 是 .NET 程序（WinForms 外壳、WebView2、NAudio 音频引擎），`src/frontend` 是 React 界面，构建结果放进 `SideMic.App/wwwroot`，`src/SideMic.Tests` 是 xUnit 测试。
+### 目录结构
 
-发新版本：改 `src/SideMic.App/SideMic.App.csproj` 里的 `<Version>`，提交后推送同名标签，比如 `git tag v1.6.0` 再 `git push origin main v1.6.0`。[Release 工作流](.github/workflows/release.yml) 会用 [Velopack](https://velopack.io) 打包并发布到 GitHub Releases。客户端从最新 Release 的下载链接读取更新信息，不调用 GitHub API，所以不受匿名请求的频率限制。
+| 路径 | 说明 |
+| --- | --- |
+| `src/SideMic.App` | .NET 10 主程序（WinForms 宿主、WebView2 桥接、NAudio 音频引擎与内置服务） |
+| `src/frontend` | React + TypeScript 前端界面，构建产物输出至 `src/SideMic.App/wwwroot` |
+| `src/SideMic.Tests` | xUnit 单元测试套件 |
+| `scripts` | 本地开发启动脚本与便携版发布脚本 |
+| `.github/workflows` | CI 验证与基于 Velopack 的自动化发布工作流 |
 
-## 致谢
+**版本发布流程**：修改 [SideMic.App.csproj](src/SideMic.App/SideMic.App.csproj) 中的 `<Version>` 后提交，并推送对应的版本标签（例如 `git tag v1.12.0` 与 `git push origin main v1.12.0`）。[Release 工作流](.github/workflows/release.yml) 将自动通过 [Velopack](https://velopack.io) 打包并发布至 GitHub Releases；客户端直接从最新 Release 的静态下载链路读取更新清单，不依赖 GitHub API，因此不受匿名请求速率限制影响。
 
-音频处理用了 [NAudio](https://github.com/naudio/NAudio) 和 [SoundTouch.Net](https://www.nuget.org/packages/SoundTouch.Net)，安装和更新用了 [Velopack](https://velopack.io)，图标来自 [Lucide](https://lucide.dev)。[VB-Audio Virtual Cable](https://vb-audio.com/Cable/) 是独立软件，有自己的授权条款。
+## 反馈与致谢
+
+问题反馈与功能建议请提交至 [GitHub Issues](https://github.com/SumitaRinku/SideMic/issues)。
+
+音频处理基于 [NAudio](https://github.com/naudio/NAudio) 与 [SoundTouch.Net](https://www.nuget.org/packages/SoundTouch.Net)，安装与增量更新由 [Velopack](https://velopack.io) 提供支持，界面图标来自 [Lucide](https://lucide.dev)。[VB-Audio Virtual Cable](https://vb-audio.com/Cable/) 为第三方独立软件，适用其自身的许可协议。
+
+> **关于 VB-CABLE**：SideMic 使用的虚拟声卡 VB-CABLE 由 VB-Audio 开发，官网 [www.vb-cable.com](https://www.vb-cable.com)。VB-CABLE 是捐赠软件，如果它对你有用，欢迎[捐赠支持 VB-Audio](https://vb-audio.com/Services/licensing.htm)。
+> *VB-CABLE is a donationware, all participations are welcome.*
 
 ## 许可证
 
-GPL-2.0-only，见 [LICENSE](LICENSE)。Copyright (C) 2026 SumitaRinku。
+本项目采用 **GPL-2.0-only** 协议开源，详见 [LICENSE](LICENSE)。Copyright (C) 2026 SumitaRinku。
 
-附加例外：允许 SideMic 与 sherpa-onnx、ONNX Runtime 及其语音模型一起链接、运行和分发（这些组件本身按各自的协议），见 [LICENSE.EXCEPTION](LICENSE.EXCEPTION)。神经网络语音用到的这些组件不随安装包分发，在你第一次选用时才下载。
+**链接例外（Linking Exception）**：允许 SideMic 与 `sherpa-onnx`、`ONNX Runtime` 及其语音模型一起链接、运行与分发（相关组件仍受各自许可证约束），完整条款见 [LICENSE.EXCEPTION](LICENSE.EXCEPTION)。神经网络语音所需的推理组件与模型文件不随安装包分发，仅在用户首次选用时按需下载。

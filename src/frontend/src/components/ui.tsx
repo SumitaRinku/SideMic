@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
+import { tFor } from '../i18n/translations'
 import { usePresence } from '../lib/usePresence'
+import { useSideMicStore } from '../store/useSideMicStore'
 import { StudioSlider } from './StudioSlider'
 
 export function Modal({
@@ -26,6 +28,7 @@ export function Modal({
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const { mounted, state } = usePresence(open, 140)
+  const closeLabel = tFor(useSideMicStore((s) => s.settings.language)).close
 
   useEffect(() => {
     if (!open) return
@@ -80,7 +83,7 @@ export function Modal({
   return (
     <div
       data-state={state}
-      className={`vox-backdrop fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-6 ${
+      className={`vox-backdrop fixed inset-0 z-50 bg-[var(--scrim)] flex items-center justify-center p-6 ${
         state === 'exit' ? 'pointer-events-none' : ''
       }`}
       onMouseDown={(e) => {
@@ -95,14 +98,14 @@ export function Modal({
         tabIndex={-1}
         data-state={state}
         style={{ width, height, boxShadow: 'var(--shadow-pop)' }}
-        className="vox-modal max-w-full max-h-[86vh] rounded-xl bg-surface flex flex-col overflow-hidden outline-none"
+        className="vox-modal max-w-full max-h-[86vh] rounded-2xl bg-surface flex flex-col overflow-hidden outline-none"
       >
-        <div className="h-12 pl-5 pr-3 flex items-center justify-between border-b border-subtle shrink-0">
-          <h2 id={titleId} className="text-[14px] font-semibold text-primary">{title}</h2>
+        <div className="h-[52px] pl-5 pr-3 flex items-center justify-between border-b border-subtle shrink-0">
+          <h2 id={titleId} className="text-[15px] font-semibold tracking-[-0.01em] text-primary">{title}</h2>
           <div className="flex items-center gap-1">
             {headerRight}
             {onClose && (
-              <button type="button" onClick={onClose} aria-label="Close" className="icon-btn">
+              <button type="button" onClick={onClose} aria-label={closeLabel} title={`${closeLabel} (Esc)`} className="icon-btn">
                 <X className="w-4 h-4" />
               </button>
             )}

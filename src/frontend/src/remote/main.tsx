@@ -158,7 +158,7 @@ function RemoteApp() {
   useEffect(() => {
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN'
     document.documentElement.className = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f4f3' : '#0c0d0f')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#eceef1' : '#111318')
   }, [lang, theme])
 
   // The PC moved to another page (hotkey, click): follow it.
@@ -630,12 +630,13 @@ function SoundButton({
       onClick={() => {
         if (!fired.current) onPlay()
       }}
-      className={`relative overflow-hidden rounded-lg bg-surface border text-left active:bg-elevated ${
+      data-playing={Boolean(voice)}
+      className={`pad overflow-hidden rounded-xl text-left ${
         compact ? 'min-h-[56px] px-2 py-2' : 'min-h-[68px] px-3 py-2.5'
       }`}
-      style={{ borderColor: voice ? clip.color : 'var(--border-subtle)' }}
+      style={{ '--pad-color': clip.color } as React.CSSProperties}
     >
-      <span className={`block leading-snug text-primary line-clamp-2 break-words ${compact ? 'text-[13px]' : 'text-[15px]'}`}>
+      <span className={`block leading-snug font-medium text-primary line-clamp-2 break-words ${compact ? 'text-[13px]' : 'text-[15px]'}`}>
         {clip.name}
       </span>
       <span className="block mt-0.5 text-[11.5px] text-muted tnum truncate">

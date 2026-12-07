@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowUpDown,
   AudioLines,
@@ -78,6 +79,9 @@ export function SoundboardView() {
   const lastSelectedIdRef = useRef<string | null>(null)
   const lastRandomIdRef = useRef<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const ctxMenuRef = useRef<HTMLDivElement | null>(null)
+  const ctxOpenerRef = useRef<HTMLElement | null>(null)
+  const [searchFocused, setSearchFocused] = useState(false)
   const t = useT(language)
 
   const hasVirtualMic = devices.virtualPairs.some((p) => p.renderDevice !== null)
@@ -94,13 +98,62 @@ export function SoundboardView() {
     return () => window.removeEventListener('keydown', onKey)
   }, [modalOpen])
 
+  const closeCtxMenu = useCallback((restoreFocus: boolean) => {
+    setCtxMenu(null)
+    if (restoreFocus) ctxOpenerRef.current?.focus({ preventScroll: true })
+  }, [])
+
   useEffect(() => {
     if (!ctxMenu) return
     // Esc is also handled by the modals and the clip editor; only the topmost layer should react.
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && !modalOpen && setCtxMenu(null)
-    window.addEventListener('keydown', close)
-    return () => window.removeEventListener('keydown', close)
-  }, [ctxMenu, modalOpen])
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !modalOpen && closeCtxMenu(true)
+    // Any press outside the menu (sidebar, title bar, dock included) dismisses it, as does losing
+    // the window or resizing it, which would leave the menu pointing at nothing.
+    const onPointerDown = (e: PointerEvent) => {
+      if (ctxMenuRef.current?.contains(e.target as Node)) return
+      setCtxMenu(null)
+    }
+    const dismiss = () => setCtxMenu(null)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('blur', dismiss)
+    window.addEventListener('resize', dismiss)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('blur', dismiss)
+      window.removeEventListener('resize', dismiss)
+    }
+  }, [ctxMenu, modalOpen, closeCtxMenu])
+
+  // Opening the menu puts focus on its first item so arrow keys work straight away.
+  useEffect(() => {
+    if (!ctxMenu) return
+    const first = ctxMenuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]')
+    first?.focus({ preventScroll: true })
+  }, [ctxMenu])
+
+  const handleCtxMenuKeyDown = (e: React.KeyboardEvent) => {
+    const items = Array.from(ctxMenuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []).filter(
+      (el) => el.offsetParent !== null
+    )
+    if (items.length === 0) return
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    let next = -1
+    if (e.key === 'ArrowDown') next = (i + 1) % items.length
+    else if (e.key === 'ArrowUp') next = (i - 1 + items.length) % items.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = items.length - 1
+    else if (e.key === 'Tab') {
+      e.preventDefault()
+      closeCtxMenu(true)
+      return
+    }
+    if (next >= 0) {
+      e.preventDefault()
+      items[next].focus()
+    }
+  }
 
   useEffect(() => {
     setSelectedIds(new Set())
@@ -204,7 +257,15 @@ export function SoundboardView() {
   const handleContextMenu = useCallback((e: React.MouseEvent, clip: SoundClip) => {
     e.preventDefault()
     setShowMoveMenu(false)
-    setCtxMenu({ x: e.clientX, y: e.clientY, clip })
+    ctxOpenerRef.current = e.currentTarget as HTMLElement
+    // The Menu key and Shift+F10 fire contextmenu with no pointer; anchor to the pad instead.
+    const fromKeyboard = (e.nativeEvent as PointerEvent).pointerType === '' || (e.clientX === 0 && e.clientY === 0)
+    if (fromKeyboard) {
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      setCtxMenu({ x: rect.left + 12, y: rect.top + Math.min(rect.height, 40), clip })
+    } else {
+      setCtxMenu({ x: e.clientX, y: e.clientY, clip })
+    }
   }, [])
 
   const handleToggleSelect = useCallback(
@@ -273,7 +334,7 @@ export function SoundboardView() {
 
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="flex items-baseline gap-2.5 min-w-0">
-            <h1 className="text-[18px] font-semibold tracking-tight text-primary truncate">{title}</h1>
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-primary truncate">{title}</h1>
             <span className="text-[12.5px] text-muted tnum">
               {t.soundsCount(filteredClips.length)}
             </span>
@@ -309,6 +370,8 @@ export function SoundboardView() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape' && searchQuery) {
                     e.stopPropagation()
@@ -318,6 +381,11 @@ export function SoundboardView() {
                 placeholder={t.searchPlaceholder}
                 className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] text-primary placeholder:text-[var(--text-muted)]"
               />
+              {!searchQuery && !searchFocused && (
+                <span className="keycap !h-[18px] !text-[10px] shrink-0 pointer-events-none" aria-hidden>
+                  Ctrl+F
+                </span>
+              )}
               {searchQuery && (
                 <button
                   type="button"
@@ -621,15 +689,19 @@ export function SoundboardView() {
       </div>
 
       {/* Context Menu */}
-      {ctxMounted && shownCtx && (
+      {ctxMounted && shownCtx && createPortal(
         <div
+          ref={ctxMenuRef}
+          role="menu"
+          aria-label={shownCtx.clip.name}
+          onKeyDown={handleCtxMenuKeyDown}
           data-state={ctxState}
           style={{
             left: Math.max(8, Math.min(shownCtx.x, window.innerWidth - 220)),
             top: Math.max(8, Math.min(shownCtx.y, window.innerHeight - (showMoveMenu ? 420 : 350))),
             boxShadow: 'var(--shadow-pop)',
           }}
-          className={`select-pop fixed z-50 w-[208px] p-1 rounded-[10px] bg-elevated ${
+          className={`select-pop fixed z-50 w-[208px] p-1 rounded-[10px] bg-elevated outline-none ${
             ctxState === 'exit' ? 'pointer-events-none' : ''
           }`}
           onClick={(e) => e.stopPropagation()}
@@ -637,6 +709,7 @@ export function SoundboardView() {
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted truncate">{shownCtx.clip.name}</div>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               void playClip(shownCtx.clip.id, false)
               setCtxMenu(null)
@@ -648,6 +721,7 @@ export function SoundboardView() {
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               void playClip(shownCtx.clip.id, true)
               setCtxMenu(null)
@@ -660,6 +734,7 @@ export function SoundboardView() {
           {filteredClips.length > 1 && (
             <button
               type="button"
+              role="menuitem"
               onClick={() => {
                 playAll(shownCtx.clip.id)
                 setCtxMenu(null)
@@ -673,6 +748,7 @@ export function SoundboardView() {
           <div className="my-1 mx-1 border-t border-subtle" />
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               void updateClip({ ...shownCtx.clip, favorite: !shownCtx.clip.favorite })
               setCtxMenu(null)
@@ -684,6 +760,7 @@ export function SoundboardView() {
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               void updateClip({ ...shownCtx.clip, loop: !shownCtx.clip.loop })
               setCtxMenu(null)
@@ -698,6 +775,7 @@ export function SoundboardView() {
             <>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => setShowMoveMenu((v) => !v)}
                 className={menuItem}
               >
@@ -713,6 +791,8 @@ export function SoundboardView() {
                       <button
                         key={cat.id}
                         type="button"
+                        role="menuitemradio"
+                        aria-checked={current}
                         onClick={() => {
                           if (!current) {
                             void updateClip({ ...shownCtx.clip, categoryId: cat.id, color: cat.color })
@@ -734,6 +814,7 @@ export function SoundboardView() {
           <div className="my-1 mx-1 border-t border-subtle" />
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               setEditingClipId(shownCtx.clip.id)
               setCtxMenu(null)
@@ -745,6 +826,7 @@ export function SoundboardView() {
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               void duplicateClip(shownCtx.clip.id)
               setCtxMenu(null)
@@ -757,6 +839,7 @@ export function SoundboardView() {
           <div className="my-1 mx-1 border-t border-subtle" />
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               void deleteClip(shownCtx.clip.id)
               setCtxMenu(null)
@@ -766,7 +849,8 @@ export function SoundboardView() {
             <Trash2 className="w-3.5 h-3.5" />
             <span>{t.delete}</span>
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </main>
   )

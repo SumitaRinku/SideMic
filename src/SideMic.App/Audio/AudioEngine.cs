@@ -484,7 +484,7 @@ public sealed class AudioEngine : IDisposable
         var testClip = new SoundClip
         {
             Id = "__monitor_test__",
-            Name = "耳机测试音",
+            Name = SideMic.App.SystemIntegration.BackendText.L("耳机测试音", "Headphone test tone"),
             Color = "#4F97C8",
             DurationSec = dur,
             TrimStartSec = 0,
@@ -570,7 +570,7 @@ public sealed class AudioEngine : IDisposable
     {
         if (VoiceFactory is null && !File.Exists(clip.FilePath))
         {
-            throw new FileNotFoundException($"音频文件不存在: {clip.FilePath}", clip.FilePath);
+            throw new FileNotFoundException(SideMic.App.SystemIntegration.BackendText.L($"音频文件不存在：{clip.FilePath}", $"Audio file not found: {clip.FilePath}"), clip.FilePath);
         }
 
         var s = _settings;

@@ -23,7 +23,7 @@ import {
 import { api } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
-import { formatSec } from '../lib/format'
+import { formatClock } from '../lib/format'
 import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { TransitionMode } from '../types/sidemic'
@@ -52,7 +52,7 @@ const parseGain = (raw: string) => {
 }
 
 /** Level meter that fills its container's width. */
-function FluidMeter({ channel, height = 4 }: { channel: MeterChannel; height?: number }) {
+function FluidMeter({ channel, height = 5 }: { channel: MeterChannel; height?: number }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -146,24 +146,29 @@ function Channel({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-w-0 rounded-lg bg-[var(--bg-app)] border border-subtle px-2 pt-1 pb-2 flex flex-col gap-1">
+    <div
+      data-on={on}
+      className="min-w-0 rounded-[10px] bg-[var(--bg-inset)] border border-subtle [box-shadow:var(--shadow-inset)] px-2 pt-1 pb-2 flex flex-col gap-1"
+    >
       <div className="flex items-center gap-1 min-w-0">
+        {/* The channel name is its on/off switch; the lamp shows whether it is passing signal. */}
         <button
           type="button"
           onClick={onToggle}
           title={toggleTitle}
           aria-pressed={on}
           className={`h-6 pl-1.5 pr-2 -ml-0.5 rounded-md flex items-center gap-1.5 text-[12px] font-medium min-w-0 cursor-pointer hover-surface transition-colors ${
-            on ? 'text-primary' : 'text-danger'
+            on ? 'text-primary' : 'text-muted'
           }`}
         >
-          <span className="shrink-0">{icon}</span>
-          <span className={`truncate ${on ? '' : 'line-through decoration-1'}`}>{label}</span>
+          <span className="led" data-lit={on} style={{ '--led': 'var(--success)' } as React.CSSProperties} />
+          <span className={`shrink-0 ${on ? 'text-secondary' : 'text-danger'}`}>{icon}</span>
+          <span className="truncate">{label}</span>
         </button>
         <div className="flex-1" />
         {options}
       </div>
-      <div className={`min-w-0 h-6 flex items-center ${on ? '' : 'opacity-45'}`}>{children}</div>
+      <div className={`min-w-0 h-6 flex items-center transition-opacity ${on ? '' : 'opacity-40'}`}>{children}</div>
       <div className="px-1">
         <FluidMeter channel={meter} />
       </div>
@@ -584,7 +589,7 @@ export function MixerDock() {
   const primaryClip = primaryVoice ? clips.find((c) => c.id === primaryVoice.clipId) : undefined
 
   return (
-    <footer className="px-4 pt-2.5 pb-3 border-t border-subtle bg-surface flex flex-col gap-2.5 shrink-0 select-none">
+    <footer className="px-4 pt-2.5 pb-3 border-t border-subtle bg-surface flex flex-col gap-2.5 shrink-0 select-none shadow-[0_-1px_0_rgba(0,0,0,0.25)]">
       {/* Now playing: transport, scrubber and the panic button */}
       <div className="flex items-center gap-3">
         <div className="flex-1 min-w-0 flex flex-col gap-1">
@@ -612,7 +617,12 @@ export function MixerDock() {
 
               {primaryVoice ? (
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[12.5px] font-medium text-primary truncate">{primaryVoice.name}</span>
+                  <span
+                    className="led"
+                    data-lit={!primaryVoice.isPaused && !primaryVoice.isFadingOut}
+                    style={{ '--led': primaryVoice.color } as React.CSSProperties}
+                  />
+                  <span className="text-[13px] font-semibold text-primary truncate">{primaryVoice.name}</span>
                   {playlist.active && playlistVoice && (
                     <span className="text-[10.5px] leading-4 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0 flex items-center gap-1">
                       <ListMusic className="w-2.5 h-2.5" />
@@ -665,11 +675,10 @@ export function MixerDock() {
                 </button>
               </span>
             )}
-            <span className="text-[11.5px] tnum text-secondary">
-              {primaryVoice ? formatSec(primaryVoice.positionSec - primaryVoice.trimStartSec) : '0:00'}
+            <span className="text-[12px] tnum text-secondary font-medium">
+              {primaryVoice ? formatClock(primaryVoice.positionSec - primaryVoice.trimStartSec) : '0:00'}
               <span className="text-muted">
-                {' / '}
-                {primaryVoice ? formatSec(primaryVoice.trimEndSec - primaryVoice.trimStartSec) : '0:00'}
+                /{primaryVoice ? formatClock(primaryVoice.trimEndSec - primaryVoice.trimStartSec) : '0:00'}
               </span>
             </span>
             </span>
@@ -693,15 +702,16 @@ export function MixerDock() {
           type="button"
           onClick={() => void stopAll()}
           title={stopAllHotkey ? `${t.stopAll} · ${stopAllHotkey}` : t.stopAll}
-          className={`btn self-stretch h-auto min-h-[58px] w-[112px] flex-col !gap-1 ${
+          data-live={activeVoices.length > 0}
+          className={`btn self-stretch h-auto min-h-[58px] w-[112px] flex-col !gap-1 !rounded-[10px] ${
             activeVoices.length > 0 ? 'btn-danger' : 'btn-danger-soft'
           }`}
         >
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 text-[13px] font-semibold">
             <Square className="w-2.5 h-2.5 fill-current" />
             <span>{t.stopAll}</span>
           </span>
-          {stopAllHotkey && <span className="keycap !text-[10px]">{stopAllHotkey}</span>}
+          {stopAllHotkey && <span className={`keycap !text-[10px] ${activeVoices.length > 0 ? '!bg-none !bg-black/20 !border-white/20 !text-white/90 !shadow-none' : ''}`}>{stopAllHotkey}</span>}
         </button>
       </div>
 

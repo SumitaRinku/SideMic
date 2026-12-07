@@ -46,7 +46,7 @@ export function TitleBar() {
       : hasVirtualMic
         ? 'warn'
         : 'error'
-  const statusDot = { ok: 'bg-success', warn: 'bg-warning', error: 'bg-danger' }[status]
+  const statusLed = { ok: 'var(--success)', warn: 'var(--warning)', error: 'var(--onair)' }[status]
   const deviceLabel = shortDeviceName(manualDevice?.friendlyName ?? selectedPair?.captureDevice.friendlyName)
   const statusText = audioStatus.virtualOutError
     ? t.virtualMicIssue
@@ -87,7 +87,7 @@ export function TitleBar() {
 
       <div className="flex items-center gap-3 min-w-0">
         <SideMicLogo className="w-6 h-6 shrink-0" />
-        <span className="font-semibold tracking-tight text-[13.5px] text-primary">SideMic</span>
+        <span className="font-semibold tracking-[-0.01em] text-[14px] text-primary [font-family:var(--font-display)]">SideMic</span>
 
         <div className="w-px h-4 bg-[var(--border-strong)] mx-1" />
 
@@ -98,12 +98,11 @@ export function TitleBar() {
           className="group h-7 pl-2 pr-1.5 rounded-full flex items-center gap-2 text-[12px] text-secondary hover:text-primary bg-elevated/70 border border-subtle hover:border-strong hover:bg-[var(--bg-hover)] active:scale-[0.98] transition-all cursor-pointer min-w-0"
         >
           <Cable className="w-3.5 h-3.5 text-muted shrink-0" />
-          <span className="relative flex w-2 h-2 shrink-0">
-            {status !== 'ok' && (
-              <span className={`absolute inset-0 rounded-full ${statusDot} animate-vox-pulse`} />
-            )}
-            <span className={`relative w-2 h-2 rounded-full ${statusDot}`} />
-          </span>
+          <span
+            className={`led ${status !== 'ok' ? 'animate-vox-pulse' : ''}`}
+            data-lit
+            style={{ '--led': statusLed } as React.CSSProperties}
+          />
           <span className="truncate max-w-[260px]">{statusText}</span>
           <ChevronRight className="w-3.5 h-3.5 text-muted group-hover:text-secondary shrink-0" />
         </button>

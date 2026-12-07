@@ -3,6 +3,7 @@ import { Activity, Check, Copy, Download, ExternalLink, FolderArchive, FolderOpe
 import { api, errorMessage } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
+import { openExternal } from '../lib/openExternal'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { LoopbackTestResult, VirtualMicPair } from '../types/sidemic'
 import { StatusNote } from './ui'
@@ -68,6 +69,33 @@ export function VirtualMicPicker() {
   )
 }
 
+export const VB_CABLE_URL = 'https://www.vb-cable.com'
+
+/**
+ * Credit for VB-CABLE, which SideMic installs as its virtual microphone. VB-Audio allows shipping it with other
+ * software as long as users can see it is a VB-Audio donationware product and can support it.
+ */
+export function VbCableCredit({ linkOnly = false }: { linkOnly?: boolean }) {
+  const language = useSideMicStore((s) => s.settings.language)
+  const t = useT(language)
+  const link = (
+    <button
+      type="button"
+      onClick={() => openExternal(VB_CABLE_URL)}
+      className="inline-flex items-center gap-1 text-accent hover:underline cursor-pointer whitespace-nowrap"
+    >
+      <span>www.vb-cable.com</span>
+      <ExternalLink className="w-3 h-3" />
+    </button>
+  )
+  if (linkOnly) return <span className="text-[12px]">{link}</span>
+  return (
+    <p className="text-[11.5px] text-muted leading-relaxed">
+      {t.vbCableCredit} {link}
+    </p>
+  )
+}
+
 export function DriverInstaller() {
   const language = useSideMicStore((s) => s.settings.language)
   const driverProgress = useSideMicStore((s) => s.driverProgress)
@@ -103,6 +131,7 @@ export function DriverInstaller() {
           </button>
         )}
       </div>
+      <VbCableCredit />
 
       {driverProgress && (
         <div className="space-y-1.5">

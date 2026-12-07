@@ -6,6 +6,12 @@ export function formatSec(sec: number): string {
   return sec < 10 ? `${sec.toFixed(1)}s` : `0:${s.toString().padStart(2, '0')}`
 }
 
+/** Always m:ss, for playback positions where both sides of "0:31/1:32" must read alike. */
+export function formatClock(sec: number): string {
+  const total = Number.isFinite(sec) && sec > 0 ? Math.floor(sec) : 0
+  return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`
+}
+
 /** 1536 → "1.5 KB", 52_320_303 → "49.9 MB". */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'

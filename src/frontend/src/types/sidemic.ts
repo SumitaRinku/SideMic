@@ -89,6 +89,8 @@ export interface AppSettings {
   hotkeyCueEnabled: boolean
   theme: ThemeMode
   language: LanguageCode
+  /** Interface size, text and layout together; 1 is normal. */
+  uiScale: number
   minimizeToTray: boolean
   closeBehavior: CloseBehavior
   showPadWaveforms: boolean
@@ -326,6 +328,19 @@ export interface LoopbackTestResult {
   message: string
 }
 
+export interface LibraryInfo {
+  directory: string
+  defaultDirectory: string
+  isDefault: boolean
+  locationError?: string | null
+  clipCount: number
+  missingCount: number
+  externalCount: number
+  libraryBytes: number
+  unusedCount: number
+  unusedBytes: number
+}
+
 export interface InitialAppState {
   settings: AppSettings
   categories: Category[]
@@ -335,6 +350,11 @@ export interface InitialAppState {
   activeVoices: ActiveVoiceState[]
   ffmpegAvailable: boolean
   dataDirectory: string
+  libraryDirectory?: string
+  /** The chosen library folder when it could not be reached at startup. */
+  libraryLocationError?: string | null
+  /** Sounds whose audio file is gone, counted at startup. */
+  missingClipCount?: number
   appVersion: string
   isElevated?: boolean
   browser?: BrowserState

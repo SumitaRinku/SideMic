@@ -14,6 +14,7 @@ import type {
   SoundClip,
   AppView,
   UpdateState,
+  LibraryInfo,
   PlaylistState,
   RemoteInfo,
   RemoteDevicesState,
@@ -191,7 +192,16 @@ export const api = {
   exportBackupDialog: (includeAudio: boolean) =>
     bridge.call<{ exported: boolean; path?: string }>('backup.exportDialog', { includeAudio }),
   importBackupDialog: () =>
-    bridge.call<{ imported: boolean }>('backup.importDialog'),
+    bridge.call<{ imported: boolean; missingCount?: number }>('backup.importDialog'),
+
+  getLibraryInfo: () => bridge.call<LibraryInfo>('library.getInfo'),
+  moveLibraryDialog: () => bridge.call<{ changed: boolean; info?: LibraryInfo }>('library.moveDialog'),
+  openLibraryDialog: () => bridge.call<{ changed: boolean; info?: LibraryInfo }>('library.openDialog'),
+  resetLibraryLocation: () => bridge.call<{ changed: boolean; info?: LibraryInfo }>('library.resetLocation'),
+  consolidateLibrary: () => bridge.call<{ changed: number }>('library.consolidate'),
+  relinkMissingDialog: () => bridge.call<{ relinked: number; stillMissing: number }>('library.relinkDialog'),
+  removeUnusedLibraryFiles: () => bridge.call<{ count: number; bytes: number }>('library.removeUnused'),
+  openLibraryFolder: () => bridge.call<boolean>('system.openLibraryFolder'),
 
   openBrowser: (url?: string) => bridge.call<boolean>('browser.open', url ? { url } : {}),
   closeBrowser: () => bridge.call<boolean>('browser.close'),

@@ -76,31 +76,31 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
     let last = performance.now()
     let raf = 0
 
+    // LED ladder: fixed-pitch segments, each either lit or dark, like a console's bargraph.
+    const pitch = 4
+    const segW = 3
+    const segments = Math.max(1, Math.floor((width + (pitch - segW)) / pitch))
+    const holdColor = css.getPropertyValue('--text-secondary').trim() || 'rgba(236,236,238,0.75)'
+
     const draw = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, width, height)
-      const r = height / 2
 
-      ctx.fillStyle = track
-      ctx.beginPath()
-      ctx.roundRect(0, 0, width, height, r)
-      ctx.fill()
+      const litX = dbToMeterX(shownDb) * width
+      const holdX = holdDb > METER_FLOOR_DB + 1 ? dbToMeterX(holdDb) * width : -1
+      let holdSeg = -1
+      if (holdX >= 0) holdSeg = Math.min(segments - 1, Math.floor(holdX / pitch))
 
-      const w = dbToMeterX(shownDb) * width
-      if (w > 0.5) {
-        ctx.save()
-        ctx.beginPath()
-        ctx.roundRect(0, 0, width, height, r)
-        ctx.clip()
-        ctx.fillStyle = grad
-        ctx.fillRect(0, 0, w, height)
-        ctx.restore()
-      }
-
-      if (holdDb > METER_FLOOR_DB + 1) {
-        const hx = Math.min(width - 2, dbToMeterX(holdDb) * width)
-        ctx.fillStyle = holdDb > -3 ? high : holdDb > -12 ? mid : 'rgba(236,236,238,0.75)'
-        ctx.fillRect(hx, 0, 2, height)
+      for (let i = 0; i < segments; i++) {
+        const x = i * pitch
+        if (x + segW * 0.5 <= litX) {
+          ctx.fillStyle = grad
+        } else if (i === holdSeg) {
+          ctx.fillStyle = holdDb > -3 ? high : holdDb > -12 ? mid : holdColor
+        } else {
+          ctx.fillStyle = track
+        }
+        ctx.fillRect(x, 0, segW, height)
       }
 
       // Compared against the live DOM rather than a cached string: React can remount the readout

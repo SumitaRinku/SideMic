@@ -14,7 +14,8 @@ import { SettingsModal } from './components/SettingsModal'
 import { Sidebar } from './components/Sidebar'
 import { SoundboardView } from './components/SoundboardView'
 import { TitleBar } from './components/TitleBar'
-import { useT } from './i18n/translations'
+import { tFor, useT } from './i18n/translations'
+import { nearestUiScale, stepUiScale, UI_SCALES } from './lib/uiScale'
 import { usePresence } from './lib/usePresence'
 import { useSideMicStore } from './store/useSideMicStore'
 
@@ -48,6 +49,27 @@ export default function App() {
   useEffect(() => {
     void init()
   }, [init])
+
+  // Ctrl +/−/0 resize the interface the way they would in a browser, but through the saved setting.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
+      const { settings, updateSettings, showToast } = useSideMicStore.getState()
+      const current = nearestUiScale(settings.uiScale)
+      let next: number
+      if (e.key === '=' || e.key === '+') next = stepUiScale(current, 1)
+      else if (e.key === '-' || e.key === '_') next = stepUiScale(current, -1)
+      else if (e.key === '0') next = 1
+      else return
+      e.preventDefault()
+      if (next === current) return
+      void updateSettings({ uiScale: next }, true)
+      const tt = tFor(settings.language)
+      showToast(tt.fontSizeToast(tt.fontSizes[UI_SCALES.indexOf(nearestUiScale(next))], Math.round(next * 100)))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // A drag can be cancelled with Esc or end outside the window without ever firing dragleave on
   // the root, which would leave the overlay stuck on screen.
@@ -108,11 +130,37 @@ export default function App() {
     >
       <TitleBar />
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      {/* The toast anchors to this area, so it always sits just above the dock and TTS bar. */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <Sidebar />
         <div key={view} className="flex-1 flex min-w-0 overflow-hidden animate-panel-in">
           {view === 'browser' ? <BrowserView /> : <SoundboardView />}
         </div>
+        {toastMounted && shownToast.message && (
+          <div
+            data-state={toastState}
+            role="status"
+            aria-live="polite"
+            className={`vox-toast absolute bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[min(560px,calc(100%-32px))] pl-4 pr-3 py-2 rounded-xl bg-elevated border border-strong text-[12.5px] font-medium text-primary flex items-center gap-3 [box-shadow:var(--shadow-pop)] ${
+              toastState === 'exit' ? 'pointer-events-none' : ''
+            }`}
+          >
+            <span>{shownToast.message}</span>
+            {shownToast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  const act = shownToast.action?.onAction
+                  dismissToast()
+                  act?.()
+                }}
+                className="h-6 px-2 -my-1 rounded-md text-accent font-semibold hover:bg-[var(--accent-soft)] cursor-pointer transition-colors"
+              >
+                {shownToast.action.label}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <TtsBar />
@@ -129,36 +177,14 @@ export default function App() {
       {dragMounted && (
         <div
           data-state={dragState}
-          className="vox-backdrop fixed inset-0 z-50 bg-slate-950/80 border-2 border-dashed border-orange-400 flex flex-col items-center justify-center gap-3 pointer-events-none"
+          className="vox-backdrop fixed inset-0 z-50 bg-[var(--scrim)] flex items-center justify-center p-6 pointer-events-none"
         >
-          <div className="w-16 h-16 rounded-2xl bg-orange-500/20 border border-orange-400 flex items-center justify-center">
-            <Upload className="w-8 h-8 text-orange-300" />
+          <div className="vox-modal w-full max-w-[420px] h-[220px] rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] flex flex-col items-center justify-center gap-3 shadow-[var(--shadow-pop)]" data-state={dragState}>
+            <div className="w-14 h-14 rounded-2xl bg-[var(--accent-soft)] flex items-center justify-center">
+              <Upload className="w-7 h-7 text-accent" />
+            </div>
+            <p className="text-[15px] font-semibold text-primary">{dropHintText}</p>
           </div>
-          <p className="text-base font-semibold text-white">{dropHintText}</p>
-        </div>
-      )}
-
-      {toastMounted && shownToast.message && (
-        <div
-          data-state={toastState}
-          className={`vox-toast fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-elevated border border-strong shadow-xl text-xs font-medium text-primary flex items-center gap-3 ${
-            toastState === 'exit' ? 'pointer-events-none' : ''
-          }`}
-        >
-          <span>{shownToast.message}</span>
-          {shownToast.action && (
-            <button
-              type="button"
-              onClick={() => {
-                const act = shownToast.action?.onAction
-                dismissToast()
-                act?.()
-              }}
-              className="text-accent font-semibold hover:underline cursor-pointer"
-            >
-              {shownToast.action.label}
-            </button>
-          )}
         </div>
       )}
     </div>

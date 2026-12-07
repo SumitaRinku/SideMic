@@ -4,11 +4,9 @@ import {
   Bug,
   Check,
   Copy,
-  Download,
   ExternalLink,
-  FolderOpen,
-  FolderUp,
   Info,
+  Library,
   Keyboard,
   MessageSquareText,
   Moon,
@@ -29,8 +27,12 @@ import { type SettingsPage, useSideMicStore } from '../store/useSideMicStore'
 import type { CloseBehavior, TransitionMode } from '../types/sidemic'
 import { FfmpegInstaller } from './DevicePieces'
 import { HotkeyInput } from './HotkeyInput'
+import { LibrarySettings } from './LibrarySettings'
 import { RemoteSettings } from './RemoteSettings'
 import { TtsSettings } from './TtsSettings'
+import { openExternal } from '../lib/openExternal'
+import { nearestUiScale, UI_SCALES } from '../lib/uiScale'
+import { VbCableCredit } from './DevicePieces'
 import { Modal, Row, Section, Select, SliderRow, Toggle } from './ui'
 import { UpdateProgress, downloadRatio } from './UpdateProgress'
 import { SideMicLogo } from './SideMicLogo'
@@ -48,14 +50,6 @@ function GitHubIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   )
 }
 
-function openExternal(url: string) {
-  if (typeof window !== 'undefined' && (window as { chrome?: { webview?: unknown } }).chrome?.webview) {
-    void callSafe(api.openExternalUrl(url))
-    return
-  }
-  window.open(url, '_blank', 'noopener,noreferrer')
-}
-
 export function SettingsModal() {
   const show = useSideMicStore((s) => s.showSettingsModal)
   const setShow = useSideMicStore((s) => s.setShowSettingsModal)
@@ -69,7 +63,6 @@ export function SettingsModal() {
   const clips = useSideMicStore((s) => s.clips)
   const categories = useSideMicStore((s) => s.categories)
   const ffmpegAvailable = useSideMicStore((s) => s.ffmpegAvailable)
-  const dataDirectory = useSideMicStore((s) => s.dataDirectory)
   const isElevated = useSideMicStore((s) => s.isElevated)
   const updateSettings = useSideMicStore((s) => s.updateSettings)
   const updateCategory = useSideMicStore((s) => s.updateCategory)
@@ -78,9 +71,7 @@ export function SettingsModal() {
   const updateState = useSideMicStore((s) => s.updateState)
   const t = useT(settings.language)
 
-  const [includeAudioInBackup, setIncludeAudioInBackup] = useState(true)
   const [normalizingAll, setNormalizingAll] = useState(false)
-  const [confirmingImport, setConfirmingImport] = useState(false)
   const [copiedRepo, setCopiedRepo] = useState(false)
 
   const handleCopyRepo = async () => {
@@ -96,24 +87,9 @@ export function SettingsModal() {
 
   const hkConflict = (field: GlobalHotkeyField) => findGlobalHotkeyConflict(field, settings, clips, categories, t)
 
-  const handleExport = async () => {
-    const res = await callSafe(api.exportBackupDialog(includeAudioInBackup))
-    if (res?.exported) showToast(t.backupExported)
-  }
-
-  const handleImport = async () => {
-    if (!confirmingImport) {
-      setConfirmingImport(true)
-      window.setTimeout(() => setConfirmingImport(false), 3000)
-      return
-    }
-    setConfirmingImport(false)
-    const res = await callSafe(api.importBackupDialog())
-    if (res?.imported) showToast(t.backupImported)
-  }
-
   const pages: { id: SettingsPage; label: string; icon: typeof Settings2 }[] = [
     { id: 'general', label: t.general, icon: Settings2 },
+    { id: 'library', label: t.library, icon: Library },
     { id: 'hotkeys', label: t.hotkeys, icon: Keyboard },
     { id: 'audio', label: t.audio, icon: AudioLines },
     { id: 'tts', label: t.tts, icon: MessageSquareText },
@@ -185,6 +161,25 @@ export function SettingsModal() {
                   </button>
                 </div>
               </Row>
+              <Row label={t.fontSizeLabel} hint={<span className="block max-w-[34ch]">{t.fontSizeHint}</span>}>
+                <div className="seg" role="radiogroup" aria-label={t.fontSizeLabel}>
+                  {UI_SCALES.map((scale, i) => (
+                    <button
+                      key={scale}
+                      type="button"
+                      role="radio"
+                      aria-checked={nearestUiScale(settings.uiScale) === scale}
+                      data-active={nearestUiScale(settings.uiScale) === scale}
+                      title={`${Math.round(scale * 100)}%`}
+                      aria-label={`${t.fontSizes[i]} ${Math.round(scale * 100)}%`}
+                      onClick={() => void updateSettings({ uiScale: scale }, true)}
+                      className="seg-item min-w-[42px] justify-center"
+                    >
+                      {t.fontSizes[i]}
+                    </button>
+                  ))}
+                </div>
+              </Row>
               <Row label={t.closeBehaviorLabel}>
                 <Select
                   value={settings.closeBehavior}
@@ -214,30 +209,9 @@ export function SettingsModal() {
               <Row label={t.launchOnStartup}>
                 <Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => void updateSettings({ launchOnStartup }, true)} />
               </Row>
-              <Row label={t.copyOnImport}>
-                <Toggle
-                  checked={settings.copyFilesToLibrary}
-                  onChange={(copyFilesToLibrary) => void updateSettings({ copyFilesToLibrary }, true)}
-                />
-              </Row>
               <Row label={t.ffmpeg} hint={ffmpegAvailable ? undefined : t.onboardingFfmpegDesc}>
                 <FfmpegInstaller compact />
               </Row>
-              {dataDirectory && (
-                <Row label={t.dataFolder}>
-                  <span className="text-[12px] text-muted truncate max-w-[240px]" title={dataDirectory}>
-                    {dataDirectory}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void callSafe(api.openDataFolder())}
-                    title={t.openDataFolder}
-                    className="icon-btn w-7 h-7"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                  </button>
-                </Row>
-              )}
               <div className="pt-1">
                 <button
                   type="button"
@@ -252,27 +226,9 @@ export function SettingsModal() {
               </div>
             </Section>
 
-            <Section title={t.backup}>
-              <Row label={t.includeAudio}>
-                <Toggle checked={includeAudioInBackup} onChange={setIncludeAudioInBackup} />
-              </Row>
-              <div className="flex items-center gap-2 pt-2">
-                <button type="button" onClick={() => void handleExport()} className="btn btn-outline">
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{t.exportBackup}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleImport()}
-                  className={confirmingImport ? 'btn btn-danger' : 'btn btn-outline'}
-                >
-                  <FolderUp className="w-3.5 h-3.5" />
-                  <span>{confirmingImport ? t.importBackupConfirm : t.importBackup}</span>
-                </button>
-              </div>
-            </Section>
           </>
         )}
+        {page === 'library' && <LibrarySettings />}
         {page === 'hotkeys' && (
           <>
             <Section title={t.hotkeys}>
@@ -664,6 +620,9 @@ export function SettingsModal() {
                   <Scale className="w-3.5 h-3.5" />
                   <span>{t.viewLicense}</span>
                 </button>
+              </Row>
+              <Row label={t.virtualCableLabel} hint={<span className="block max-w-[40ch]">{t.vbCableCredit}</span>}>
+                <VbCableCredit linkOnly />
               </Row>
               <div className="pt-2.5 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-[11.5px] text-muted">
                 <span>Copyright © 2026 SumitaRinku</span>

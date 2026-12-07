@@ -116,6 +116,32 @@ public sealed class LibraryData
 {
     public List<Category> Categories { get; set; } = [];
     public List<SoundClip> Clips { get; set; } = [];
+
+    /// <summary>
+    /// The folder this library was last saved in. Clip paths are absolute, so when the folder turns up somewhere
+    /// else (moved by hand, synced to another PC, a new drive letter) paths under the old root are rebased on load.
+    /// </summary>
+    public string? LibraryRoot { get; set; }
+}
+
+/// <summary>What the settings page shows about the audio library and its files.</summary>
+public sealed class LibraryInfo
+{
+    public string Directory { get; set; } = string.Empty;
+    public string DefaultDirectory { get; set; } = string.Empty;
+    public bool IsDefault { get; set; }
+    /// <summary>Set when the chosen library folder could not be reached and the default one is in use instead.</summary>
+    public string? LocationError { get; set; }
+    public int ClipCount { get; set; }
+    /// <summary>Sounds whose audio file no longer exists.</summary>
+    public int MissingCount { get; set; }
+    /// <summary>Sounds that play a file outside the library folder (imported without copying).</summary>
+    public int ExternalCount { get; set; }
+    /// <summary>Total size of the audio files kept inside the library folder.</summary>
+    public long LibraryBytes { get; set; }
+    /// <summary>Files in the library folder that no sound uses any more.</summary>
+    public int UnusedCount { get; set; }
+    public long UnusedBytes { get; set; }
 }
 
 public sealed class AudioEngineStatus
@@ -138,6 +164,11 @@ public sealed class InitialAppState
     public List<ActiveVoiceState> ActiveVoices { get; set; } = [];
     public bool FfmpegAvailable { get; set; }
     public string DataDirectory { get; set; } = string.Empty;
+    public string LibraryDirectory { get; set; } = string.Empty;
+    /// <summary>The chosen library folder, when it could not be reached at startup.</summary>
+    public string? LibraryLocationError { get; set; }
+    /// <summary>Sounds whose audio file is gone, counted at startup.</summary>
+    public int MissingClipCount { get; set; }
     public string AppVersion { get; set; } = "1.0.0";
     public bool IsElevated { get; set; }
     public BrowserState Browser { get; set; } = new();

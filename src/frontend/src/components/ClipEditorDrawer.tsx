@@ -207,9 +207,12 @@ export function ClipEditorDrawer() {
         state === 'exit' ? 'pointer-events-none' : ''
       }`}
     >
-      <div className="h-12 pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
-        <h2 className="text-[14px] font-semibold text-primary">{t.editClip}</h2>
-        <button type="button" onClick={() => setEditingClipId(null)} className="icon-btn">
+      <div className="h-[52px] pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
+        <h2 className="flex items-center gap-2.5 min-w-0 text-[15px] font-semibold tracking-[-0.01em] text-primary">
+          <span className="led" data-lit style={{ '--led': activeDraft.color } as React.CSSProperties} />
+          <span>{t.editClip}</span>
+        </h2>
+        <button type="button" onClick={() => setEditingClipId(null)} aria-label={t.winClose} title={t.winClose} className="icon-btn">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -243,10 +246,12 @@ export function ClipEditorDrawer() {
                     key={hex}
                     type="button"
                     onClick={() => patchDraft({ color: hex })}
-                    style={{ backgroundColor: hex }}
-                    className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                    aria-label={hex}
+                    aria-pressed={activeDraft.color.toLowerCase() === hex.toLowerCase()}
+                    style={{ backgroundColor: hex, '--tw-ring-color': hex } as React.CSSProperties}
+                    className={`w-[18px] h-[18px] rounded-full cursor-pointer transition-transform ${
                       activeDraft.color.toLowerCase() === hex.toLowerCase()
-                        ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)] ring-[var(--text-secondary)]'
+                        ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)]'
                         : 'hover:scale-110'
                     }`}
                   />

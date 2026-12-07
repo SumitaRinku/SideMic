@@ -1,7 +1,7 @@
 import { memo, useId, useMemo, useRef, useState } from 'react'
 import { Check, Headphones, Play, Repeat, SlidersHorizontal, Square, Star } from 'lucide-react'
 import { useT } from '../i18n/translations'
-import { formatSec } from '../lib/format'
+import { formatClock, formatSec } from '../lib/format'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { ActiveVoiceState, SoundClip } from '../types/sidemic'
 
@@ -123,6 +123,8 @@ function SoundPadCardImpl({
   // re-rendering under a stationary pointer cannot trigger a release.
   const holdActiveRef = useRef(false)
   const [dragOver, setDragOver] = useState(false)
+  // Keyboard presses get the same pushed-in look a pointer press gets from :active.
+  const [keyPressed, setKeyPressed] = useState(false)
 
   const isPlaying = Boolean(activeVoice)
   const isFadingOut = Boolean(activeVoice?.isFadingOut)
@@ -164,7 +166,44 @@ function SoundPadCardImpl({
     if (clip.playMode !== 'Hold') void playClip(clip.id, false)
   }
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    if (e.repeat) return
+    setKeyPressed(true)
+    if (selectMode || e.ctrlKey || e.metaKey || e.shiftKey) {
+      onToggleSelect?.(clip.id, e.shiftKey)
+      return
+    }
+    if (clip.playMode === 'Hold') holdActiveRef.current = true
+    void playClip(clip.id, false)
+  }
+
+  const handleKeyUp = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    setKeyPressed(false)
+    releaseHold()
+  }
+
   const common = {
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': clip.hotkey ? `${clip.name}, ${clip.hotkey}` : clip.name,
+    'aria-pressed': selectMode ? selected : undefined,
+    'data-playing': isActivelyPlaying,
+    'data-fading': isFadingOut,
+    'data-pressed': keyPressed,
+    'data-selected': selected,
+    'data-select': selectMode,
+    'data-dropping': dragOver && !selected,
+    style: { '--pad-color': clip.color } as React.CSSProperties,
+    onKeyDown: handleKeyDown,
+    onKeyUp: handleKeyUp,
+    onBlur: () => {
+      if (keyPressed) setKeyPressed(false)
+      releaseHold()
+    },
     draggable: !selectMode && clip.playMode !== 'Hold',
     onDragStart: (e: React.DragEvent) => e.dataTransfer.setData('application/x-sidemic-clip-id', clip.id),
     onDragOver: (e: React.DragEvent) => {
@@ -191,30 +230,43 @@ function SoundPadCardImpl({
     onContextMenu: (e: React.MouseEvent) => onContextMenu(e, clip),
   }
 
-  // A plain colored edge marks what is playing; no glow or tinted gradient.
-  const playingStyle: React.CSSProperties | undefined = isActivelyPlaying
-    ? { borderColor: `color-mix(in srgb, ${clip.color} 70%, transparent)` }
-    : isFadingOut
-      ? { borderColor: `color-mix(in srgb, ${clip.color} 30%, transparent)` }
-      : undefined
+  // A fresh element per voice restarts the one-shot flash each time the pad is hit.
+  const hitFlash = isActivelyPlaying && activeVoice ? <span key={activeVoice.voiceId} className="pad-hit" aria-hidden /> : null
 
   // Overlap is the default, so only the other play modes earn a label.
-  const meta = (
-    <span className="flex items-center gap-1.5 text-[11px] text-muted tnum whitespace-nowrap">
-      {clip.loop && <Repeat className="w-3 h-3" aria-label={t.loop} />}
-      {clip.playMode !== 'Overlap' && (
+  const modeInfo =
+    clip.loop || clip.playMode !== 'Overlap' ? (
+      <span className="flex items-center gap-1.5 text-[11px] text-secondary whitespace-nowrap min-w-0">
+        {clip.loop && <Repeat className="w-3 h-3 shrink-0" aria-label={t.loop} />}
+        {clip.playMode !== 'Overlap' && <span className="truncate">{t.playModes[clip.playMode]}</span>}
+      </span>
+    ) : null
+
+  // While the sound plays the clock counts up against its length instead of only stating it.
+  const elapsedSec = activeVoice ? Math.max(0, activeVoice.positionSec - activeVoice.trimStartSec) : 0
+  const timeInfo = (
+    <span className="text-[11px] text-muted tnum whitespace-nowrap shrink-0">
+      {isPlaying ? (
         <>
-          <span className="text-secondary">{t.playModes[clip.playMode]}</span>
-          <span className="opacity-50">·</span>
+          <span className="text-primary">{formatClock(elapsedSec)}</span>/{formatClock(effectiveDur)}
         </>
+      ) : (
+        formatSec(effectiveDur)
       )}
-      <span>{formatSec(effectiveDur)}</span>
+    </span>
+  )
+
+  const meta = (
+    <span className="flex items-center gap-2">
+      {modeInfo}
+      {timeInfo}
     </span>
   )
 
   const favoriteButton = (
     <button
       type="button"
+      tabIndex={-1}
       onClick={() => void updateClip({ ...clip, favorite: !clip.favorite })}
       title={t.favorites}
       className={`icon-btn w-6 h-6 ${clip.favorite ? '!text-warning' : ''}`}
@@ -223,21 +275,25 @@ function SoundPadCardImpl({
     </button>
   )
 
+  // Pointer shortcuts only: the keyboard reaches the same actions through the pad's context menu
+  // (Menu key / Shift+F10), so each pad stays a single Tab stop.
   const hoverActions = (
     <>
       <button
         type="button"
+        tabIndex={-1}
         onClick={() => void playClip(clip.id, true)}
         title={t.preview}
-        className="icon-btn w-6 h-6 opacity-40 group-hover:opacity-100 focus-visible:opacity-100"
+        className="icon-btn w-6 h-6 opacity-40 group-hover:opacity-100"
       >
         <Headphones className="w-3.5 h-3.5" />
       </button>
       <button
         type="button"
+        tabIndex={-1}
         onClick={() => setEditingClipId(clip.id)}
         title={t.edit}
-        className="icon-btn w-6 h-6 opacity-40 group-hover:opacity-100 focus-visible:opacity-100"
+        className="icon-btn w-6 h-6 opacity-40 group-hover:opacity-100"
       >
         <SlidersHorizontal className="w-3.5 h-3.5" />
       </button>
@@ -249,7 +305,7 @@ function SoundPadCardImpl({
       type="button"
       onClick={() => void stopClip(clip.id)}
       title={t.stop}
-      className="w-6 h-6 rounded-md flex items-center justify-center text-white cursor-pointer shadow-sm"
+      className="w-6 h-6 rounded-md flex items-center justify-center text-white cursor-pointer shadow-sm transition-transform active:scale-90"
       style={{ backgroundColor: clip.color }}
     >
       <Square className="w-2.5 h-2.5 fill-current" />
@@ -270,28 +326,24 @@ function SoundPadCardImpl({
 
   if (viewMode === 'list') {
     return (
-      <div
-        {...common}
-        style={playingStyle}
-        className={`pad group relative h-12 pl-3 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden ${
-          selected
-            ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/25'
-            : dragOver
-              ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)]'
-              : ''
-        }`}
-      >
+      <div {...common} className="pad group h-12 pl-2.5 pr-2 rounded-[10px] flex items-center gap-3 cursor-pointer overflow-hidden">
+        {hitFlash}
         {selectMode && selectCheckbox}
         <button
           type="button"
+          tabIndex={-1}
           onClick={(e) => {
             e.stopPropagation()
             if (isActivelyPlaying) void stopClip(clip.id)
             else void playClip(clip.id, false)
           }}
           title={isActivelyPlaying ? t.stop : t.play}
-          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
-          style={{ backgroundColor: `color-mix(in srgb, ${clip.color} 16%, transparent)`, color: clip.color }}
+          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-[transform,background-color,color] active:scale-90"
+          style={
+            isActivelyPlaying
+              ? { backgroundColor: clip.color, color: '#fff' }
+              : { backgroundColor: `color-mix(in srgb, ${clip.color} 16%, transparent)`, color: clip.color }
+          }
         >
           {isActivelyPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-3 h-3 fill-current ml-px" />}
         </button>
@@ -341,37 +393,49 @@ function SoundPadCardImpl({
   return (
     <div
       {...common}
-      style={playingStyle}
-      className={`pad group relative p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
-        showWaveform ? 'h-[122px]' : 'h-[78px] justify-between'
-      } ${
-        selected
-          ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/25'
-          : dragOver
-            ? '!border-[var(--accent)] ring-1 ring-inset ring-[var(--accent)]'
-            : ''
+      className={`pad group p-3 rounded-xl flex flex-col cursor-pointer overflow-hidden ${
+        showWaveform ? 'h-[122px]' : 'h-[84px] justify-between gap-1'
       }`}
     >
-      {/* The name gets the full width; actions only appear on hover, over the end of the name. */}
-      <div className={`flex items-center gap-2 h-6 min-w-0 ${isActivelyPlaying ? 'pr-7' : ''}`}>
+      {hitFlash}
+      {/*
+        The name gets the full width; actions only appear on hover, over the end of the name.
+        Without a waveform the card has room for a second line, so long names wrap instead of
+        being cut off.
+      */}
+      <div
+        className={`flex gap-2 min-w-0 ${showWaveform ? 'items-center h-6' : 'items-start min-h-6 pt-0.5'} ${
+          isActivelyPlaying ? 'pr-7' : ''
+        }`}
+      >
         {selectMode ? (
-          selectCheckbox
+          <span className={showWaveform ? 'contents' : 'mt-0.5'}>{selectCheckbox}</span>
         ) : (
           <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActivelyPlaying ? 'animate-vox-pulse' : ''}`}
-            style={{ backgroundColor: clip.color }}
+            className={`led ${showWaveform ? '' : 'mt-[7px]'}`}
+            data-lit={isActivelyPlaying}
+            style={{ '--led': clip.color, backgroundColor: isActivelyPlaying ? undefined : `color-mix(in srgb, ${clip.color} 70%, transparent)` } as React.CSSProperties}
           />
         )}
-        <span className="text-[13px] font-medium text-primary truncate leading-5" title={clip.name}>
+        <span
+          className={`text-[13.5px] font-semibold text-primary leading-5 min-w-0 ${
+            showWaveform ? 'truncate' : 'line-clamp-2 break-words'
+          }`}
+          title={clip.name}
+        >
           {clip.name}
         </span>
         {clip.favorite && !isActivelyPlaying && (
-          <Star className="w-3 h-3 shrink-0 text-warning fill-current transition-opacity duration-150 group-hover:opacity-0" />
+          <Star
+            className={`w-3 h-3 shrink-0 text-warning fill-current transition-opacity duration-150 group-hover:opacity-0 ${
+              showWaveform ? '' : 'mt-1'
+            }`}
+          />
         )}
       </div>
 
       <div className="absolute top-2.5 right-2 flex items-center gap-1">
-        <div className="flex items-center gap-0.5 pl-6 rounded-md bg-[linear-gradient(90deg,transparent,var(--bg-elevated)_40%)] opacity-0 translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:translate-x-0 group-focus-within:pointer-events-auto transition-all duration-150">
+        <div className="flex items-center gap-0.5 pl-6 rounded-md bg-[linear-gradient(90deg,transparent,var(--pad-top)_40%)] opacity-0 translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:translate-x-0 group-focus-within:pointer-events-auto transition-all duration-150">
           {hoverActions}
           {favoriteButton}
         </div>
@@ -384,9 +448,13 @@ function SoundPadCardImpl({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 h-5">
-        {clip.hotkey ? <span className="keycap truncate max-w-[60%]">{clip.hotkey}</span> : <span />}
-        {meta}
+      {/* Hotkey and play mode share the left; the clock keeps the right edge. */}
+      <div className="flex items-center justify-between gap-2 h-5 min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
+          {clip.hotkey && <span className="keycap truncate min-w-0 max-w-[140px]">{clip.hotkey}</span>}
+          {modeInfo}
+        </span>
+        {timeInfo}
       </div>
 
       {!showWaveform && isPlaying && (

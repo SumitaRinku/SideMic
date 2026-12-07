@@ -31,6 +31,8 @@ public interface IWindowHost
     void OpenBrowser(string? url = null);
     void CloseBrowser();
     void SetBrowserViewport(BrowserViewport viewport);
+    /// <summary>Scales the whole interface (text and layout) by this factor; 1 is the normal size.</summary>
+    void SetUiScale(double scale);
     void NavigateBrowser(string input);
     void RunBrowserCommand(string command, bool? flag);
     BrowserState GetBrowserState();
@@ -746,6 +748,9 @@ public sealed class WebBridgeHandler
                         ActiveVoices = _audioEngine.GetActiveVoices(),
                         FfmpegAvailable = AudioClipDecoder.FindFfmpegPath(_configStore.DataDirectory) is not null,
                         DataDirectory = _configStore.DataDirectory,
+                        LibraryDirectory = _configStore.LibraryDirectory,
+                        LibraryLocationError = _configStore.LibraryLocationError,
+                        MissingClipCount = _library.Clips.Count(c => !File.Exists(c.FilePath)),
                         AppVersion = _windowHost.GetUpdateState().CurrentVersion,
                         IsElevated = IsRunningAsAdministrator(),
                         Browser = _windowHost.GetBrowserState(),
@@ -1513,6 +1518,85 @@ public sealed class WebBridgeHandler
                 return true;
             }
 
+            case "system.openLibraryFolder":
+            {
+                Directory.CreateDirectory(_configStore.LibraryDirectory);
+                Process.Start(new ProcessStartInfo(_configStore.LibraryDirectory) { UseShellExecute = true });
+                return true;
+            }
+
+            case "library.getInfo":
+                return await Task.Run(() => _configStore.GetLibraryInfo(GetLibrarySnapshot()));
+
+            case "library.moveDialog":
+            {
+                var folder = await PickFolderAsync(
+                    BackendText.L("选择音频库的新位置（会把音频库移动到这里）", "Choose the new library location (the library moves here)"),
+                    _configStore.LibraryDirectory);
+                if (folder is null) return new { changed = false };
+                return await ReplaceLibraryAsync(snapshot => _configStore.MoveLibrary(snapshot, folder));
+            }
+
+            case "library.openDialog":
+            {
+                var folder = await PickFolderAsync(
+                    BackendText.L("选择已有的 SideMic 音频库文件夹（含 library.json）", "Choose an existing SideMic library folder (with library.json)"),
+                    _configStore.LibraryDirectory);
+                if (folder is null) return new { changed = false };
+                return await ReplaceLibraryAsync(_ => _configStore.OpenLibrary(folder));
+            }
+
+            case "library.resetLocation":
+            {
+                string target = _configStore.DefaultLibraryDirectory;
+                // The default folder may still hold the library used before switching away: go back to that one.
+                bool hasLibrary = File.Exists(Path.Combine(target, "library.json"));
+                return await ReplaceLibraryAsync(snapshot =>
+                    hasLibrary ? _configStore.OpenLibrary(target) : _configStore.MoveLibrary(snapshot, target));
+            }
+
+            case "library.consolidate":
+            {
+                FlushPendingSaves();
+                int changed = await Task.Run(() =>
+                {
+                    lock (_stateLock)
+                    {
+                        int n = _configStore.ConsolidateExternalFiles(_library);
+                        if (n > 0) _configStore.SaveLibrary(_library);
+                        return n;
+                    }
+                });
+                if (changed > 0) _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
+                return new { changed };
+            }
+
+            case "library.relinkDialog":
+            {
+                var folder = await PickFolderAsync(
+                    BackendText.L("选择存放丢失音频的文件夹（会连同子文件夹一起查找）", "Choose the folder that holds the missing audio (subfolders included)"),
+                    null);
+                if (folder is null) return new { relinked = 0, stillMissing = -1 };
+                var (relinked, stillMissing) = await Task.Run(() =>
+                {
+                    lock (_stateLock)
+                    {
+                        var result = _configStore.RelinkMissingFiles(_library, folder);
+                        if (result.Relinked > 0) _configStore.SaveLibrary(_library);
+                        return result;
+                    }
+                });
+                if (relinked > 0) _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
+                return new { relinked, stillMissing };
+            }
+
+            case "library.removeUnused":
+            {
+                FlushPendingSaves();
+                var (count, bytes) = await Task.Run(() => _configStore.RemoveUnusedFiles(GetLibrarySnapshot()));
+                return new { count, bytes };
+            }
+
             case "system.revealFile":
             {
                 var path = GetRequiredString(p, "path");
@@ -2022,9 +2106,14 @@ public sealed class WebBridgeHandler
                 bool trayRelevantChanged;
                 bool remoteChanged;
                 bool resetPtt;
+                bool languageChanged;
+                bool zoomChanged;
                 lock (_stateLock)
                 {
                     startupChanged = _settings.LaunchOnStartup != incoming.LaunchOnStartup;
+                    languageChanged = !string.Equals(_settings.Language, incoming.Language, StringComparison.OrdinalIgnoreCase);
+                    incoming.UiScale = AppSettings.ClampUiScale(incoming.UiScale);
+                    zoomChanged = Math.Abs(_settings.UiScale - incoming.UiScale) > 0.001;
                     trayRelevantChanged =
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
@@ -2064,6 +2153,23 @@ public sealed class WebBridgeHandler
                 if (remoteChanged)
                 {
                     ApplyRemoteSettings();
+                }
+                if (zoomChanged)
+                {
+                    _windowHost.RunOnUiThread(() => _windowHost.SetUiScale(incoming.UiScale));
+                }
+                if (languageChanged)
+                {
+                    bool renamed;
+                    lock (_stateLock)
+                    {
+                        renamed = ConfigStore.LocalizeDefaultCategoryNames(_library, BackendText.IsEnglish);
+                    }
+                    if (renamed)
+                    {
+                        ScheduleLibrarySave();
+                        _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
+                    }
                 }
                 return incoming;
             }
@@ -2112,6 +2218,8 @@ public sealed class WebBridgeHandler
                 });
                 var path = await tcs.Task;
                 if (string.IsNullOrWhiteSpace(path)) return new { imported = false };
+                FlushPendingSaves();
+                StopAllSounds();
                 var (settings, library) = _configStore.ImportBackupZip(path);
                 lock (_stateLock)
                 {
@@ -2121,6 +2229,7 @@ public sealed class WebBridgeHandler
                 AutoResolveInitialDevices();
                 var current = CurrentSettings;
                 BackendText.SetLanguage(current.Language);
+                _windowHost.RunOnUiThread(() => _windowHost.SetUiScale(current.UiScale));
                 ResetPushToTalk();
                 StartupManager.SetStartupEnabled(current.LaunchOnStartup);
                 _audioEngine.ApplySettings(current);
@@ -2132,7 +2241,7 @@ public sealed class WebBridgeHandler
                 SyncTrayState();
                 _windowHost.EmitBridgeEvent("settingsUpdated", current);
                 _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
-                return new { imported = true };
+                return new { imported = true, missingCount = library.Clips.Count(c => !File.Exists(c.FilePath)) };
             }
 
             default:
@@ -2762,6 +2871,42 @@ public sealed class WebBridgeHandler
         _windowHost.UpdateTrayStatus(vMic, s.MicMuted, s.SoundboardMuted, isEn);
     }
 
+    private async Task<string?> PickFolderAsync(string description, string? initialDirectory)
+    {
+        var tcs = new TaskCompletionSource<string?>();
+        _windowHost.RunOnUiThread(() =>
+        {
+            using var dlg = new FolderBrowserDialog
+            {
+                Description = description,
+                UseDescriptionForTitle = true,
+                ShowNewFolderButton = true,
+            };
+            if (initialDirectory is not null && Directory.Exists(initialDirectory)) dlg.InitialDirectory = initialDirectory;
+            tcs.SetResult(dlg.ShowDialog() == DialogResult.OK ? dlg.SelectedPath : null);
+        });
+        return await tcs.Task;
+    }
+
+    /// <summary>
+    /// Moves or switches the library. Playback stops first (open files can't be moved) and pending edits are saved
+    /// so nothing written in the last moments is lost or lands in the old folder.
+    /// </summary>
+    private async Task<object> ReplaceLibraryAsync(Func<LibraryData, LibraryData> replace)
+    {
+        StopAllSounds();
+        FlushPendingSaves();
+        await Task.Run(() =>
+        {
+            lock (_stateLock)
+            {
+                _library = replace(_library);
+            }
+        });
+        _windowHost.EmitBridgeEvent("libraryUpdated", GetLibrarySnapshot());
+        return new { changed = true, info = _configStore.GetLibraryInfo(GetLibrarySnapshot()) };
+    }
+
     private LibraryData GetLibrarySnapshot()
     {
         lock (_stateLock)
@@ -2777,8 +2922,8 @@ public sealed class WebBridgeHandler
     private static string GetRequiredString(JsonElement? p, string prop)
     {
         if (p is null || !p.Value.TryGetProperty(prop, out var el) || el.ValueKind != JsonValueKind.String)
-            throw new ArgumentException($"缺少参数: {prop}");
-        return el.GetString() ?? throw new ArgumentException($"参数为空: {prop}");
+            throw new ArgumentException(BackendText.L($"缺少参数：{prop}", $"Missing parameter: {prop}"));
+        return el.GetString() ?? throw new ArgumentException(BackendText.L($"参数为空：{prop}", $"Empty parameter: {prop}"));
     }
 
     private static string? GetOptionalString(JsonElement? p, string prop)
@@ -2791,8 +2936,8 @@ public sealed class WebBridgeHandler
     private static T DeserializeRequired<T>(JsonElement? p, string prop)
     {
         if (p is null || !p.Value.TryGetProperty(prop, out var el))
-            throw new ArgumentException($"缺少参数: {prop}");
-        return el.Deserialize<T>(JsonOptions) ?? throw new ArgumentException($"无法解析参数: {prop}");
+            throw new ArgumentException(BackendText.L($"缺少参数：{prop}", $"Missing parameter: {prop}"));
+        return el.Deserialize<T>(JsonOptions) ?? throw new ArgumentException(BackendText.L($"无法解析参数：{prop}", $"Invalid parameter: {prop}"));
     }
 
     internal static Uri ValidateExternalHttpUrl(string? url)

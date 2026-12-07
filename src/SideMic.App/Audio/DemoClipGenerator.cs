@@ -11,10 +11,10 @@ public static class DemoClipGenerator
         Directory.CreateDirectory(targetDir);
         var specs = new[]
         {
-            new DemoClipSpec("demo_chime.wav", "提示音 · 清脆双音", "#8E9AAF", 0.9),
-            new DemoClipSpec("demo_powerup.wav", "游戏 · 升级音效", "#4F97C8", 0.85),
-            new DemoClipSpec("demo_rimshot.wav", "节奏 · 鼓点提示", "#D9A43A", 0.55),
-            new DemoClipSpec("demo_chord.wav", "氛围 · 暖色和弦", "#D9475C", 1.8)
+            new DemoClipSpec("demo_chime.wav", SideMic.App.SystemIntegration.BackendText.L("提示音 · 清脆双音", "Chime · bright two-tone"), "#8E9AAF", 0.9),
+            new DemoClipSpec("demo_powerup.wav", SideMic.App.SystemIntegration.BackendText.L("游戏 · 升级音效", "Game · power-up"), "#4F97C8", 0.85),
+            new DemoClipSpec("demo_rimshot.wav", SideMic.App.SystemIntegration.BackendText.L("节奏 · 鼓点提示", "Rhythm · rimshot"), "#D9A43A", 0.55),
+            new DemoClipSpec("demo_chord.wav", SideMic.App.SystemIntegration.BackendText.L("氛围 · 暖色和弦", "Mood · warm chord"), "#D9475C", 1.8)
         };
 
         var results = new List<(DemoClipSpec, string)>(specs.Length);

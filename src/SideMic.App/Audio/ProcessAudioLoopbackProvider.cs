@@ -75,7 +75,9 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
 
             if (!IsSupported)
             {
-                Volatile.Write(ref _lastError, "需要 Windows 11（Build 20348 及以上）才支持进程音频捕获。");
+                Volatile.Write(ref _lastError, SideMic.App.SystemIntegration.BackendText.L(
+                    "需要 Windows 11（Build 20348 及以上）才支持进程音频捕获。",
+                    "Capturing app audio needs Windows 11 (build 20348 or later)."));
                 return;
             }
 
