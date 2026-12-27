@@ -53,6 +53,7 @@ public sealed class WebBridgeHandler
     private readonly AudioClipDecoder _decoder;
     private readonly AudioEngine _audioEngine;
     private readonly GlobalHotkeyService _hotkeyService;
+    private readonly ElevatedForegroundWatcher _elevatedWatcher;
     private readonly VirtualDriverInstaller _driverInstaller;
     private readonly FfmpegInstaller _ffmpegInstaller;
     private readonly LoopbackVerifier _loopbackVerifier;
@@ -143,6 +144,10 @@ public sealed class WebBridgeHandler
         _hotkeyService.HotkeyUp += OnHotkeyUp;
         _hotkeyService.HotkeyRecorded += combo => _windowHost.EmitBridgeEvent("hotkeyRecorded", new { hotkey = combo });
         SyncMouseHotkeyCapture();
+
+        _elevatedWatcher = new ElevatedForegroundWatcher(IsRunningAsAdministrator);
+        _elevatedWatcher.ElevatedForegroundDetected += OnElevatedForegroundDetected;
+        _elevatedWatcher.Start();
 
         _playlist = new PlaylistPlayer(new EnginePlaylistAudio(this));
         _playlist.StateChanged += s => _windowHost.EmitBridgeEvent("playlistState", s);
@@ -385,6 +390,7 @@ public sealed class WebBridgeHandler
 
     public void Shutdown()
     {
+        _elevatedWatcher.Dispose();
         _playlistTicker.Dispose();
         _remoteDeviceTicker.Dispose();
         lock (_pttLock)
@@ -2886,6 +2892,22 @@ public sealed class WebBridgeHandler
         {
             // Never let a background timer callback crash the process.
         }
+    }
+
+    private void OnElevatedForegroundDetected(string processName)
+    {
+        // The window in front is elevated and we are not, so hotkeys do not reach us there.
+        // The overlay is the only thing the player can see in a game; the app toast waits for the window.
+        var s = CurrentSettings;
+        if (s.HotkeyOverlayEnabled)
+        {
+            NotifyHotkeyFeedback(
+                "该窗口以管理员运行，SideMic 热键可能失效",
+                "This window runs as admin; SideMic hotkeys may not work",
+                null,
+                "warning");
+        }
+        _windowHost.EmitBridgeEvent("elevatedForeground", new { name = processName });
     }
 
     private void NotifyHotkeyFeedback(string zhText, string enText, MonitorCue? cue, string accent = "accent")

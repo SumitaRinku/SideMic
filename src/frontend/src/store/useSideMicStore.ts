@@ -372,6 +372,18 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
     bridge.on<RemoteDevicesState>('remoteDevices', (remoteDevices) => set({ remoteDevices }))
     bridge.on<NeuralPackState[]>('neuralTtsState', (neuralPacks) => set({ neuralPacks }))
     bridge.on<CustomTtsState>('customTtsState', (state) => get().setCustomTts(state))
+    bridge.on<{ name: string }>('elevatedForeground', (e) => {
+      // Fired while an elevated game is in front, where this window is out of sight; show the offer once the user is back.
+      const offer = () => {
+        const t = tFor(get().settings.language)
+        get().showToast(t.elevatedGameToast(e.name), {
+          label: t.restartAsAdmin,
+          onAction: () => void guard(get, () => api.restartAsAdmin(), false),
+        })
+      }
+      if (document.hasFocus()) offer()
+      else window.addEventListener('focus', offer, { once: true })
+    })
     bridge.on<{ active: boolean }>('pttState', (payload) => set({ pttActive: Boolean(payload?.active) }))
     bridge.on('ttsFocus', () => {
       set((s) => ({ ttsFocusTick: s.ttsFocusTick + 1 }))
