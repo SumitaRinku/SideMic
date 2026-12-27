@@ -43,6 +43,8 @@ public class BrowserAudioTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void AudioEngine_BrowserAudioMixesIntoVirtualBus_WithoutLeakingToMonitorBus()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();
@@ -75,6 +77,8 @@ public class BrowserAudioTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void AudioEngine_BrowserAudioMutedWhenMixDisabled()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();
@@ -111,6 +115,8 @@ public class BrowserAudioTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void AudioEngine_BrowserAudioAppliesMusicLimiter()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();
