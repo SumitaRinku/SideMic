@@ -60,6 +60,7 @@ export interface AppSettings {
   micPushToTalkHotkey: string
   micPushToTalkReleaseMs: number
   micPushToTalkCueEnabled: boolean
+  aiNoiseSuppressionEnabled: boolean
   noiseGateEnabled: boolean
   noiseGateThresholdDb: number
   virtualOutputVolume: number

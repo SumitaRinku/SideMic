@@ -51,6 +51,9 @@ public sealed class AppSettings
     public int MicPushToTalkReleaseMs { get; set; } = 200;
     public bool MicPushToTalkCueEnabled { get; set; } = true;
 
+    /// <summary>RNNoise-based AI noise suppression on the microphone. Off by default: adds ~10 ms and some CPU.</summary>
+    public bool AiNoiseSuppressionEnabled { get; set; } = false;
+
     public bool NoiseGateEnabled { get; set; } = true;
     public float NoiseGateThresholdDb { get; set; } = -45f;
 

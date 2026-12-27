@@ -12,6 +12,7 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
     private readonly object _lifecycleLock = new();
     private readonly AdaptiveRingBuffer _ring = new(TargetRate, capacityMs: 320, targetMs: 42, primeMs: 28);
     private readonly NoiseGateProcessor _noiseGate = new(TargetRate, TargetChannels);
+    private readonly RnnoiseSuppressor _suppressor = new(TargetChannels);
     private readonly float[] _captureReadBuf = new float[8192];
 
     private WasapiCapture? _capture;
@@ -40,6 +41,16 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
         get => _noiseGate.ThresholdDb;
         set => _noiseGate.ThresholdDb = value;
     }
+
+    /// <summary>AI noise suppression (RNNoise), applied to the raw mic signal before gain and the noise gate.</summary>
+    public bool AiNoiseSuppressionEnabled
+    {
+        get => _suppressor.Enabled;
+        set => _suppressor.Enabled = value;
+    }
+
+    /// <summary>False if the RNNoise native library could not be loaded; suppression is then bypassed.</summary>
+    public bool AiNoiseSuppressionAvailable => _suppressor.Available;
 
     public float Peak => Volatile.Read(ref _peak);
     public float Rms => Volatile.Read(ref _rms);
@@ -144,6 +155,7 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
         }
 
         var span = buffer.AsSpan(offset, count);
+        _suppressor.Process(span);
         float gain = AudioMath.DbToLinear(Math.Clamp(GainDb, -24f, 18f));
         float targetMute = Muted ? 0f : 1f;
         float step = 1f / (TargetRate * 0.010f);
@@ -188,6 +200,7 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
             if (_disposed) return;
             _disposed = true;
             StopCaptureLocked();
+            _suppressor.Dispose();
         }
     }
 }

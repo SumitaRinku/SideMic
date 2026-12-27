@@ -151,6 +151,7 @@ const defaultSettings: AppSettings = {
   micPushToTalkHotkey: '',
   micPushToTalkReleaseMs: 200,
   micPushToTalkCueEnabled: true,
+  aiNoiseSuppressionEnabled: false,
   noiseGateEnabled: true,
   noiseGateThresholdDb: -45,
   virtualOutputVolume: 1.0,

@@ -46,7 +46,7 @@ SideMic 将音频隔离与虚拟路由收拢为一个独立桌面应用，仅混
 
 - **独立三路推子**：麦克风、音效、网页三路通道各自提供音量调节与静音开关。
 - **按进程捕获网页音频**：内置浏览器仅捕获自身进程的音频输出（Windows 11 Build 20348 及以上），避免误收系统通知或其他应用声音。
-- **麦克风链路与避让**：提供噪声门与 `-18` 至 `+18 dB` 增益调节；开启人声避让后，说话期间自动压低音效输出电平。
+- **麦克风链路与避让**：提供可选的 AI 降噪（基于 RNNoise，默认关闭）、噪声门与 `-18` 至 `+18 dB` 增益调节；开启人声避让后，说话期间自动压低音效输出电平。
 - **独立耳机监听**：本地监听默认仅输出音效，不回传麦克风自身声音以消除回声（也可在麦克风选项里按需开启返听）；支持开启「跟随发送音量」，直接以对方视角校准输出响度。
 
 ### 触发控制与局域网遥控
@@ -182,7 +182,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 
 问题反馈与功能建议请提交至 [GitHub Issues](https://github.com/SumitaRinku/SideMic/issues)。
 
-音频处理基于 [NAudio](https://github.com/naudio/NAudio) 与 [SoundTouch.Net](https://www.nuget.org/packages/SoundTouch.Net)，安装与增量更新由 [Velopack](https://velopack.io) 提供支持，界面图标来自 [Lucide](https://lucide.dev)。[VB-Audio Virtual Cable](https://vb-audio.com/Cable/) 为第三方独立软件，适用其自身的许可协议。
+音频处理基于 [NAudio](https://github.com/naudio/NAudio)、[RNNoise](https://github.com/xiph/rnnoise)（BSD-3-Clause，麦克风 AI 降噪）与 [SoundTouch.Net](https://www.nuget.org/packages/SoundTouch.Net)，安装与增量更新由 [Velopack](https://velopack.io) 提供支持，界面图标来自 [Lucide](https://lucide.dev)。[VB-Audio Virtual Cable](https://vb-audio.com/Cable/) 为第三方独立软件，适用其自身的许可协议。
 
 > **关于 VB-CABLE**：SideMic 使用的虚拟声卡 VB-CABLE 由 VB-Audio 开发，官网 [www.vb-cable.com](https://www.vb-cable.com)。VB-CABLE 是捐赠软件，如果它对你有用，欢迎[捐赠支持 VB-Audio](https://vb-audio.com/Services/licensing.htm)。
 > *VB-CABLE is a donationware, all participations are welcome.*
