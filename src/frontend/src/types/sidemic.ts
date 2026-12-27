@@ -128,6 +128,9 @@ export interface AppSettings {
   ttsBarOpen: boolean
   ttsRecent: string[]
   ttsRoles: TtsRole[]
+  /** Saved sound setups; changed only through the scenes.* calls, never by settings.update. */
+  scenes: SceneProfile[]
+  activeSceneId: string
   ttsActiveRoleId: string
   ttsNeuralKeepAliveMin: number
   ttsGsvUrl: string
@@ -428,6 +431,14 @@ export interface CustomImportState {
 export interface CustomTtsState {
   models: CustomModelInfo[]
   import: CustomImportState
+}
+
+export interface SceneProfile {
+  id: string
+  name: string
+  hotkey: string
+  /** AppSettings property name to its saved value (key casing as stored). */
+  values: Record<string, unknown>
 }
 
 export interface TtsRole {

@@ -34,6 +34,12 @@ function globalHotkeyEntries(settings: AppSettings, t: HotkeyLabels): Array<[Glo
   ]
 }
 
+function sceneConflict(hotkey: string, exceptSceneId: string | null, settings: AppSettings): string | null {
+  return (
+    settings.scenes.find((s) => s.id !== exceptSceneId && s.hotkey && s.hotkey.toLowerCase() === hotkey)?.name ?? null
+  )
+}
+
 export function isMouseHotkey(hotkey: string | undefined): boolean {
   const trimmed = (hotkey ?? '').trim()
   if (!trimmed) return false
@@ -67,6 +73,9 @@ export function findClipHotkeyConflict(
   const cat = categories.find((c) => (c.hotkey ?? '').toLowerCase() === lower)
   if (cat) return cat.name
 
+  const scene = sceneConflict(lower, null, settings)
+  if (scene) return scene
+
   return globalHotkeyEntries(settings, t).find(([, key]) => key.toLowerCase() === lower)?.[2] ?? null
 }
 
@@ -86,6 +95,9 @@ export function findCategoryHotkeyConflict(
 
   const other = categories.find((c) => c.id !== categoryId && (c.hotkey ?? '').toLowerCase() === lower)
   if (other) return other.name
+
+  const scene = sceneConflict(lower, null, settings)
+  if (scene) return scene
 
   return globalHotkeyEntries(settings, t).find(([, key]) => key.toLowerCase() === lower)?.[2] ?? null
 }
@@ -111,5 +123,28 @@ export function findGlobalHotkeyConflict(
   const clip = clips.find((c) => c.hotkey.toLowerCase() === lower)
   if (clip) return clip.name
 
-  return null
+  return sceneConflict(lower, null, settings)
+}
+
+export function findSceneHotkeyConflict(
+  hotkey: string,
+  sceneId: string,
+  settings: AppSettings,
+  clips: SoundClip[],
+  categories: Category[],
+  t: HotkeyLabels,
+): string | null {
+  const lower = hotkey.trim().toLowerCase()
+  if (!lower) return null
+
+  const other = sceneConflict(lower, sceneId, settings)
+  if (other) return other
+
+  const clip = clips.find((c) => c.hotkey.toLowerCase() === lower)
+  if (clip) return clip.name
+
+  const cat = categories.find((c) => (c.hotkey ?? '').toLowerCase() === lower)
+  if (cat) return cat.name
+
+  return globalHotkeyEntries(settings, t).find(([, key]) => key.toLowerCase() === lower)?.[2] ?? null
 }

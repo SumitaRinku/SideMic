@@ -261,6 +261,11 @@ public sealed class WebBridgeHandler
             return true;
         }
 
+        foreach (var scene in settings.Scenes)
+        {
+            if (GlobalHotkeyService.IsMouseHotkey(scene.Hotkey)) return true;
+        }
+
         foreach (var clip in library.Clips)
         {
             if (GlobalHotkeyService.IsMouseHotkey(clip.Hotkey)) return true;
@@ -347,6 +352,42 @@ public sealed class WebBridgeHandler
             lock (_stateLock) snapshot = _settings;
             _configStore.SaveSettings(snapshot);
         }, null, 250, Timeout.Infinite);
+    }
+
+    /// <summary>The scene id to keep as "active": it must still exist and still match the current settings.</summary>
+    internal static string ResolveActiveSceneId(AppSettings settings)
+    {
+        if (string.IsNullOrEmpty(settings.ActiveSceneId)) return string.Empty;
+        var scene = settings.Scenes.FirstOrDefault(x => x.Id == settings.ActiveSceneId);
+        return scene is not null && SceneProfiles.Matches(scene, settings) ? scene.Id : string.Empty;
+    }
+
+    /// <summary>Switches every setting a scene stores in one step. Returns the scene id.</summary>
+    private string ApplyScene(string id)
+    {
+        AppSettings next = MutateSettings(st =>
+        {
+            var scene = st.Scenes.FirstOrDefault(x => x.Id == id)
+                ?? throw new KeyNotFoundException(BackendText.L("找不到这个场景。", "Scene not found."));
+            SceneProfiles.Apply(scene, st);
+            st.ActiveSceneId = scene.Id;
+        });
+        _audioEngine.ApplySettings(next);
+        return id;
+    }
+
+    /// <summary>For hotkeys: a scene that was deleted meanwhile is ignored instead of raising an error.</summary>
+    private bool TryApplyScene(string id)
+    {
+        try
+        {
+            ApplyScene(id);
+            return true;
+        }
+        catch (KeyNotFoundException)
+        {
+            return false;
+        }
     }
 
     public void ToggleMicMute()
@@ -1161,6 +1202,75 @@ public sealed class WebBridgeHandler
                     st.TtsActiveRoleId = role.Id;
                 });
                 return next.TtsActiveRoleId;
+            }
+
+            case "scenes.save":
+            {
+                string? id = GetOptionalString(p, "id");
+                string? name = SceneProfiles.CleanName(GetOptionalString(p, "name"));
+                string savedId = string.Empty;
+                MutateSettings(st =>
+                {
+                    var values = SceneProfiles.Capture(st);
+                    var existing = string.IsNullOrEmpty(id) ? null : st.Scenes.FirstOrDefault(x => x.Id == id);
+                    if (existing is not null)
+                    {
+                        // Overwrites the stored values only; name and hotkey stay.
+                        savedId = existing.Id;
+                        st.Scenes = [.. st.Scenes.Select(x => x.Id == existing.Id
+                            ? new SceneProfile { Id = x.Id, Name = x.Name, Hotkey = x.Hotkey, Values = values }
+                            : x)];
+                    }
+                    else
+                    {
+                        if (name is null) throw new ArgumentException(BackendText.L("请输入场景名称。", "Enter a scene name."));
+                        if (st.Scenes.Length >= SceneProfiles.MaxScenes)
+                            throw new InvalidOperationException(BackendText.L($"最多保存 {SceneProfiles.MaxScenes} 个场景。", $"At most {SceneProfiles.MaxScenes} scenes can be saved."));
+                        var scene = new SceneProfile { Name = name, Values = values };
+                        savedId = scene.Id;
+                        st.Scenes = [.. st.Scenes, scene];
+                    }
+                    st.ActiveSceneId = savedId;
+                });
+                return savedId;
+            }
+
+            case "scenes.apply":
+                return ApplyScene(GetRequiredString(p, "id"));
+
+            case "scenes.update":
+            {
+                string id = GetRequiredString(p, "id");
+                bool hasName = p?.TryGetProperty("name", out _) == true;
+                bool hasHotkey = p?.TryGetProperty("hotkey", out _) == true;
+                string? name = SceneProfiles.CleanName(GetOptionalString(p, "name"));
+                string hotkey = (GetOptionalString(p, "hotkey") ?? string.Empty).Trim();
+                if (hasName && name is null) throw new ArgumentException(BackendText.L("请输入场景名称。", "Enter a scene name."));
+                MutateSettings(st =>
+                {
+                    if (!st.Scenes.Any(x => x.Id == id)) throw new KeyNotFoundException(BackendText.L("找不到这个场景。", "Scene not found."));
+                    st.Scenes = [.. st.Scenes.Select(x => x.Id != id ? x : new SceneProfile
+                    {
+                        Id = x.Id,
+                        Name = hasName ? name! : x.Name,
+                        Hotkey = hasHotkey ? hotkey : x.Hotkey,
+                        Values = x.Values
+                    })];
+                });
+                SyncMouseHotkeyCapture();
+                return true;
+            }
+
+            case "scenes.delete":
+            {
+                string id = GetRequiredString(p, "id");
+                MutateSettings(st =>
+                {
+                    st.Scenes = [.. st.Scenes.Where(x => x.Id != id)];
+                    if (st.ActiveSceneId == id) st.ActiveSceneId = string.Empty;
+                });
+                SyncMouseHotkeyCapture();
+                return true;
             }
 
             case "tts.openSystemVoices":
@@ -2194,6 +2304,9 @@ public sealed class WebBridgeHandler
                     incoming.RemoteDevices = _settings.RemoteDevices;
                     incoming.RemoteBlockNewDevices = _settings.RemoteBlockNewDevices;
                         incoming.TtsRecent = _settings.TtsRecent;
+                    incoming.Scenes = _settings.Scenes;
+                    incoming.ActiveSceneId = _settings.ActiveSceneId;
+                    incoming.ActiveSceneId = ResolveActiveSceneId(incoming);
                     remoteChanged = _settings.RemoteEnabled != incoming.RemoteEnabled || _settings.RemotePort != incoming.RemotePort;
                     _settings = incoming;
                 }
@@ -2671,6 +2784,16 @@ public sealed class WebBridgeHandler
         if (string.Equals(settings.PreviousCategoryHotkey, combo, StringComparison.OrdinalIgnoreCase))
         {
             StepCategory(-1);
+            return;
+        }
+        var sceneHit = settings.Scenes.FirstOrDefault(sc =>
+            !string.IsNullOrEmpty(sc.Hotkey) && string.Equals(sc.Hotkey, combo, StringComparison.OrdinalIgnoreCase));
+        if (sceneHit is not null)
+        {
+            if (TryApplyScene(sceneHit.Id))
+            {
+                NotifyHotkeyFeedback($"场景：{sceneHit.Name}", $"Scene: {sceneHit.Name}", MonitorCue.PageSwitch, "accent");
+            }
             return;
         }
         if (categoryHit is not null)

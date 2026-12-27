@@ -17,6 +17,7 @@ import {
   Shield,
   Smartphone,
   Sun,
+  Layers,
   Tag,
 } from 'lucide-react'
 import { api } from '../api/bridge'
@@ -30,6 +31,7 @@ import { HotkeyInput } from './HotkeyInput'
 import { LibrarySettings } from './LibrarySettings'
 import { RemoteSettings } from './RemoteSettings'
 import { TtsSettings } from './TtsSettings'
+import { SceneSettings } from './SceneSettings'
 import { openExternal } from '../lib/openExternal'
 import { nearestTextScale, TEXT_SCALES } from '../lib/textScale'
 import { VbCableCredit } from './DevicePieces'
@@ -92,6 +94,7 @@ export function SettingsModal() {
     { id: 'library', label: t.library, icon: Library },
     { id: 'hotkeys', label: t.hotkeys, icon: Keyboard },
     { id: 'audio', label: t.audio, icon: AudioLines },
+    { id: 'scenes', label: t.scenes, icon: Layers },
     { id: 'tts', label: t.tts, icon: MessageSquareText },
     { id: 'remote', label: t.remote, icon: Smartphone },
     { id: 'about', label: t.aboutUpdates, icon: Info },
@@ -246,6 +249,7 @@ export function SettingsModal() {
           </>
         )}
         {page === 'library' && <LibrarySettings />}
+        {page === 'scenes' && <SceneSettings />}
         {page === 'hotkeys' && (
           <>
             <Section title={t.hotkeys}>

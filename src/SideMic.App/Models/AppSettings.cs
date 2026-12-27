@@ -91,6 +91,14 @@ public sealed class AppSettings
     public bool MusicLimiterEnabled { get; set; } = true;
     public float MusicLimiterCeilingDb { get; set; } = -1.5f;
 
+    /// <summary>
+    /// Saved sound setups (see <see cref="SceneProfile"/>). Owned by the native side: the page changes them
+    /// through the scenes.* calls, and settings.update keeps this copy. Replaced as a whole, never edited.
+    /// </summary>
+    public SceneProfile[] Scenes { get; set; } = [];
+    /// <summary>The scene last applied; cleared as soon as a setting it stores is changed by hand.</summary>
+    public string ActiveSceneId { get; set; } = string.Empty;
+
     public string StopAllHotkey { get; set; } = "Ctrl+Shift+S";
     public string ToggleMicMuteHotkey { get; set; } = string.Empty;
     public string ToggleSoundboardMuteHotkey { get; set; } = string.Empty;
