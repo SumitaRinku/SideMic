@@ -41,7 +41,7 @@ public sealed class ElevatedForegroundWatcher : IDisposable
     private readonly HashSet<string> _reported = new(StringComparer.OrdinalIgnoreCase);
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private readonly Func<bool> _isSelfElevated;
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private int _busy;
 
     /// <summary>Raised with the process name (no extension) the first time it is seen in front while elevated.</summary>
@@ -55,7 +55,7 @@ public sealed class ElevatedForegroundWatcher : IDisposable
     public void Start()
     {
         if (_timer is not null) return;
-        _timer = new Timer(_ => Poll(), null, 2000, 1500);
+        _timer = new System.Threading.Timer(_ => Poll(), null, 2000, 1500);
     }
 
     internal static bool ShouldReport(string processName, bool alreadyReported) =>
