@@ -185,6 +185,13 @@ export const api = {
   updateSettings: (settings: AppSettings) =>
     bridge.call<AppSettings>('settings.update', { settings }),
 
+  /** Saves the current sound settings as a new scene, or over the scene `id`. Resolves to the scene id. */
+  saveScene: (name: string, id?: string) => bridge.call<string>('scenes.save', { name, id }),
+  applyScene: (id: string) => bridge.call<string>('scenes.apply', { id }),
+  updateScene: (id: string, change: { name?: string; hotkey?: string }) =>
+    bridge.call<boolean>('scenes.update', { id, ...change }),
+  deleteScene: (id: string) => bridge.call<boolean>('scenes.delete', { id }),
+
   startHotkeyRecord: () => bridge.call<boolean>('hotkeys.startRecord'),
   cancelHotkeyRecord: () => bridge.call<boolean>('hotkeys.cancelRecord'),
 

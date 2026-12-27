@@ -25,7 +25,7 @@ import type {
   CustomTtsState,
 } from '../types/sidemic'
 
-export type SettingsPage = 'general' | 'library' | 'hotkeys' | 'audio' | 'tts' | 'remote' | 'about'
+export type SettingsPage = 'general' | 'library' | 'hotkeys' | 'audio' | 'tts' | 'scenes' | 'remote' | 'about'
 
 interface SideMicStore {
   initialized: boolean
@@ -217,6 +217,8 @@ const defaultSettings: AppSettings = {
   ttsBarOpen: false,
   ttsRecent: [],
   ttsRoles: [],
+  scenes: [],
+  activeSceneId: '',
   ttsActiveRoleId: '',
   ttsNeuralKeepAliveMin: 5,
   ttsGsvUrl: 'http://127.0.0.1:9880',

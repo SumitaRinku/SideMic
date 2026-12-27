@@ -28,6 +28,7 @@ import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
 import type { TransitionMode } from '../types/sidemic'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
+import { SceneBar } from './SceneBar'
 import { HelpTip } from './HelpTip'
 import { HotkeyInput } from './HotkeyInput'
 import { Popover } from './Popover'
@@ -754,6 +755,7 @@ export function MixerDock() {
         </button>
       </div>
 
+      <SceneBar />
       <MixerChannels />
     </footer>
   )
