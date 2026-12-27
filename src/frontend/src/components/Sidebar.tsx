@@ -250,7 +250,7 @@ export function Sidebar() {
   return (
     <aside className="w-[188px] lg:w-[220px] shrink-0 border-r border-subtle bg-surface flex flex-col select-none">
       <div className="p-3 space-y-2">
-        <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary w-full h-8">
+        <button type="button" onClick={() => void importClipsDialog()} title={`${t.importAudio} (Ctrl+O)`} className="btn btn-primary w-full h-8">
           <Plus className="w-4 h-4 shrink-0" />
           <span className="truncate">{t.importAudio}</span>
         </button>
@@ -451,7 +451,7 @@ ${t.renameHint}`}
             </span>
           )}
         </button>
-        <button type="button" onClick={() => setShowSettingsModal(true)} className={navItem(false)}>
+        <button type="button" onClick={() => setShowSettingsModal(true)} title={`${t.settings} (Ctrl+,)`} className={navItem(false)}>
           <span className="flex items-center gap-2.5 min-w-0">
             <Settings className="w-4 h-4 text-muted shrink-0" />
             <span className="truncate">{t.settings}</span>

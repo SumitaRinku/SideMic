@@ -71,6 +71,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Ctrl+O imports audio and Ctrl+, opens settings, unless a dialog is already in front.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented) return
+      const st = useSideMicStore.getState()
+      if (st.showRoutingModal || st.showSettingsModal || st.showMusicModal || st.showCloseModal || st.showOnboardingWizard || st.editingClipId) return
+      if (e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        void st.importClipsDialog()
+      } else if (e.key === ',') {
+        e.preventDefault()
+        st.setShowSettingsModal(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // A drag can be cancelled with Esc or end outside the window without ever firing dragleave on
   // the root, which would leave the overlay stuck on screen.
   useEffect(() => {

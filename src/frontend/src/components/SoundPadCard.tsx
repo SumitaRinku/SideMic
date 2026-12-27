@@ -475,7 +475,8 @@ function SoundPadCardImpl({
         )}
 
         <div className="flex items-center gap-3 shrink-0">
-          {meta}
+          {/* Fixed width, so every row's waveform starts and ends in the same place. */}
+          <span className="w-[150px] flex justify-end">{meta}</span>
           <span className="w-[110px] flex justify-end">
             {clip.hotkey && <span className="keycap truncate max-w-[110px]">{clip.hotkey}</span>}
           </span>
