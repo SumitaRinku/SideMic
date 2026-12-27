@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app": the uploaded zip holds SideMic.exe and SideMic.dll from `dotnet publish`. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="SideMic.exe">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="SideMic.dll">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
