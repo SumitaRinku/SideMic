@@ -85,6 +85,8 @@ public class HardeningTests : IDisposable
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void AudioEngineAndMicProvider_SurfaceMissingDeviceErrorSafely()
     {
         using var devices = new AudioDeviceService();

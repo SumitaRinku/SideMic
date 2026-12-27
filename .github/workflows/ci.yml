@@ -31,7 +31,7 @@ jobs:
       - name: Build app
         run: dotnet build SideMic.sln -c Release
 
-      # Some tests open real audio endpoints, which hosted runners don't have; report, don't block.
-      - name: Test
-        continue-on-error: true
-        run: dotnet test SideMic.sln -c Release --no-build
+      # Tests tagged Category=AudioHardware need real audio endpoints, which hosted
+      # runners lack; they stay runnable locally (`dotnet test`). Everything else must pass.
+      - name: Test (logic-only)
+        run: dotnet test SideMic.sln -c Release --no-build --filter "Category!=AudioHardware"

@@ -43,6 +43,8 @@ public class AudioEnginePlaybackTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public async Task ConcurrentPlayClip_WhenSupersededDuringDecode_DiscardsOlderVoice()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();
@@ -85,6 +87,8 @@ public class AudioEnginePlaybackTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public async Task StopAll_CancelsInFlightDecodeAndClearsPausedVoices()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();
@@ -127,6 +131,8 @@ public class AudioEnginePlaybackTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void NoTransition_SpeechNeitherFadesInNorCutsOtherSounds()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine(); // fade in + out, 1.5 s
@@ -162,6 +168,8 @@ public class AudioEnginePlaybackTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void RapidTripleCrossfade_LeavesOnlyNewestNonFading()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();
@@ -215,6 +223,8 @@ public class AudioEnginePlaybackTests
     }
 
     [Fact]
+
+    [Trait("Category", "AudioHardware")]
     public void StopAllImmediate_ClearsActiveVoicesImmediately()
     {
         var (engine, devices, tempDir) = CreateHeadlessEngine();

@@ -267,6 +267,18 @@ function applyAppearanceToDom(theme: 'dark' | 'light', language?: LanguageCode, 
 }
 
 /** Skips the call outside the native host and turns failures into a toast. */
+// The sort order is remembered between launches, so it doesn't snap back to "recent" every time.
+const SORT_MODE_KEY = 'sidemic.sortMode'
+const SORT_MODES: SortMode[] = ['manual', 'recent', 'name', 'plays', 'duration']
+function loadSortMode(): SortMode {
+  try {
+    const v = localStorage.getItem(SORT_MODE_KEY) as SortMode | null
+    return v && SORT_MODES.includes(v) ? v : 'recent'
+  } catch {
+    return 'recent'
+  }
+}
+
 async function guard<T>(get: () => SideMicStore, fn: () => Promise<T>, fallback: T): Promise<T> {
   if (!bridge.isNativeHost) return fallback
   try {
@@ -299,7 +311,7 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
   overlayCount: 0,
   selectedFilter: 'all',
   searchQuery: '',
-  sortMode: 'recent',
+  sortMode: loadSortMode(),
   editingClipId: null,
   showRoutingModal: false,
   showSettingsModal: false,
@@ -530,7 +542,14 @@ export const useSideMicStore = create<SideMicStore>((set, get) => ({
     }
   },
   setSearchQuery: (searchQuery) => set({ searchQuery }),
-  setSortMode: (sortMode) => set({ sortMode }),
+  setSortMode: (sortMode) => {
+    set({ sortMode })
+    try {
+      localStorage.setItem(SORT_MODE_KEY, sortMode)
+    } catch {
+      /* storage unavailable: the choice just lasts for this session */
+    }
+  },
   setEditingClipId: (editingClipId) => set({ editingClipId }),
   setShowRoutingModal: (showRoutingModal) => set({ showRoutingModal }),
   setShowSettingsModal: (showSettingsModal) => set({ showSettingsModal }),
