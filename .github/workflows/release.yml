@@ -18,6 +18,9 @@ jobs:
     runs-on: windows-latest
     env:
       VPK_VERSION: 1.2.161
+      # Code signing via SignPath Foundation is opt-in: it only runs once the repository variable
+      # SIGNPATH_ORGANIZATION_ID is set (plus the SIGNPATH_API_TOKEN secret). See docs/code-signing.md.
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
     steps:
       - uses: actions/checkout@v7
 
@@ -55,6 +58,32 @@ jobs:
           dotnet publish src/SideMic.App/SideMic.App.csproj -c Release -r win-x64 --self-contained true
           -p:Version=${{ env.VERSION }} -p:DebugType=None -p:DebugSymbols=false -o publish
 
+      - name: Upload unsigned app binaries
+        id: upload-unsigned-app
+        if: ${{ env.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: publish/SideMic.*
+
+      - name: Sign app binaries (SignPath)
+        if: ${{ env.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: SideMic
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.upload-unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-app
+
+      - name: Replace app binaries with signed ones
+        if: ${{ env.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: Copy-Item signed-app/* publish/ -Force
+
       - name: Install vpk
         run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
 
@@ -68,6 +97,32 @@ jobs:
           vpk pack --packId SideMic --packVersion ${{ env.VERSION }} --packDir publish
           --mainExe SideMic.exe --packTitle SideMic --packAuthors SideMic
           --icon src/SideMic.App/Assets/SideMic.ico --framework webview2
+
+      - name: Upload unsigned installer
+        id: upload-unsigned-setup
+        if: ${{ env.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup
+          path: Releases/SideMic-win-Setup.exe
+
+      - name: Sign installer (SignPath)
+        if: ${{ env.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: SideMic
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-unsigned-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Replace installer with signed one
+        if: ${{ env.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: Copy-Item signed-setup/SideMic-win-Setup.exe Releases/ -Force
 
       - name: Publish GitHub release
         run: >
