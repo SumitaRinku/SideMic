@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 常见问题（README）
+    url: https://github.com/SumitaRinku/SideMic#常见问题
+    about: 「对方听不到音效」「人声过小」「网页声音未发送」等问题请先查看常见问题。
+  - name: VB-CABLE 官方站点
+    url: https://vb-audio.com/Cable/
+    about: 虚拟声卡本身的安装或驱动问题请参考 VB-Audio 官方说明。
