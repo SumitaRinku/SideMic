@@ -38,6 +38,8 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />
+    <!-- RNNoise (BSD-3-Clause) native library for mic AI noise suppression; we call it through our own P/Invoke. -->
+    <PackageReference Include="Rnnoise" Version="0.0.0-ci.7" />
     <PackageReference Include="SoundTouch.Net" Version="2.3.2" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>

@@ -202,6 +202,7 @@ public sealed class AudioEngine : IDisposable
                                !string.Equals(settings.PhysicalMicId, settings.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase);
         _micProvider.Muted = IsMicEffectivelyMuted(settings, _pttActive);
         _micProvider.GainDb = settings.MicGainDb;
+        _micProvider.AiNoiseSuppressionEnabled = settings.AiNoiseSuppressionEnabled;
         _micProvider.NoiseGateEnabled = settings.NoiseGateEnabled;
         _micProvider.NoiseGateThresholdDb = settings.NoiseGateThresholdDb;
         _musicProcessor.Configure(settings);

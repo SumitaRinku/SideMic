@@ -337,6 +337,12 @@ const MixerChannels = memo(function MixerChannels() {
                       </OptionRow>
                     </>
                   )}
+                  <OptionRow label={t.aiNoiseSuppression}>
+                    <Toggle
+                      checked={s.aiNoiseSuppressionEnabled}
+                      onChange={(aiNoiseSuppressionEnabled) => void updateSettings({ aiNoiseSuppressionEnabled }, true)}
+                    />
+                  </OptionRow>
                   <OptionRow label={t.noiseGate}>
                     <Toggle
                       checked={s.noiseGateEnabled}

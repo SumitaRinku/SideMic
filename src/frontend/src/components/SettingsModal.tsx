@@ -438,6 +438,12 @@ export function SettingsModal() {
                   {t.configure}
                 </button>
               </Row>
+              <Row label={t.aiNoiseSuppressionLabel} help={t.aiNoiseSuppressionHelp}>
+                <Toggle
+                  checked={settings.aiNoiseSuppressionEnabled}
+                  onChange={(aiNoiseSuppressionEnabled) => void updateSettings({ aiNoiseSuppressionEnabled }, true)}
+                />
+              </Row>
               <Row label={t.noiseGateEnabledLabel}>
                 <Toggle
                   checked={settings.noiseGateEnabled}
