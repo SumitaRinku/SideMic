@@ -1,5 +1,6 @@
 import type {
   ActiveVoiceState,
+  AppAudioProgram,
   AppSettings,
   AudioEngineStatus,
   BrowserState,
@@ -133,6 +134,7 @@ export const api = {
   listDevices: () => bridge.call<DeviceInventory>('devices.list'),
   fixDeviceHealth: (deviceId: string) =>
     bridge.call<{ fixedOk: boolean; devices: DeviceInventory }>('devices.fixHealth', { deviceId }),
+  listAppAudio: () => bridge.call<AppAudioProgram[]>('appAudio.list'),
   openSoundSettings: () => bridge.call<boolean>('devices.openSoundSettings'),
   verifyLoopback: (renderDeviceId?: string | null, captureDeviceId?: string | null) =>
     bridge.call<LoopbackTestResult>('devices.verifyLoopback', { renderDeviceId, captureDeviceId }),

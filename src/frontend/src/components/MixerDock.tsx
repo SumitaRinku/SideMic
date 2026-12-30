@@ -1,11 +1,15 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  AppWindow,
+  Check,
   Globe,
   Headphones,
   HeadphoneOff,
   Link2,
   Mic,
   MicOff,
+  MonitorSpeaker,
+  TriangleAlert,
   ListMusic,
   Pause,
   Play,
@@ -20,13 +24,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { api } from '../api/bridge'
+import { api, bridge } from '../api/bridge'
 import { useT } from '../i18n/translations'
 import { callSafe } from '../lib/bridgeCall'
 import { formatClock, formatSec } from '../lib/format'
 import { findGlobalHotkeyConflict } from '../lib/hotkeyConflicts'
 import { useSideMicStore } from '../store/useSideMicStore'
-import type { TransitionMode } from '../types/sidemic'
+import type { AppAudioProgram, TransitionMode } from '../types/sidemic'
 import { NowPlayingWaveform } from './NowPlayingWaveform'
 import { HelpTip } from './HelpTip'
 import { HotkeyInput } from './HotkeyInput'
@@ -34,7 +38,7 @@ import { Popover } from './Popover'
 import { PrecisionSlider } from './PrecisionSlider'
 import { NEUTRAL_COLOR } from '../lib/colors'
 import { StudioSlider } from './StudioSlider'
-import { Toggle } from './ui'
+import { StatusNote, Toggle } from './ui'
 import { VuMeterCanvas, type MeterChannel } from './VuMeterCanvas'
 
 const TRANSITION_MODES: TransitionMode[] = ['None', 'FadeIn', 'FadeOut', 'FadeInOut']
@@ -178,6 +182,119 @@ function Channel({
   )
 }
 
+/** Source switch and program list; refreshes while open so programs that just started show up. */
+function AppAudioPanel() {
+  const s = useSideMicStore((st) => st.settings)
+  const error = useSideMicStore((st) => st.audioStatus.appAudioError)
+  const updateSettings = useSideMicStore((st) => st.updateSettings)
+  const t = useT(s.language)
+  const [programs, setPrograms] = useState<AppAudioProgram[] | null>(null)
+  const byApps = s.appAudioMode === 'Apps'
+
+  useEffect(() => {
+    if (!byApps) return
+    let alive = true
+    const load = async () => {
+      if (!bridge.isNativeHost) {
+        if (import.meta.env.MODE !== 'production') setPrograms((await import('../dev/mockState')).mockPrograms)
+        return
+      }
+      try {
+        const list = await api.listAppAudio()
+        if (alive) setPrograms(list)
+      } catch {
+        if (alive) setPrograms((prev) => prev ?? [])
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 2000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [byApps])
+
+  const isChosen = (exe: string) => s.appAudioApps.some((a) => a.toLowerCase() === exe.toLowerCase())
+  const toggleApp = (exe: string) => {
+    const appAudioApps = isChosen(exe)
+      ? s.appAudioApps.filter((a) => a.toLowerCase() !== exe.toLowerCase())
+      : [...s.appAudioApps, exe]
+    // Choosing the first program is what sets this channel up, so it starts sending right away.
+    const first = s.appAudioApps.length === 0
+    void updateSettings(first ? { appAudioApps, appAudioEnabled: true } : { appAudioApps }, true)
+  }
+
+  return (
+    <>
+      <div className="section-label mb-1">{t.appAudioOptions}</div>
+      <OptionRow label={t.appAudioSend}>
+        <Toggle checked={s.appAudioEnabled} onChange={(appAudioEnabled) => void updateSettings({ appAudioEnabled }, true)} />
+      </OptionRow>
+      <OptionRow label={<>{t.appAudioSource}<HelpTip>{t.appAudioHelp}</HelpTip></>}>
+        <div className="seg">
+          {(['Apps', 'System'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              data-active={s.appAudioMode === mode}
+              onClick={() => void updateSettings({ appAudioMode: mode }, true)}
+              className="seg-item whitespace-nowrap"
+            >
+              {mode === 'Apps' ? t.appAudioModeApps : t.appAudioModeSystem}
+            </button>
+          ))}
+        </div>
+      </OptionRow>
+      {error && (
+        <div className="py-1">
+          <StatusNote tone="error">{error}</StatusNote>
+        </div>
+      )}
+      {byApps && (
+        <div className="mt-1.5 -mx-1 max-h-[264px] overflow-y-auto" role="group" aria-label={t.appAudioPick}>
+          {programs === null || programs.length === 0 ? (
+            <div className="px-2 py-3 text-(length:--fs-12) text-muted">{programs ? t.appAudioNone : t.appAudioLoading}</div>
+          ) : (
+            programs.map((p) => {
+              const chosen = isChosen(p.exe)
+              return (
+                <button
+                  key={p.exe}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={chosen}
+                  title={p.exe}
+                  onClick={() => toggleApp(p.exe)}
+                  className="w-full h-9 px-2 rounded-md flex items-center gap-2.5 text-left cursor-pointer hover-surface"
+                >
+                  <span
+                    className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center ${
+                      chosen ? 'bg-[var(--accent)] border-[var(--accent)] text-white' : 'border-strong'
+                    }`}
+                  >
+                    {chosen && <Check className="w-3 h-3" strokeWidth={3} />}
+                  </span>
+                  {p.icon ? (
+                    <img src={p.icon} alt="" className={`w-5 h-5 shrink-0 ${p.running ? '' : 'opacity-50 grayscale'}`} />
+                  ) : (
+                    <AppWindow className="w-5 h-5 shrink-0 text-muted" />
+                  )}
+                  <span className={`flex-1 min-w-0 truncate text-(length:--fs-12-5) ${p.running ? 'text-primary' : 'text-muted'}`}>{p.name}</span>
+                  {p.playing ? (
+                    <Volume2 className="w-3.5 h-3.5 shrink-0 text-accent" aria-label={t.appAudioPlaying} />
+                  ) : (
+                    !p.running && <span className="shrink-0 text-(length:--fs-11) text-muted">{t.appAudioNotRunning}</span>
+                  )}
+                </button>
+              )
+            })
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
 const percentSlider = {
   min: 0,
   max: 1.5,
@@ -205,6 +322,7 @@ const MixerChannels = memo(function MixerChannels() {
   const updateSettings = useSideMicStore((st) => st.updateSettings)
   const setShowMusicModal = useSideMicStore((st) => st.setShowMusicModal)
   const openBrowser = useSideMicStore((st) => st.openBrowser)
+  const appAudioError = useSideMicStore((st) => st.audioStatus.appAudioError)
   const t = useT(s.language)
 
   const live = useCallback(
@@ -227,12 +345,17 @@ const MixerChannels = memo(function MixerChannels() {
   const micOptionsActive = !s.micPassthroughEnabled || isPtt || s.micMonitorEnabled
 
   const MicTrigger = OptionsButton({ title: t.micOptions, active: micOptionsActive })
+  // Without a chosen program there is nothing to switch on yet, like the web channel before the browser opens.
+  const appAudioReady = s.appAudioMode === 'System' || s.appAudioApps.length > 0
+  const toggleAppAudioPanel = useRef(() => {})
+  const appAudioOn = s.appAudioEnabled && appAudioReady
+  const AppAudioTrigger = OptionsButton({ title: t.appAudioOptions, active: appAudioOn })
   const SoundTrigger = OptionsButton({ title: t.soundOptions, active: soundOptionsActive })
 
   return (
-    <div className="grid grid-cols-[3fr_1fr] gap-x-4">
+    <div className="grid grid-cols-[4fr_1fr] gap-x-3">
       <section className="min-w-0">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <Channel
             icon={
               !micOn ? (
@@ -530,10 +653,66 @@ const MixerChannels = memo(function MixerChannels() {
               </button>
             )}
           </Channel>
+
+          <Channel
+            icon={
+              appAudioOn && appAudioError ? (
+                <span title={appAudioError}>
+                  <TriangleAlert className="w-3.5 h-3.5 text-warning" />
+                </span>
+              ) : (
+                <MonitorSpeaker className="w-3.5 h-3.5" />
+              )
+            }
+            label={t.appAudioChannel}
+            on={appAudioOn || !appAudioReady}
+            toggleTitle={appAudioReady ? (s.appAudioEnabled ? t.clickToMute : t.clickToUnmute) : undefined}
+            onToggle={appAudioReady ? () => void updateSettings({ appAudioEnabled: !s.appAudioEnabled }, true) : undefined}
+            meter="appAudio"
+            options={
+              <div className="flex items-center gap-1 shrink-0">
+                {appAudioReady && (
+                  <span className="h-5 px-1.5 rounded text-(length:--fs-10-5) font-medium inline-flex items-center border border-subtle text-muted whitespace-nowrap">
+                    {s.appAudioMode === 'System' ? t.appAudioAll : t.appAudioCount(s.appAudioApps.length)}
+                  </span>
+                )}
+                <Popover
+                  width={328}
+                  trigger={(p) => {
+                    toggleAppAudioPanel.current = p.toggle
+                    return AppAudioTrigger(p)
+                  }}
+                >
+                  <AppAudioPanel />
+                </Popover>
+              </div>
+            }
+          >
+            {appAudioReady ? (
+              <PrecisionSlider
+                value={s.appAudioVolume}
+                defaultValue={0.85}
+                ariaLabel={t.appAudioChannel}
+                {...percentSlider}
+                {...sliderTitles}
+                onChange={live('appAudioVolume')}
+                onCommit={commit('appAudioVolume')}
+              />
+            ) : (
+              // Opens the gear's panel, which stays put while this button gives way to the fader.
+              <button
+                type="button"
+                onClick={() => toggleAppAudioPanel.current()}
+                className="h-6 px-2 rounded-md text-(length:--fs-12) text-muted hover:text-primary hover-surface cursor-pointer"
+              >
+                {t.appAudioPick}
+              </button>
+            )}
+          </Channel>
         </div>
       </section>
 
-      <section className="min-w-0 pl-4 border-l border-subtle">
+      <section className="min-w-0 pl-3 border-l border-subtle">
         <Channel
           icon={s.monitorEnabled ? <Headphones className="w-3.5 h-3.5" /> : <HeadphoneOff className="w-3.5 h-3.5" />}
           label={t.monitorChannel}

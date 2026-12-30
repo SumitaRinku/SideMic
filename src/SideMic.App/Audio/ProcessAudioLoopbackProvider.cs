@@ -7,7 +7,8 @@ using NAudio.Wave;
 namespace SideMic.App.Audio;
 
 /// <summary>
-/// Captures audio exclusively from a target process tree (e.g. an isolated WebView2 browser)
+/// Captures audio exclusively from a target process tree (e.g. an isolated WebView2 browser), or from everything
+/// except that tree,
 /// using Windows 11 (build 20348+) Process-Specific Audio Loopback (<c>VAD\Process_Loopback</c>)
 /// into an <see cref="AdaptiveRingBuffer"/> in 48 kHz stereo IEEE float format.
 /// </summary>
@@ -16,16 +17,16 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
     private const string VirtualAudioDeviceProcessLoopback = @"VAD\Process_Loopback";
     private const uint AudioClientActivationTypeProcessLoopback = 1;
     private const uint ProcessLoopbackModeIncludeTargetProcessTree = 0;
+    private const uint ProcessLoopbackModeExcludeTargetProcessTree = 1;
     private const ushort VtBlob = 65;
 
     private static readonly Guid IidIAudioClient = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
 
     private readonly object _lifecycleLock = new();
-    private readonly AdaptiveRingBuffer _ring = new(
-        AudioClipDecoder.TargetSampleRate,
-        capacityMs: 320,
-        targetMs: 42,
-        primeMs: 28);
+    private readonly AdaptiveRingBuffer _ring;
+    private readonly bool _excludeTarget;
+    private readonly bool _lowLatency;
+    private readonly string _threadName;
 
     private Thread? _workerThread;
     private ManualResetEventSlim? _stopEvent;
@@ -40,6 +41,18 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
     private float _capturedRms;
     private bool _disposed;
 
+    /// <param name="excludeTarget">Capture every process except the target tree instead of only that tree.</param>
+    /// <param name="lowLatency">Use a much smaller, self-tuning jitter buffer.</param>
+    public ProcessAudioLoopbackProvider(bool excludeTarget = false, bool lowLatency = false, string threadName = "SideMic.BrowserLoopback")
+    {
+        _excludeTarget = excludeTarget;
+        _lowLatency = lowLatency;
+        _threadName = threadName;
+        _ring = lowLatency
+            ? AdaptiveRingBuffer.CreateLowLatency(AudioClipDecoder.TargetSampleRate)
+            : new AdaptiveRingBuffer(AudioClipDecoder.TargetSampleRate, capacityMs: 320, targetMs: 42, primeMs: 28);
+    }
+
     public static bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
 
     public WaveFormat WaveFormat => AudioClipDecoder.CanonicalFormat;
@@ -47,6 +60,8 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
     public uint TargetProcessId => (uint)Volatile.Read(ref _targetProcessId);
 
     public bool IsCapturing => _isCapturing;
+
+    internal AdaptiveRingBuffer Buffer => _ring;
 
     internal bool HasActiveSignal => _isCapturing || _hasTestSamples;
 
@@ -96,7 +111,7 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
             {
                 IsBackground = true,
                 Priority = ThreadPriority.AboveNormal,
-                Name = "SideMic.BrowserLoopback"
+                Name = _threadName
             };
             thread.SetApartmentState(ApartmentState.MTA);
             _workerThread = thread;
@@ -217,6 +232,8 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
 
     private void CaptureLoopCore(uint processId, ManualResetEventSlim stopEvent, int generation)
     {
+        if (_lowLatency) AudioThreadPriority.Raise();
+
         float[] floatBuf = new float[8192];
         int consecutiveFailures = 0;
 
@@ -228,7 +245,7 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
 
             try
             {
-                client = ActivateProcessLoopbackClient(processId);
+                client = ActivateProcessLoopbackClient(processId, _excludeTarget);
                 var fmt = AudioClipDecoder.CanonicalFormat;
                 client.Initialize(
                     AudioClientShareMode.Shared,
@@ -339,7 +356,7 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
         }
     }
 
-    private static AudioClient ActivateProcessLoopbackClient(uint processId)
+    private static AudioClient ActivateProcessLoopbackClient(uint processId, bool excludeTarget)
     {
         var actParams = new AudioClientActivationParams
         {
@@ -347,7 +364,9 @@ public sealed class ProcessAudioLoopbackProvider : ISampleProvider, IDisposable
             ProcessLoopbackParams = new AudioClientProcessLoopbackParams
             {
                 TargetProcessId = processId,
-                ProcessLoopbackMode = ProcessLoopbackModeIncludeTargetProcessTree
+                ProcessLoopbackMode = excludeTarget
+                    ? ProcessLoopbackModeExcludeTargetProcessTree
+                    : ProcessLoopbackModeIncludeTargetProcessTree
             }
         };
 

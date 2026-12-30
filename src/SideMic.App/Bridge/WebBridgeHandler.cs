@@ -1368,6 +1368,12 @@ public sealed class WebBridgeHandler
             case "devices.list":
                 return _deviceService.GetInventory(forceRefresh: true);
 
+            case "appAudio.list":
+            {
+                var chosen = CurrentSettings.AppAudioApps;
+                return await Task.Run(() => AppAudioCatalog.List(chosen, _audioEngine.GetCapturedApps()));
+            }
+
             case "devices.fixHealth":
             {
                 var deviceId = GetRequiredString(p, "deviceId");
@@ -2180,6 +2186,7 @@ public sealed class WebBridgeHandler
                     themeChanged = !string.Equals(_settings.Theme, incoming.Theme, StringComparison.OrdinalIgnoreCase);
                     incoming.TextScale = AppSettings.ClampTextScale(incoming.TextScale);
                     incoming.PadDensity = AppSettings.NormalizePadDensity(incoming.PadDensity);
+                    incoming.AppAudioApps = AppSettings.NormalizeAppAudioApps(incoming.AppAudioApps);
                     trayRelevantChanged =
                         !string.Equals(_settings.TargetVirtualMicId, incoming.TargetVirtualMicId, StringComparison.OrdinalIgnoreCase) ||
                         _settings.MicMuted != incoming.MicMuted ||
