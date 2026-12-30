@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: SideMic 版本
-      description: 在「关于」页面查看，例如 1.12.3
-      placeholder: "1.12.3"
+      description: 在「关于」页面查看，例如 2.0.0
+      placeholder: "2.0.0"
     validations:
       required: true
   - type: dropdown
