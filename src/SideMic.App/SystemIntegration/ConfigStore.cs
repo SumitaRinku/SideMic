@@ -287,6 +287,7 @@ public sealed class ConfigStore
         }
 
         settings.PadDensity = AppSettings.NormalizePadDensity(settings.PadDensity);
+        settings.AppAudioApps = AppSettings.NormalizeAppAudioApps(settings.AppAudioApps);
         return settings;
     }
 

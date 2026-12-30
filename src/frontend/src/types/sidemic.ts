@@ -108,6 +108,11 @@ export interface AppSettings {
   browserMixEnabled: boolean
   browserVolume: number
   browserLastUrl: string
+  appAudioEnabled: boolean
+  appAudioMode: AppAudioMode
+  /** Exe names such as "chrome.exe". */
+  appAudioApps: string[]
+  appAudioVolume: number
   nextCategoryHotkey: string
   previousCategoryHotkey: string
   scopeHotkeysToCategory: boolean
@@ -233,6 +238,8 @@ export interface AudioEngineStatus {
   monitorError?: string | null
   micActive: boolean
   micError?: string | null
+  appAudioActive?: boolean
+  appAudioError?: string | null
 }
 
 export interface ActiveVoiceState {
@@ -261,8 +268,22 @@ export interface MeterSnapshot {
   monitorRms: number
   browserPeak: number
   browserRms: number
+  appAudioPeak: number
+  appAudioRms: number
   micGateOpen: boolean
   duckingActive: boolean
+}
+
+/** Apps: only the chosen programs. System: everything the PC plays except SideMic. */
+export type AppAudioMode = 'Apps' | 'System'
+
+export interface AppAudioProgram {
+  exe: string
+  name: string
+  icon?: string | null
+  running: boolean
+  playing: boolean
+  capturing: boolean
 }
 
 export interface BrowserState {

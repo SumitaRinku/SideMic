@@ -1,4 +1,4 @@
-import type { Category, SoundClip } from '../types/sidemic'
+import type { AppAudioProgram, Category, SoundClip } from '../types/sidemic'
 
 // Browser-only preview data (vite dev without the WebView2 host). Never used in the native app.
 
@@ -58,3 +58,10 @@ export const mockClips: SoundClip[] = names.map(([name, categoryId, color, dur, 
   createdAtUtc: new Date(Date.now() - i * 3600_000).toISOString(),
   playCount: 20 - i * 2,
 }))
+
+export const mockPrograms: AppAudioProgram[] = [
+  { exe: 'chrome.exe', name: 'Google Chrome', running: true, playing: true, capturing: true },
+  { exe: 'cloudmusic.exe', name: '网易云音乐', running: true, playing: false, capturing: false },
+  { exe: 'Game-Win64-Shipping.exe', name: 'Game-Win64-Shipping', running: true, playing: false, capturing: false },
+  { exe: 'vlc.exe', name: 'VLC media player', running: false, playing: false, capturing: false },
+]

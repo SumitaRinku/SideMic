@@ -53,6 +53,8 @@ public sealed class MeterSnapshot
     public float MonitorRms { get; set; }
     public float BrowserPeak { get; set; }
     public float BrowserRms { get; set; }
+    public float AppAudioPeak { get; set; }
+    public float AppAudioRms { get; set; }
     public bool MicGateOpen { get; set; }
     public bool DuckingActive { get; set; }
 }
@@ -80,6 +82,19 @@ public sealed class BrowserViewport
     public double Width { get; set; }
     public double Height { get; set; }
     public bool Visible { get; set; }
+}
+
+/// <summary>A program whose sound can be sent to the virtual mic.</summary>
+public sealed class AppAudioProgram
+{
+    public string Exe { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    /// <summary>PNG data URL.</summary>
+    public string? Icon { get; set; }
+    public bool Running { get; set; }
+    /// <summary>Making sound right now.</summary>
+    public bool Playing { get; set; }
+    public bool Capturing { get; set; }
 }
 
 public sealed class DriverInstallProgress
@@ -153,6 +168,8 @@ public sealed class AudioEngineStatus
     public string? MonitorError { get; set; }
     public bool MicActive { get; set; }
     public string? MicError { get; set; }
+    public bool AppAudioActive { get; set; }
+    public string? AppAudioError { get; set; }
 }
 
 public sealed class InitialAppState

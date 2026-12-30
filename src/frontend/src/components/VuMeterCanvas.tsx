@@ -4,7 +4,7 @@ import type { MeterSnapshot } from '../types/sidemic'
 
 export const METER_FLOOR_DB = -54
 
-export type MeterChannel = 'soundboard' | 'mic' | 'virtualOut' | 'monitor' | 'browser'
+export type MeterChannel = 'soundboard' | 'mic' | 'virtualOut' | 'monitor' | 'browser' | 'appAudio'
 
 const pick: Record<MeterChannel, (m: MeterSnapshot) => [number, number]> = {
   soundboard: (m) => [m.soundboardPeak, m.soundboardRms],
@@ -12,6 +12,7 @@ const pick: Record<MeterChannel, (m: MeterSnapshot) => [number, number]> = {
   virtualOut: (m) => [m.virtualOutPeak, m.virtualOutRms],
   monitor: (m) => [m.monitorPeak, m.monitorRms],
   browser: (m) => [m.browserPeak, m.browserRms],
+  appAudio: (m) => [m.appAudioPeak, m.appAudioRms],
 }
 
 /** Position (0..1) of a dBFS value on the meter scale. */

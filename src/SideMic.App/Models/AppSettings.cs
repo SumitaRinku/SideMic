@@ -36,6 +36,15 @@ public enum MicInputMode
     PushToTalk
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum AppAudioMode
+{
+    /// <summary>Only the programs in <see cref="AppSettings.AppAudioApps"/>.</summary>
+    Apps,
+    /// <summary>Everything the PC plays except SideMic itself.</summary>
+    System
+}
+
 public sealed class AppSettings
 {
     public string? TargetVirtualMicId { get; set; }
@@ -174,6 +183,16 @@ public sealed class AppSettings
     public bool BrowserMixEnabled { get; set; } = true;
     public float BrowserVolume { get; set; } = 0.85f;
     public string BrowserLastUrl { get; set; } = "https://www.bilibili.com";
+
+    /// <summary>Sends sound from other programs to the virtual mic.</summary>
+    public bool AppAudioEnabled { get; set; } = false;
+    public AppAudioMode AppAudioMode { get; set; } = AppAudioMode.Apps;
+    /// <summary>Exe names such as "chrome.exe". Replaced as a whole.</summary>
+    public string[] AppAudioApps { get; set; } = [];
+    public float AppAudioVolume { get; set; } = 0.85f;
+
+    public static string[] NormalizeAppAudioApps(string[]? apps) =>
+        [.. (apps ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(32)];
 
     /// <summary>Shallow copy; every member is a value type or string, so this is a full independent copy.</summary>
     public AppSettings Clone() => (AppSettings)MemberwiseClone();

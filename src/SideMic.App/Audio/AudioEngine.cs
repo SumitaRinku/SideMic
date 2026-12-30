@@ -71,12 +71,18 @@ public sealed class AudioEngine : IDisposable
         string? PhysicalMicId,
         bool MicPassthroughEnabled,
         string? MonitorDeviceId,
-        bool MonitorEnabled);
+        bool MonitorEnabled,
+        bool LowLatencyOutput);
+
+    private const int OutputLatencyMs = 60;
+    /// <summary>Virtual mic buffer while other programs' sound is sent, where delay shows against picture and speech.</summary>
+    private const int LowOutputLatencyMs = 30;
 
     private readonly AudioDeviceService _deviceService;
     private readonly AudioClipDecoder _decoder;
     private readonly MicPassthroughProvider _micProvider = new();
     private readonly ProcessAudioLoopbackProvider _browserProvider = new();
+    private readonly AppAudioCapture _appAudio = new();
     // Each bus runs on its own WASAPI thread, so each needs its own stateful processor.
     private readonly SoundboardMusicProcessor _musicProcessor = new(SampleRate);
     private readonly SoundboardMusicProcessor _monitorMusicProcessor = new(SampleRate);
@@ -93,6 +99,7 @@ public sealed class AudioEngine : IDisposable
     private WasapiOut? _virtualOut;
     private WasapiOut? _monitorOut;
     private string? _activeVirtualRenderId;
+    private bool _activeVirtualLowLatency;
     private string? _activeMonitorId;
     private string? _virtualOutError;
     private string? _monitorError;
@@ -106,6 +113,7 @@ public sealed class AudioEngine : IDisposable
     private float[] _virtSbBuf = new float[16384];
     private float[] _virtMicBuf = new float[16384];
     private float[] _virtBrowserBuf = new float[16384];
+    private float[] _virtAppBuf = new float[16384];
     private float[] _virtVoiceTemp = new float[16384];
     private float[] _monTeeBuf = new float[16384];
     private float[] _monMicBuf = new float[16384];
@@ -122,12 +130,15 @@ public sealed class AudioEngine : IDisposable
     private float _monitorRms;
     private float _browserPeak;
     private float _browserRms;
+    private float _appAudioPeak;
+    private float _appAudioRms;
 
     // Smooth per-frame ramps (eliminates zipper noise when dragging sliders)
     private float _duckingGain = 1f;
     private float _duckingGainSnapshot = 1f;
     private float _virtualVolRamp = 1f;
     private float _browserVolRamp = 0.85f;
+    private float _appVolRamp;
     private float _teeUnmutedRamp = 1f;
     private float _micMonitorRamp;
     private float _monUnmutedRamp = 1f;
@@ -154,6 +165,7 @@ public sealed class AudioEngine : IDisposable
     {
         _deviceService = deviceService;
         _decoder = decoder;
+        _appAudio.StateChanged += EmitStatusIfChanged;
         _telemetryTimer = new System.Threading.Timer(_ => EmitTelemetry(), null, 60, 60);
     }
 
@@ -178,6 +190,9 @@ public sealed class AudioEngine : IDisposable
     public string? BrowserCaptureError => _browserProvider.LastError;
     public float GetBrowserCapturePeak() => _browserProvider.CapturedPeak;
     internal ProcessAudioLoopbackProvider BrowserProvider => _browserProvider;
+    internal AppAudioCapture AppAudio => _appAudio;
+    /// <summary>The exe names whose sound is being captured right now.</summary>
+    public HashSet<string> GetCapturedApps() => _appAudio.GetCapturedApps();
     public bool IsPushToTalkActive => _pttActive;
 
     internal static bool IsMicEffectivelyMuted(AppSettings settings, bool pttActive) =>
@@ -207,6 +222,7 @@ public sealed class AudioEngine : IDisposable
         _musicProcessor.Configure(settings);
         _monitorMusicProcessor.Configure(settings);
         _browserMusicProcessor.Configure(settings);
+        _appAudio.Configure(settings);
 
         var key = new RoutingKey(
             settings.TargetVirtualMicId,
@@ -215,7 +231,8 @@ public sealed class AudioEngine : IDisposable
             settings.PhysicalMicId,
             settings.MicPassthroughEnabled,
             settings.MonitorDeviceId,
-            settings.MonitorEnabled);
+            settings.MonitorEnabled,
+            AppAudioCapture.IsWanted(settings));
 
         if (key == _lastRoutingKey)
         {
@@ -271,8 +288,41 @@ public sealed class AudioEngine : IDisposable
         MonitorActive = _monitorOut is not null,
         MonitorError = _monitorError,
         MicActive = _micProvider.Enabled && _micProvider.ActiveDeviceId is not null && _micProvider.LastError is null,
-        MicError = _micProvider.Enabled ? _micProvider.LastError : null
+        MicError = _micProvider.Enabled ? _micProvider.LastError : null,
+        AppAudioActive = _appAudio.IsCapturing,
+        AppAudioError = _appAudio.LastError
     };
+
+    /// <summary>Remembers the current status and returns it if it differs from the last one sent to the page.</summary>
+    private AudioEngineStatus? TakeChangedStatusLocked()
+    {
+        var current = GetStatusLocked();
+        if (_lastEmittedStatus is { } last &&
+            last.VirtualOutActive == current.VirtualOutActive &&
+            last.VirtualOutError == current.VirtualOutError &&
+            last.MonitorActive == current.MonitorActive &&
+            last.MonitorError == current.MonitorError &&
+            last.MicActive == current.MicActive &&
+            last.MicError == current.MicError &&
+            last.AppAudioActive == current.AppAudioActive &&
+            last.AppAudioError == current.AppAudioError)
+        {
+            return null;
+        }
+        _lastEmittedStatus = current;
+        return current;
+    }
+
+    private void EmitStatusIfChanged()
+    {
+        AudioEngineStatus? changed;
+        lock (_outputLock)
+        {
+            if (_disposed) return;
+            changed = TakeChangedStatusLocked();
+        }
+        if (changed is not null) StatusChanged?.Invoke(changed);
+    }
 
     private void ReconfigureDevicesCore()
     {
@@ -302,21 +352,10 @@ public sealed class AudioEngine : IDisposable
                 _micProvider.SetCaptureDevice(null);
             }
 
-            ConfigureVirtualOutputLocked(resolvedVirtualRenderId);
+            ConfigureVirtualOutputLocked(resolvedVirtualRenderId, AppAudioCapture.IsWanted(s));
             ConfigureMonitorOutputLocked(s.MonitorEnabled ? s.MonitorDeviceId : null, resolvedVirtualRenderId);
 
-            var currentStatus = GetStatusLocked();
-            if (_lastEmittedStatus is null ||
-                _lastEmittedStatus.VirtualOutActive != currentStatus.VirtualOutActive ||
-                _lastEmittedStatus.VirtualOutError != currentStatus.VirtualOutError ||
-                _lastEmittedStatus.MonitorActive != currentStatus.MonitorActive ||
-                _lastEmittedStatus.MonitorError != currentStatus.MonitorError ||
-                _lastEmittedStatus.MicActive != currentStatus.MicActive ||
-                _lastEmittedStatus.MicError != currentStatus.MicError)
-            {
-                _lastEmittedStatus = currentStatus;
-                changedStatus = currentStatus;
-            }
+            changedStatus = TakeChangedStatusLocked();
         }
         if (changedStatus is not null)
         {
@@ -349,9 +388,10 @@ public sealed class AudioEngine : IDisposable
         return inventory.VirtualPairs.FirstOrDefault(p => p.RenderDevice is not null)?.RenderDevice?.Id;
     }
 
-    private void ConfigureVirtualOutputLocked(string? renderDeviceId)
+    private void ConfigureVirtualOutputLocked(string? renderDeviceId, bool lowLatency)
     {
         if (string.Equals(_activeVirtualRenderId, renderDeviceId, StringComparison.OrdinalIgnoreCase) &&
+            (_virtualOut is null || _activeVirtualLowLatency == lowLatency) &&
             (_virtualOut is not null || string.IsNullOrWhiteSpace(renderDeviceId)))
         {
             return;
@@ -376,12 +416,13 @@ public sealed class AudioEngine : IDisposable
         {
             var masterBus = new VirtualBusProvider(this);
             var safe = CreateWasapiSafeProvider(masterBus, dev);
-            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 60);
+            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, lowLatency ? LowOutputLatencyMs : OutputLatencyMs);
             output.Init(safe);
             // Publish before Play(): the monitor bus decides whether it owns the soundboard voices by
             // checking _virtualOut, so a gap here let both device threads advance the same voices.
             Volatile.Write(ref _virtualOut, output);
             _activeVirtualRenderId = renderDeviceId;
+            _activeVirtualLowLatency = lowLatency;
             _virtualOutError = null;
             output.Play();
         }
@@ -435,7 +476,7 @@ public sealed class AudioEngine : IDisposable
         {
             var monitorBus = new MonitorBusProvider(this);
             var safe = CreateWasapiSafeProvider(monitorBus, dev);
-            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, 60);
+            var output = new WasapiOut(dev, AudioClientShareMode.Shared, true, OutputLatencyMs);
             output.Init(safe);
             Volatile.Write(ref _monitorOut, output);
             _activeMonitorId = monitorDeviceId;
@@ -860,6 +901,7 @@ public sealed class AudioEngine : IDisposable
         EnsureCapacity(ref _virtSbBuf, count);
         EnsureCapacity(ref _virtMicBuf, count);
         EnsureCapacity(ref _virtBrowserBuf, count);
+        EnsureCapacity(ref _virtAppBuf, count);
         Array.Clear(_virtSbBuf, 0, count);
 
         bool sbMixed = MixVoices(_soundboardVoices, _virtSbBuf, count, ref _virtVoiceTemp, ref _virtSnapshot);
@@ -867,6 +909,9 @@ public sealed class AudioEngine : IDisposable
 
         _browserProvider.Read(_virtBrowserBuf, 0, count);
         _browserMusicProcessor.Process(_virtBrowserBuf.AsSpan(0, count), inputKnownSilent: !_browserProvider.HasActiveSignal);
+
+        // No music processing here: programs' sound goes out as they made it.
+        _appAudio.Read(_virtAppBuf, count);
 
         _micProvider.Read(_virtMicBuf, 0, count);
 
@@ -893,6 +938,7 @@ public sealed class AudioEngine : IDisposable
         float releaseStep = 1f / (SampleRate * 0.300f);
         float volRampStep = 1f / (SampleRate * 0.005f);
         float targetVirtVol = s.SoundboardMuted ? 0f : Math.Clamp(s.VirtualOutputVolume, 0f, 1.5f);
+        float targetAppVol = s.AppAudioEnabled ? Math.Clamp(s.AppAudioVolume, 0f, 1.5f) : 0f;
         float targetBrowserVol = s.BrowserMixEnabled ? Math.Clamp(s.BrowserVolume, 0f, 1.5f) : 0f;
 
         for (int i = 0; i + 1 < count; i += Channels)
@@ -905,6 +951,9 @@ public sealed class AudioEngine : IDisposable
 
             if (_browserVolRamp < targetBrowserVol) _browserVolRamp = Math.Min(targetBrowserVol, _browserVolRamp + volRampStep);
             else if (_browserVolRamp > targetBrowserVol) _browserVolRamp = Math.Max(targetBrowserVol, _browserVolRamp - volRampStep);
+
+            if (_appVolRamp < targetAppVol) _appVolRamp = Math.Min(targetAppVol, _appVolRamp + volRampStep);
+            else if (_appVolRamp > targetAppVol) _appVolRamp = Math.Max(targetAppVol, _appVolRamp - volRampStep);
 
             float sbGain = _virtualVolRamp * _duckingGain;
             if (teeToMonitor)
@@ -929,8 +978,14 @@ public sealed class AudioEngine : IDisposable
             _virtBrowserBuf[i] = brL;
             _virtBrowserBuf[i + 1] = brR;
 
-            buffer[offset + i] = AudioMath.SoftClip(sbL + brL + _virtMicBuf[i]);
-            buffer[offset + i + 1] = AudioMath.SoftClip(sbR + brR + _virtMicBuf[i + 1]);
+            float appGain = _appVolRamp * _duckingGain;
+            float appL = _virtAppBuf[i] * appGain;
+            float appR = _virtAppBuf[i + 1] * appGain;
+            _virtAppBuf[i] = appL;
+            _virtAppBuf[i + 1] = appR;
+
+            buffer[offset + i] = AudioMath.SoftClip(sbL + brL + appL + _virtMicBuf[i]);
+            buffer[offset + i + 1] = AudioMath.SoftClip(sbR + brR + appR + _virtMicBuf[i + 1]);
         }
 
         Volatile.Write(ref _duckingGainSnapshot, _duckingGain);
@@ -948,6 +1003,10 @@ public sealed class AudioEngine : IDisposable
         var (brPeak, brRms) = MeteringSampleProvider.MeasureAndDecay(_virtBrowserBuf.AsSpan(0, count), Volatile.Read(ref _browserPeak));
         Volatile.Write(ref _browserPeak, brPeak);
         Volatile.Write(ref _browserRms, brRms);
+
+        var (appPeak, appRms) = MeteringSampleProvider.MeasureAndDecay(_virtAppBuf.AsSpan(0, count), Volatile.Read(ref _appAudioPeak));
+        Volatile.Write(ref _appAudioPeak, appPeak);
+        Volatile.Write(ref _appAudioRms, appRms);
 
         var (outPeak, outRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _virtualOutPeak));
         Volatile.Write(ref _virtualOutPeak, outPeak);
@@ -1122,6 +1181,8 @@ public sealed class AudioEngine : IDisposable
             MonitorRms = Volatile.Read(ref _monitorRms),
             BrowserPeak = Volatile.Read(ref _browserPeak),
             BrowserRms = Volatile.Read(ref _browserRms),
+            AppAudioPeak = Volatile.Read(ref _appAudioPeak),
+            AppAudioRms = Volatile.Read(ref _appAudioRms),
             MicGateOpen = _micProvider.IsGateOpen,
             DuckingActive = _duckingActive
         };
@@ -1129,7 +1190,7 @@ public sealed class AudioEngine : IDisposable
         // When everything is silent, send one zero frame and then stop: no point re-rendering the UI 16x/s.
         bool silent = snapshot.SoundboardPeak < 1e-4f && snapshot.MicPeak < 1e-4f &&
                       snapshot.VirtualOutPeak < 1e-4f && snapshot.MonitorPeak < 1e-4f &&
-                      snapshot.BrowserPeak < 1e-4f &&
+                      snapshot.BrowserPeak < 1e-4f && snapshot.AppAudioPeak < 1e-4f &&
                       !snapshot.MicGateOpen && !snapshot.DuckingActive;
         if (!(silent && _lastMetersSilent))
         {
@@ -1209,6 +1270,7 @@ public sealed class AudioEngine : IDisposable
             DisposeOut(ref _monitorOut);
         }
         _browserProvider.Dispose();
+        _appAudio.Dispose();
         _micProvider.Dispose();
         lock (_voicesLock)
         {
@@ -1222,8 +1284,22 @@ public sealed class AudioEngine : IDisposable
 
     private sealed class VirtualBusProvider(AudioEngine owner) : ISampleProvider
     {
+        private bool _started;
+
         public WaveFormat WaveFormat => AudioClipDecoder.CanonicalFormat;
-        public int Read(float[] buffer, int offset, int count) => owner.ReadVirtualMasterBus(buffer, offset, count);
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            if (!_started)
+            {
+                // First call on this output's own thread. It asks for a whole device buffer at once, which must not
+                // count as an underrun of the captured audio.
+                _started = true;
+                AudioThreadPriority.Raise();
+                owner._appAudio.Flush();
+            }
+            return owner.ReadVirtualMasterBus(buffer, offset, count);
+        }
     }
 
     private sealed class MonitorBusProvider(AudioEngine owner) : ISampleProvider
