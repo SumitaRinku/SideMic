@@ -27,7 +27,7 @@ import { Collapse } from './ui'
 
 
 const menuItem =
-  'w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) text-primary hover-surface cursor-pointer'
+  'w-full h-8 px-3 rounded-md flex items-center gap-2 text-(length:--fs-13) text-primary hover-surface cursor-pointer'
 
 /** Rename, hotkey, export and delete for one category, behind a single button. */
 function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }) {
@@ -81,7 +81,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
       {(close) => (
       /* Clicks inside must not select the category row underneath. */
       <div onClick={(e) => e.stopPropagation()} className="-m-2 flex flex-col">
-        <div className="px-2.5 pt-1.5 pb-1 text-(length:--fs-11) text-muted truncate">{cat.name}</div>
+        <div className="px-3 pt-2 pb-1 text-(length:--fs-11) text-muted truncate">{cat.name}</div>
         <button type="button" onClick={() => { close(); onRename() }} className={menuItem}>
           <Pencil className="w-3.5 h-3.5 text-secondary" />
           <span>{t.renameCategory}</span>
@@ -90,8 +90,8 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
           <PackageOpen className="w-3.5 h-3.5 text-secondary" />
           <span>{t.exportPack}</span>
         </button>
-        <div className="px-2.5 pt-2 pb-1 flex flex-col gap-1.5">
-          <span className="text-(length:--fs-11-5) text-muted">{t.categoryIcon}</span>
+        <div className="px-3 pt-2 pb-1 flex flex-col gap-2">
+          <span className="text-(length:--fs-12) text-muted">{t.categoryIcon}</span>
           <IconPicker
             value={categoryIconName(cat)}
             label={t.categoryIcon}
@@ -99,8 +99,8 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
             onChange={(icon) => void updateCategory({ ...cat, icon, color: CATEGORY_ICON_COLORS[icon] })}
           />
         </div>
-        <div className="px-2.5 pt-2 pb-1.5 flex flex-col gap-1.5">
-          <span className="text-(length:--fs-11-5) text-muted">{t.categoryHotkey}</span>
+        <div className="px-3 pt-2 pb-2 flex flex-col gap-2">
+          <span className="text-(length:--fs-12) text-muted">{t.categoryHotkey}</span>
           <HotkeyInput
             value={cat.hotkey ?? ''}
             onChange={(hotkey) => void updateCategory({ ...cat, hotkey })}
@@ -125,7 +125,7 @@ function CategoryMenu({ cat, onRename }: { cat: Category; onRename: () => void }
                 close()
                 void deleteCategory(cat.id)
               }}
-              className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) cursor-pointer ${
+              className={`w-full h-8 px-3 rounded-md flex items-center gap-2 text-(length:--fs-13) cursor-pointer ${
                 confirmDelete ? 'bg-danger-soft text-danger font-medium' : 'text-danger hover:bg-danger-soft'
               }`}
             >
@@ -182,7 +182,7 @@ function IconPicker({
 
 // The selected row carries a short lit bar on its left edge, in the category's colour.
 const navItem = (active: boolean) =>
-  `relative w-full h-8 pl-2.5 pr-2.5 rounded-lg text-(length:--fs-12-5) flex items-center justify-between transition-colors cursor-pointer before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--nav-color,var(--accent))] before:transition-opacity ${
+  `relative w-full h-8 pl-3 pr-3 rounded-lg text-(length:--fs-13) flex items-center justify-between transition-colors cursor-pointer before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--nav-color,var(--accent))] before:transition-opacity ${
     active
       ? 'bg-[var(--bg-hover)] text-primary font-medium before:opacity-100'
       : 'text-secondary hover-surface hover:text-primary before:opacity-0'
@@ -250,19 +250,19 @@ export function Sidebar() {
   return (
     <aside className="w-[188px] lg:w-[220px] shrink-0 border-r border-subtle bg-surface flex flex-col select-none">
       <div className="p-3 space-y-2">
-        <button type="button" onClick={() => void importClipsDialog()} title={`${t.importAudio} (Ctrl+O)`} className="btn btn-primary w-full h-8">
+        <button type="button" onClick={() => void importClipsDialog()} title={`${t.importAudio} (Ctrl+O)`} className="btn btn-primary w-full">
           <Plus className="w-4 h-4 shrink-0" />
           <span className="truncate">{t.importAudio}</span>
         </button>
         {clips.length === 0 && (
-          <button type="button" onClick={() => void generateDemoClips()} className="btn btn-outline w-full h-8">
+          <button type="button" onClick={() => void generateDemoClips()} className="btn btn-outline w-full">
             <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
             <span className="truncate">{t.generateDemos}</span>
           </button>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-5">
+      <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-4">
         <div className="space-y-0.5">
           <button
             type="button"
@@ -270,7 +270,7 @@ export function Sidebar() {
             aria-current={selectedFilter === 'all' ? 'page' : undefined}
             className={navItem(selectedFilter === 'all')}
           >
-            <span className="flex items-center gap-2.5 min-w-0">
+            <span className="flex items-center gap-2 min-w-0">
               <Layers className={`w-4 h-4 shrink-0 ${selectedFilter === 'all' ? 'text-accent' : 'text-muted'}`} />
               <span className="truncate">{t.allSounds}</span>
             </span>
@@ -284,7 +284,7 @@ export function Sidebar() {
             style={{ '--nav-color': 'var(--warning)' } as React.CSSProperties}
             className={navItem(selectedFilter === 'favorites')}
           >
-            <span className="flex items-center gap-2.5 min-w-0">
+            <span className="flex items-center gap-2 min-w-0">
               <Star className={`w-4 h-4 shrink-0 ${selectedFilter === 'favorites' ? 'text-warning' : 'text-muted'}`} />
               <span className="truncate">{t.favorites}</span>
             </span>
@@ -293,7 +293,7 @@ export function Sidebar() {
         </div>
 
         <div className="space-y-1">
-          <div className="pl-2.5 pr-0.5 h-6 flex items-center justify-between">
+          <div className="pl-3 pr-2 h-6 flex items-center justify-between">
             <span className="section-label">{t.categories}</span>
             <span className="flex items-center">
               <button type="button" onClick={() => void importPack()} title={t.importPack} className="icon-btn w-6 h-6">
@@ -403,7 +403,7 @@ export function Sidebar() {
                     isDropTarget ? '!bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : ''
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
                     <CategoryIcon cat={cat} className="w-4 h-4 shrink-0" />
                     <span
                       className="truncate"
@@ -437,7 +437,7 @@ ${t.renameHint}`}
           title={t.browserOpenHint}
           className={navItem(view === 'browser')}
         >
-          <span className="flex items-center gap-2.5 min-w-0">
+          <span className="flex items-center gap-2 min-w-0">
             <Globe className={`w-4 h-4 shrink-0 ${view === 'browser' ? 'text-accent' : 'text-muted'}`} />
             <span className="truncate">{t.webBrowser}</span>
           </span>
@@ -452,7 +452,7 @@ ${t.renameHint}`}
           )}
         </button>
         <button type="button" onClick={() => setShowSettingsModal(true)} title={`${t.settings} (Ctrl+,)`} className={navItem(false)}>
-          <span className="flex items-center gap-2.5 min-w-0">
+          <span className="flex items-center gap-2 min-w-0">
             <Settings className="w-4 h-4 text-muted shrink-0" />
             <span className="truncate">{t.settings}</span>
           </span>

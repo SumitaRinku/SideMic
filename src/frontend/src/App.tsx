@@ -159,7 +159,7 @@ export default function App() {
             data-state={toastState}
             role="status"
             aria-live="polite"
-            className={`vox-toast absolute bottom-4 left-1/2 -translate-x-1/2 z-[45] max-w-[min(560px,calc(100%-32px))] pl-4 pr-3 py-2 rounded-xl bg-elevated border border-strong text-(length:--fs-12-5) font-medium text-primary flex items-center gap-3 [box-shadow:var(--shadow-pop)] ${
+            className={`vox-toast absolute bottom-4 left-1/2 -translate-x-1/2 z-[45] max-w-[min(560px,calc(100%-32px))] pl-4 pr-3 py-2 rounded-xl bg-elevated border border-strong text-(length:--fs-13) font-medium text-primary flex items-center gap-3 [box-shadow:var(--shadow-pop)] ${
               toastState === 'exit' ? 'pointer-events-none' : ''
             }`}
           >
@@ -201,7 +201,7 @@ export default function App() {
             <div className="w-14 h-14 rounded-2xl bg-[var(--accent-soft)] flex items-center justify-center">
               <Upload className="w-7 h-7 text-accent" />
             </div>
-            <p className="text-(length:--fs-15) font-semibold text-primary">{dropHintText}</p>
+            <p className="text-(length:--fs-16) font-semibold text-primary">{dropHintText}</p>
           </div>
         </div>
       )}

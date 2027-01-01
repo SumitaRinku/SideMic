@@ -76,11 +76,10 @@ export function TtsBar() {
 
   return (
     <Collapse open={open} className="shrink-0">
-    <div className="border-t border-subtle bg-surface px-3 py-2 flex flex-col gap-1.5">
+    <div className="border-t border-subtle bg-surface p-3 flex flex-col gap-2">
       <div className="flex items-center gap-2">
         {hasPicker && (
           <Select
-            size="sm"
             value={pickerValue}
             onChange={(v) => {
               if (v.startsWith('role:')) {
@@ -138,7 +137,7 @@ export function TtsBar() {
             }
           }}
           placeholder={t.ttsPlaceholder}
-          className="field flex-1 min-w-0 h-8 select-text"
+          className="field flex-1 min-w-0 select-text"
         />
         {text.length >= 400 && (
           <span className={`text-(length:--fs-11) tnum shrink-0 ${text.length >= 490 ? 'text-warning' : 'text-muted'}`}>
@@ -149,7 +148,7 @@ export function TtsBar() {
           type="button"
           onClick={() => void speak(text, false)}
           disabled={!text.trim() || busy !== null}
-          className="btn btn-primary h-8"
+          className="btn btn-primary"
         >
           {busy === 'speak' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <SendHorizontal className="w-3.5 h-3.5" />}
           <span>{t.ttsSend}</span>
@@ -186,14 +185,14 @@ export function TtsBar() {
       </div>
       {slow && <div className="text-(length:--fs-12) text-muted">{t.ttsFirstLineSlow}</div>}
       {recent.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
           {recent.map((line) => (
             <span key={line} className="group shrink-0 flex items-center h-6 rounded-md border border-subtle text-(length:--fs-12) text-secondary transition-colors hover:border-strong">
               <button
                 type="button"
                 onClick={() => void speak(line)}
                 title={line}
-                className="max-w-[220px] truncate pl-2 pr-1.5 h-full cursor-pointer hover:text-primary"
+                className="max-w-[220px] truncate pl-2 pr-2 h-full cursor-pointer hover:text-primary"
               >
                 {line}
               </button>
@@ -201,7 +200,7 @@ export function TtsBar() {
                 type="button"
                 onClick={() => void callSafe(api.ttsForget(line))}
                 title={t.ttsForget}
-                className="pr-1.5 h-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-primary cursor-pointer transition-opacity duration-150"
+                className="pr-2 h-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-primary cursor-pointer transition-opacity duration-150"
               >
                 <X className="w-3 h-3" />
               </button>

@@ -169,13 +169,13 @@ export function BrowserView() {
             }}
             placeholder={t.browserAddressPlaceholder}
             spellCheck={false}
-            className="flex-1 min-w-0 bg-transparent outline-none text-(length:--fs-12-5) text-primary placeholder:text-[var(--text-muted)]"
+            className="flex-1 min-w-0 bg-transparent outline-none text-(length:--fs-13) text-primary placeholder:text-[var(--text-muted)]"
           />
         </form>
 
         <div className="hidden md:flex items-center gap-1">
           {QUICK_LINKS.map((link) => (
-            <button key={link.url} type="button" onClick={() => go(link.url)} className="btn btn-outline h-8 !px-2.5 text-(length:--fs-12)">
+            <button key={link.url} type="button" onClick={() => go(link.url)} className="btn btn-outline !px-3">
               {link.label}
             </button>
           ))}
@@ -211,10 +211,10 @@ export function BrowserView() {
 
       {/* The native web page is laid over this box. */}
       <div ref={pageRef} className="flex-1 min-h-0 relative">
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted text-(length:--fs-12-5) pointer-events-none">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted text-(length:--fs-13) pointer-events-none">
           <Globe className="w-6 h-6 opacity-40" />
           <span>{browserState.title || browserState.currentUrl || t.webBrowser}</span>
-          <span className="text-(length:--fs-11-5) opacity-70">{t.browserKeepsPlaying}</span>
+          <span className="text-(length:--fs-12) opacity-70">{t.browserKeepsPlaying}</span>
         </div>
       </div>
     </main>

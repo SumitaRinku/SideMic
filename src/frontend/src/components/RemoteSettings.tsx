@@ -87,7 +87,7 @@ export function RemoteSettings() {
       <Section
         title={t.remote}
         action={
-          <span className="flex items-center gap-1.5 text-(length:--fs-12) text-muted tnum">
+          <span className="flex items-center gap-2 text-(length:--fs-12) text-muted tnum">
             <span className={`w-2 h-2 rounded-full ${dot}`} />
             {status.text}
           </span>
@@ -114,14 +114,14 @@ export function RemoteSettings() {
                   aria-label={t.remoteScan}
                 />
                 <div className="min-w-0 flex-1 flex flex-col gap-2">
-                  <p className="text-(length:--fs-12-5) text-primary">{t.remoteScan}</p>
-                  <p className="text-(length:--fs-11-5) text-muted leading-relaxed">{t.remoteHint}</p>
-                  <button type="button" onClick={() => void copy(primaryUrl)} className="btn btn-outline h-7 self-start">
+                  <p className="text-(length:--fs-13) text-primary">{t.remoteScan}</p>
+                  <p className="text-(length:--fs-12) text-muted leading-relaxed">{t.remoteHint}</p>
+                  <button type="button" onClick={() => void copy(primaryUrl)} className="btn btn-outline self-start">
                     <Copy className="w-3.5 h-3.5" />
                     <span>{t.remoteCopy}</span>
                   </button>
                   {remote.urls.length > 1 && (
-                    <div className="text-(length:--fs-11-5) text-muted space-y-0.5">
+                    <div className="text-(length:--fs-12) text-muted space-y-0.5">
                       <div>{t.remoteOtherAddresses}</div>
                       {remote.urls.map((u, idx) => (
                         <button
@@ -185,10 +185,10 @@ function DevicesSection({ t }: { t: T }) {
             <div className="text-(length:--fs-13) text-primary truncate">{p.name}</div>
             <div className="text-(length:--fs-12) text-muted tnum">{t.remoteAsks(p.ip)}</div>
           </div>
-          <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline h-7">
+          <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline">
             {t.remoteDeny}
           </button>
-          <button type="button" onClick={() => void run(() => api.remoteDeviceAllow(p.id))} className="btn btn-primary h-7">
+          <button type="button" onClick={() => void run(() => api.remoteDeviceAllow(p.id))} className="btn btn-primary">
             {t.remoteAllow}
           </button>
         </div>
@@ -247,7 +247,7 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
                 setEditing(false)
               }
             }}
-            className="field h-7 w-full max-w-[240px] select-text"
+            className="field w-full max-w-[240px] select-text"
           />
         ) : (
           <div className={`text-(length:--fs-13) truncate ${device.blocked ? 'text-muted line-through' : 'text-primary'}`}>{device.name}</div>
@@ -260,7 +260,7 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
       <button
         type="button"
         onClick={() => void run(() => api.remoteDeviceSetBlocked(device.id, !device.blocked))}
-        className="btn btn-outline h-7 min-w-[88px] justify-center shrink-0"
+        className="btn btn-outline min-w-[88px] justify-center shrink-0"
       >
         {device.blocked ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
         <span>{device.blocked ? t.remoteUnblock : t.remoteBlock}</span>
@@ -279,7 +279,7 @@ function DeviceRow({ device, t, language }: { device: RemoteDeviceView; t: T; la
           void run(() => api.remoteDeviceForget(device.id))
         }}
         title={confirming ? t.remoteForgetConfirm : t.remoteForget}
-        className={confirming ? 'btn btn-danger h-7' : 'icon-btn'}
+        className={confirming ? 'btn btn-danger' : 'icon-btn'}
       >
         <Trash2 className="w-3.5 h-3.5" />
         {confirming && <span>{t.remoteForgetConfirm}</span>}

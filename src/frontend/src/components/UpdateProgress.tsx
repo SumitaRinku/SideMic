@@ -35,7 +35,7 @@ export function UpdateProgress({ state }: { state: UpdateState }) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5 pb-1">
+    <div className="flex flex-col gap-2 pb-1">
       <div
         className="h-1.5 rounded-full bg-[var(--border-strong)] overflow-hidden"
         role="progressbar"
@@ -48,7 +48,7 @@ export function UpdateProgress({ state }: { state: UpdateState }) {
           style={{ width: `${Math.max(2, ratio * 100)}%` }}
         />
       </div>
-      <div className="flex items-center justify-between gap-3 text-(length:--fs-11-5) tnum text-muted">
+      <div className="flex items-center justify-between gap-3 text-(length:--fs-12) tnum text-muted">
         <span className="truncate">{detail}</span>
         <span className="text-secondary shrink-0">{Math.round(ratio * 100)}%</span>
       </div>

@@ -20,7 +20,7 @@ const SAVE_DEBOUNCE_MS = 300
 
 function Field({ label, value, children }: { label: string; value?: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <div className="flex items-center justify-between text-(length:--fs-12)">
         <span className="text-secondary">{label}</span>
         {value && <span className="tnum text-primary">{value}</span>}
@@ -223,17 +223,17 @@ export function ClipEditorDrawer() {
         state === 'exit' ? 'pointer-events-none' : ''
       }`}
     >
-      <div className="h-[52px] pl-5 pr-3 border-b border-subtle flex items-center justify-between shrink-0">
-        <h2 className="flex items-center gap-2.5 min-w-0 text-(length:--fs-15) font-semibold tracking-[-0.01em] text-primary">
+      <div className="h-[52px] px-6 border-b border-subtle flex items-center justify-between shrink-0">
+        <h2 className="flex items-center gap-2 min-w-0 text-(length:--fs-16) font-semibold tracking-[-0.01em] text-primary">
           <span>{t.editClip}</span>
         </h2>
-        <button type="button" onClick={() => setEditingClipId(null)} aria-label={t.winClose} title={t.winClose} className="icon-btn">
+        <button type="button" onClick={() => setEditingClipId(null)} aria-label={t.winClose} title={t.winClose} className="icon-btn -mr-1.5">
           <X className="w-4 h-4" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="p-5 space-y-4 border-b border-subtle">
+        <div className="p-6 space-y-4 border-b border-subtle">
           <Field label={t.name}>
             <input
               type="text"
@@ -255,7 +255,7 @@ export function ClipEditorDrawer() {
               </Select>
             </Field>
             <Field label={t.color}>
-              <div className="flex items-center min-h-[30px]">
+              <div className="flex items-center min-h-8">
                 <ColorSwatches
                   label={t.color}
                   value={activeDraft.color}
@@ -269,7 +269,7 @@ export function ClipEditorDrawer() {
           <Field label={t.sourceFile}>
             <div className="flex items-center gap-2">
               <span
-                className={`field flex-1 min-w-0 flex items-center gap-1.5 text-(length:--fs-12) truncate ${
+                className={`field flex-1 min-w-0 flex items-center gap-2 text-(length:--fs-12) truncate ${
                   isMissing ? 'text-warning border-[var(--warning)]/40' : 'text-muted'
                 }`}
                 title={isMissing ? `${t.fileMissingHint}: ${activeDraft.filePath}` : activeDraft.filePath}
@@ -282,7 +282,7 @@ export function ClipEditorDrawer() {
                 disabled={isMissing}
                 onClick={() => void callSafe(api.revealFile(activeDraft.filePath))}
                 title={isMissing ? t.fileMissingHint : t.revealFile}
-                className="btn btn-outline h-[30px] shrink-0"
+                className="btn btn-outline shrink-0"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
                 <span>{t.revealFile}</span>
@@ -291,7 +291,7 @@ export function ClipEditorDrawer() {
           </Field>
         </div>
 
-        <div className="p-5 space-y-4 border-b border-subtle">
+        <div className="p-6 space-y-4 border-b border-subtle">
           <Field label={t.trim} value={`${activeDraft.durationSec.toFixed(2)}s`}>
             <WaveformCanvas
               peaks={activeDraft.waveformPeaks}
@@ -401,7 +401,7 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        <div className="p-5 space-y-4 border-b border-subtle">
+        <div className="p-6 space-y-4 border-b border-subtle">
           <Field label={t.gain} value={`${signed(activeDraft.gainDb)} dB`}>
             <div className="flex items-center gap-3">
               <StudioSlider
@@ -413,7 +413,7 @@ export function ClipEditorDrawer() {
                 onDoubleClick={() => patchDraft({ gainDb: 0 })}
                 className="flex-1"
               />
-              <button type="button" onClick={() => void normalizeClip(activeDraft.id)} className="btn btn-outline h-7 shrink-0">
+              <button type="button" onClick={() => void normalizeClip(activeDraft.id)} className="btn btn-outline shrink-0">
                 {t.normalize}
               </button>
             </div>
@@ -455,7 +455,7 @@ export function ClipEditorDrawer() {
           </div>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-6 space-y-4">
           <Field label={t.playMode}>
             <div className="flex items-center gap-2">
               <div className="seg flex-1">
@@ -476,7 +476,7 @@ export function ClipEditorDrawer() {
                 data-active={activeDraft.loop}
                 onClick={() => patchDraft({ loop: !activeDraft.loop })}
                 title={t.loop}
-                className="icon-btn w-[30px] h-[30px] border border-subtle"
+                className="icon-btn w-8 h-8 border border-subtle"
               >
                 <Repeat className="w-3.5 h-3.5" />
               </button>
@@ -484,7 +484,7 @@ export function ClipEditorDrawer() {
           </Field>
 
           <div className="flex items-start justify-between gap-3">
-            <span className="text-(length:--fs-12) text-secondary pt-1.5">{t.hotkey}</span>
+            <span className="text-(length:--fs-12) text-secondary pt-2">{t.hotkey}</span>
             <div className="flex flex-col items-end gap-1">
               <HotkeyInput
                 value={activeDraft.hotkey}
@@ -493,14 +493,14 @@ export function ClipEditorDrawer() {
                 width={200}
               />
               {!hotkeyConflict && randomizeSharedHotkeys && sharedClips.length > 0 && (
-                <p className="text-(length:--fs-11-5) text-accent">{t.hotkeySharedPool(sharedClips.length + 1)}</p>
+                <p className="text-(length:--fs-12) text-accent">{t.hotkeySharedPool(sharedClips.length + 1)}</p>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      <div className="h-14 px-4 border-t border-subtle flex items-center justify-between gap-2 shrink-0">
+      <div className="h-14 px-6 border-t border-subtle flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={() => {
@@ -515,7 +515,7 @@ export function ClipEditorDrawer() {
             handleDelete()
           }}
           title={t.delete}
-          className={confirmDelete ? 'btn btn-danger h-7 text-(length:--fs-12)' : 'icon-btn hover:!text-danger'}
+          className={confirmDelete ? 'btn btn-danger' : 'icon-btn -ml-1.5 hover:!text-danger'}
         >
           <Trash2 className={confirmDelete ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
           {confirmDelete && <span>{t.deleteConfirm}</span>}

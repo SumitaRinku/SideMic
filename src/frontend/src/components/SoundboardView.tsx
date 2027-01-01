@@ -404,20 +404,20 @@ export function SoundboardView() {
           ? 'favorites'
           : 'category'
 
-  const menuItem = 'w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) text-primary hover-surface cursor-pointer'
+  const menuItem = 'w-full h-8 px-2 rounded-md flex items-center gap-2 text-(length:--fs-13) text-primary hover-surface cursor-pointer'
 
   return (
     <main onClick={() => setCtxMenu(null)} className="flex-1 flex flex-col min-w-0 bg-app overflow-hidden relative">
       {/* Header */}
-      <div className="px-4 lg:px-6 pt-4 lg:pt-5 pb-3 flex flex-col shrink-0">
+      <div className="px-4 lg:px-6 pt-4 lg:pt-6 pb-3 flex flex-col shrink-0">
         <Collapse open={!hasVirtualMic}>
           <div className="pb-4">
-            <div className="panel pl-3.5 pr-2 py-2 flex items-center justify-between gap-4">
+            <div className="panel pl-4 pr-2 py-2 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
                 <TriangleAlert className="w-4 h-4 text-warning shrink-0" />
-                <span className="text-(length:--fs-12-5) text-primary truncate">{t.noVirtualBannerTitle}</span>
+                <span className="text-(length:--fs-13) text-primary truncate">{t.noVirtualBannerTitle}</span>
               </div>
-              <button type="button" onClick={() => setShowRoutingModal(true)} className="btn btn-outline h-7 shrink-0">
+              <button type="button" onClick={() => setShowRoutingModal(true)} className="btn btn-outline shrink-0">
                 {t.installDriver}
               </button>
             </div>
@@ -425,9 +425,9 @@ export function SoundboardView() {
         </Collapse>
 
         <div className="flex items-end justify-between gap-4 flex-wrap">
-          <div className="flex items-baseline gap-2.5 min-w-0">
+          <div className="flex items-baseline gap-2 min-w-0">
             <h1 className="text-(length:--fs-20) font-semibold tracking-[-0.015em] text-primary truncate">{title}</h1>
-            <span className="text-(length:--fs-12-5) text-muted tnum">
+            <span className="text-(length:--fs-13) text-muted tnum">
               {t.soundsCount(filteredClips.length)}
             </span>
             {filteredClips.length > 1 && (
@@ -436,18 +436,18 @@ export function SoundboardView() {
                   type="button"
                   onClick={() => playAll()}
                   title={t.playAllHint}
-                  className="self-center ml-1 h-7 px-2.5 rounded-md flex items-center gap-1.5 text-(length:--fs-12) text-secondary hover:text-primary hover-surface cursor-pointer"
+                  className="ml-2 py-1 px-2 rounded-md flex items-baseline gap-2 text-(length:--fs-12) text-secondary hover:text-primary hover-surface cursor-pointer"
                 >
-                  <ListMusic className="w-3.5 h-3.5" />
+                  <ListMusic className="w-3.5 h-3.5 self-center" />
                   <span>{t.playAll}</span>
                 </button>
                 <button
                   type="button"
                   onClick={playRandom}
                   title={t.playRandomHint}
-                  className="self-center h-7 px-2.5 rounded-md flex items-center gap-1.5 text-(length:--fs-12) text-secondary hover:text-primary hover-surface cursor-pointer"
+                  className="-ml-1 py-1 px-2 rounded-md flex items-baseline gap-2 text-(length:--fs-12) text-secondary hover:text-primary hover-surface cursor-pointer"
                 >
-                  <Dices className="w-3.5 h-3.5" />
+                  <Dices className="w-3.5 h-3.5 self-center" />
                   <span>{t.playRandom}</span>
                 </button>
               </>
@@ -455,7 +455,7 @@ export function SoundboardView() {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="field flex items-center gap-2 w-[180px] lg:w-[240px] cursor-text pr-1.5">
+            <label className="field flex items-center gap-2 w-[240px] cursor-text pr-2">
               <Search className="w-3.5 h-3.5 text-muted shrink-0" />
               <input
                 ref={searchInputRef}
@@ -471,10 +471,10 @@ export function SoundboardView() {
                   }
                 }}
                 placeholder={t.searchPlaceholder}
-                className="flex-1 min-w-0 bg-transparent outline-none text-(length:--fs-12-5) text-primary placeholder:text-[var(--text-muted)]"
+                className="flex-1 min-w-0 bg-transparent outline-none text-(length:--fs-13) text-primary placeholder:text-[var(--text-muted)]"
               />
               {!searchQuery && !searchFocused && (
-                <span className="keycap !h-[18px] !text-(length:--fs-10) shrink-0 pointer-events-none" aria-hidden>
+                <span className="keycap !h-[18px] !text-(length:--fs-11) shrink-0 pointer-events-none" aria-hidden>
                   Ctrl+F
                 </span>
               )}
@@ -503,7 +503,7 @@ export function SoundboardView() {
               <option value="duration">{t.sortDuration}</option>
             </Select>
 
-            <div className="seg">
+            <div className="seg ml-2">
               <button
                 type="button"
                 data-active={viewMode === 'grid'}
@@ -553,7 +553,7 @@ export function SoundboardView() {
               data-active={showPadWaveforms}
               onClick={() => void updateSettings({ showPadWaveforms: !showPadWaveforms }, true)}
               title={t.toggleWaveforms}
-              className="icon-btn w-[30px] h-[30px] border border-strong bg-surface"
+              className="icon-btn w-8 h-8 border border-strong bg-surface"
             >
               <AudioLines className="w-3.5 h-3.5" />
             </button>
@@ -573,7 +573,7 @@ export function SoundboardView() {
                 }}
                 title={t.batchSelect}
                 aria-label={t.batchSelect}
-                className={`icon-btn w-[30px] h-[30px] border ${
+                className={`icon-btn w-8 h-8 ml-2 border ${
                   selectMode ? 'border-[var(--accent)] text-accent bg-[var(--accent-soft)]/30' : 'border-strong bg-surface'
                 }`}
               >
@@ -586,11 +586,11 @@ export function SoundboardView() {
         <Collapse open={selectMode}>
           <div className="pt-4">
           <div className="panel px-3 py-2 flex flex-wrap items-center gap-2">
-            <span className="text-(length:--fs-12-5) font-medium text-primary tnum">{t.batchSelected(selectedArray.length)}</span>
+            <span className="text-(length:--fs-13) font-medium text-primary tnum">{t.batchSelected(selectedArray.length)}</span>
             <button
               type="button"
               onClick={() => setSelectedIds(new Set(filteredClips.map((c) => c.id)))}
-              className="btn btn-outline h-7 text-(length:--fs-12)"
+              className="btn btn-outline"
             >
               {t.batchSelectAll}
             </button>
@@ -598,7 +598,7 @@ export function SoundboardView() {
               <button
                 type="button"
                 onClick={() => setSelectedIds(new Set())}
-                className="btn btn-ghost h-7 text-(length:--fs-12)"
+                className="btn btn-ghost"
               >
                 {t.batchClear}
               </button>
@@ -606,7 +606,6 @@ export function SoundboardView() {
             <div className="w-px h-4 bg-[var(--border-subtle)] mx-0.5" />
             {categories.length > 1 && (
               <Select
-                size="sm"
                 value=""
                 onChange={(categoryId) => {
                   if (categoryId && selectedArray.length > 0) {
@@ -627,7 +626,6 @@ export function SoundboardView() {
               </Select>
             )}
             <Select
-              size="sm"
               value=""
               onChange={(pm) => {
                 if (pm && selectedArray.length > 0) {
@@ -653,7 +651,7 @@ export function SoundboardView() {
                 const anyUnlooped = filteredClips.some((c) => selectedIds.has(c.id) && !c.loop)
                 void batchUpdateClips(selectedArray, { loop: anyUnlooped })
               }}
-              className="btn btn-outline h-7 text-(length:--fs-12) disabled:opacity-40"
+              className="btn btn-outline disabled:opacity-40"
             >
               <Repeat className="w-3.5 h-3.5" />
               <span>{filteredClips.some((c) => selectedIds.has(c.id) && !c.loop) ? t.batchLoopOn : t.batchLoopOff}</span>
@@ -665,7 +663,7 @@ export function SoundboardView() {
                 setNormalizingSelected(true)
                 void normalizeSelectedClips(selectedArray).finally(() => setNormalizingSelected(false))
               }}
-              className="btn btn-outline h-7 text-(length:--fs-12) disabled:opacity-40"
+              className="btn btn-outline disabled:opacity-40"
             >
               {normalizingSelected ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-accent" />}
               <span>{t.batchNormalize}</span>
@@ -686,7 +684,7 @@ export function SoundboardView() {
                   if (n > 0) setSelectedIds(new Set())
                 })
               }}
-              className={`btn h-7 text-(length:--fs-12) disabled:opacity-40 ${confirmBatchDelete ? 'btn-danger' : 'btn-danger-soft'}`}
+              className={`btn disabled:opacity-40 ${confirmBatchDelete ? 'btn-danger' : 'btn-danger-soft'}`}
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>{confirmBatchDelete ? t.batchDeleteConfirm(selectedArray.length) : t.batchDelete}</span>
@@ -698,7 +696,7 @@ export function SoundboardView() {
                 setSelectedIds(new Set())
                 lastSelectedIdRef.current = null
               }}
-              className="ml-auto btn btn-ghost h-7 text-(length:--fs-12)"
+              className="ml-auto btn btn-ghost"
             >
               <X className="w-3.5 h-3.5" />
               <span>{t.batchDone}</span>
@@ -717,8 +715,8 @@ export function SoundboardView() {
                 <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
                   <Search className="w-5 h-5 text-secondary" />
                 </div>
-                <h3 className="text-(length:--fs-15) font-semibold text-primary">{t.emptySearchTitle(searchQuery.trim())}</h3>
-                <div className="mt-5">
+                <h3 className="text-(length:--fs-16) font-semibold text-primary">{t.emptySearchTitle(searchQuery.trim())}</h3>
+                <div className="mt-6">
                   <button type="button" onClick={() => setSearchQuery('')} className="btn btn-outline">
                     <X className="w-3.5 h-3.5" />
                     <span>{t.clearSearch}</span>
@@ -730,17 +728,17 @@ export function SoundboardView() {
                 <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
                   <Star className="w-5 h-5 text-secondary" />
                 </div>
-                <h3 className="text-(length:--fs-15) font-semibold text-primary">{t.emptyFavoritesTitle}</h3>
-                <p className="text-(length:--fs-12-5) text-secondary mt-1.5 leading-relaxed">{t.emptyFavoritesSubtitle}</p>
+                <h3 className="text-(length:--fs-16) font-semibold text-primary">{t.emptyFavoritesTitle}</h3>
+                <p className="text-(length:--fs-13) text-secondary mt-1 leading-relaxed">{t.emptyFavoritesSubtitle}</p>
               </>
             ) : emptyState === 'category' ? (
               <>
                 <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
                   <Upload className="w-5 h-5 text-secondary" />
                 </div>
-                <h3 className="text-(length:--fs-15) font-semibold text-primary">{t.emptyCategoryTitle(title)}</h3>
-                <p className="text-(length:--fs-12-5) text-secondary mt-1.5 leading-relaxed">{t.emptyCategorySubtitle}</p>
-                <div className="mt-5">
+                <h3 className="text-(length:--fs-16) font-semibold text-primary">{t.emptyCategoryTitle(title)}</h3>
+                <p className="text-(length:--fs-13) text-secondary mt-1 leading-relaxed">{t.emptyCategorySubtitle}</p>
+                <div className="mt-6">
                   <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary">
                     <Plus className="w-4 h-4" />
                     <span>{t.importHere}</span>
@@ -752,9 +750,9 @@ export function SoundboardView() {
                 <div className="w-12 h-12 rounded-xl panel flex items-center justify-center mb-4">
                   <Upload className="w-5 h-5 text-secondary" />
                 </div>
-                <h3 className="text-(length:--fs-15) font-semibold text-primary">{t.emptyTitle}</h3>
-                <p className="text-(length:--fs-12-5) text-secondary mt-1.5 leading-relaxed">{t.emptySubtitle}</p>
-                <div className="mt-5 flex items-center gap-2">
+                <h3 className="text-(length:--fs-16) font-semibold text-primary">{t.emptyTitle}</h3>
+                <p className="text-(length:--fs-13) text-secondary mt-1 leading-relaxed">{t.emptySubtitle}</p>
+                <div className="mt-6 flex items-center gap-2">
                   <button type="button" onClick={() => void importClipsDialog()} className="btn btn-primary">
                     <Plus className="w-4 h-4" />
                     <span>{t.importAudio}</span>
@@ -774,7 +772,7 @@ export function SoundboardView() {
               padDensity === 'compact'
                 ? 'grid-cols-[repeat(auto-fill,minmax(144px,1fr))] gap-2'
                 : padDensity === 'spacious'
-                  ? 'grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-3.5'
+                  ? 'grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-4'
                   : 'grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3'
             }`}
           >
@@ -798,7 +796,7 @@ export function SoundboardView() {
           <div
             key="list"
             className={`flex flex-col animate-panel-in ${
-              padDensity === 'compact' ? 'gap-1' : padDensity === 'spacious' ? 'gap-2' : 'gap-1.5'
+              padDensity === 'compact' ? 'gap-1' : padDensity === 'spacious' ? 'gap-2' : 'gap-2'
             }`}
           >
             {filteredClips.map((clip) => (
@@ -833,12 +831,12 @@ export function SoundboardView() {
             top: ctxPos?.top ?? Math.max(8, Math.min(shownCtx.y, window.innerHeight - 360)),
             boxShadow: 'var(--shadow-pop)',
           }}
-          className={`select-pop fixed z-50 min-w-[216px] w-auto max-w-[280px] max-h-[calc(100vh-16px)] overflow-y-auto p-1 rounded-[10px] bg-elevated outline-none ${
+          className={`select-pop fixed z-50 min-w-[216px] w-auto max-w-[280px] max-h-[calc(100vh-16px)] overflow-y-auto p-1 rounded-lg bg-elevated outline-none ${
             ctxState === 'exit' ? 'pointer-events-none' : ''
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-2.5 pt-1.5 pb-1 text-(length:--fs-11) text-muted truncate">{shownCtx.clip.name}</div>
+          <div className="px-2 pt-2 pb-1 text-(length:--fs-11) text-muted truncate">{shownCtx.clip.name}</div>
           <button
             type="button"
             role="menuitem"
@@ -976,7 +974,7 @@ export function SoundboardView() {
               void deleteClip(shownCtx.clip.id)
               setCtxMenu(null)
             }}
-            className="w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) text-danger hover:bg-danger-soft cursor-pointer"
+            className="w-full h-8 px-2 rounded-md flex items-center gap-2 text-(length:--fs-13) text-danger hover:bg-danger-soft cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{t.delete}</span>

@@ -229,7 +229,7 @@ export function NowPlayingWaveform({
       />
       <div
         ref={tooltipRef}
-        className="pointer-events-none absolute top-0.5 left-0 px-1 rounded bg-black/80 text-(length:--fs-10) tnum text-white opacity-0"
+        className="pointer-events-none absolute top-0.5 left-0 px-1 rounded bg-black/80 text-(length:--fs-11) tnum text-white opacity-0"
       />
     </div>
   )

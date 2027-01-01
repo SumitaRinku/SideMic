@@ -118,13 +118,14 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
 
   return (
     <div ref={wrapRef} className={`flex flex-col gap-1 ${block ? 'w-full items-stretch' : 'items-end'}`}>
-      <div className={`flex items-center gap-1 ${block ? 'w-full' : ''}`}>
+      {/* The clear button sits inside the field, so the field's right edge lines up with other controls. */}
+      <div className={`relative flex items-center ${block ? 'w-full' : ''}`}>
         <button
           type="button"
           onClick={() => void toggleRecording()}
           title={t.hotkeyRecord}
-          style={block ? undefined : { width }}
-          className={`field flex items-center justify-between gap-2 cursor-pointer min-w-0 ${block ? 'flex-1' : ''} ${
+          style={block ? undefined : { width: width + 32 }}
+          className={`field flex items-center justify-between gap-2 cursor-pointer min-w-0 ${block ? 'flex-1' : ''} ${showClear ? '!pr-8' : ''} ${
             recording ? '!border-[var(--accent)] !shadow-[0_0_0_3px_var(--accent-soft)]' : ''
           }`}
         >
@@ -143,16 +144,16 @@ export function HotkeyInput({ value, onChange, conflictLabel, width = 180, block
           disabled={!showClear}
           tabIndex={showClear ? 0 : -1}
           aria-hidden={!showClear}
-          className={`icon-btn w-7 h-7 shrink-0 ${showClear ? '' : block ? 'hidden' : 'invisible pointer-events-none'}`}
+          className={`icon-btn w-6 h-6 absolute right-1 top-1 ${showClear ? '' : 'hidden'}`}
         >
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-      {conflictLabel && <p className="text-(length:--fs-11-5) text-warning">{t.hotkeyConflict(conflictLabel)}</p>}
+      {conflictLabel && <p className="text-(length:--fs-12) text-warning">{t.hotkeyConflict(conflictLabel)}</p>}
       {isMouse && (
         <p
           title={t.hotkeyMouseWarning}
-          className={`text-(length:--fs-11-5) text-warning ${block ? '' : 'text-right max-w-[220px]'}`}
+          className={`text-(length:--fs-12) text-warning ${block ? '' : 'text-right max-w-[220px]'}`}
         >
           {t.hotkeyMouseWarning}
         </p>

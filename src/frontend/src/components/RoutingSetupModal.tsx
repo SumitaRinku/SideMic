@@ -64,7 +64,7 @@ export function RoutingSetupModal() {
           <button
             type="button"
             onClick={() => void refreshDevices().then((ok) => ok && showToast(t.devicesRefreshed))}
-            className="btn btn-ghost h-6 !px-1.5 text-(length:--fs-12)"
+            className="btn btn-ghost !px-2 -mr-2"
           >
             <RefreshCw className="w-3 h-3" />
             <span>{t.refresh}</span>
@@ -91,7 +91,7 @@ export function RoutingSetupModal() {
               label={t.needsAttention}
               hint={`${t.outputVolume} ${volumeText(activePair.renderMuted, activePair.renderDevice?.volumeScalar)} · ${t.inputVolume} ${volumeText(activePair.captureMuted, activePair.captureDevice.volumeScalar)}`}
             >
-              <button type="button" onClick={() => void handleFixHealth()} className="btn btn-outline h-7">
+              <button type="button" onClick={() => void handleFixHealth()} className="btn btn-outline">
                 {t.fix}
               </button>
             </Row>
@@ -122,7 +122,7 @@ export function RoutingSetupModal() {
               <StatusNote tone="error">{t.audioMonitorFailed(audioStatus.monitorError)}</StatusNote>
             )}
             <div>
-              <button type="button" onClick={() => void refreshDevices()} className="btn btn-outline h-7">
+              <button type="button" onClick={() => void refreshDevices()} className="btn btn-outline">
                 <RefreshCw className="w-3 h-3" />
                 <span>{t.retry}</span>
               </button>

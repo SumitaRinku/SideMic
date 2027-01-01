@@ -44,14 +44,14 @@ export function CloseConfirmModal() {
       footer={
         <>
           <span />
-          <button type="button" onClick={() => setShow(false)} className="btn btn-ghost">
+          <button type="button" onClick={() => setShow(false)} className="btn btn-ghost -mr-3">
             {t.cancel}
           </button>
         </>
       }
     >
-      <div className="p-5 space-y-4">
-        <p className="text-(length:--fs-12-5) text-secondary leading-relaxed">{t.closeSubtitle}</p>
+      <div className="p-6 space-y-4">
+        <p className="text-(length:--fs-13) text-secondary leading-relaxed">{t.closeSubtitle}</p>
 
         <div className="space-y-2">
           <button
@@ -64,7 +64,7 @@ export function CloseConfirmModal() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-(length:--fs-13) font-medium text-primary">{t.closeMinimizeToTray}</span>
-              <span className="block text-(length:--fs-11-5) text-muted mt-0.5">{t.closeMinimizeHint}</span>
+              <span className="block text-(length:--fs-12) text-muted mt-0.5">{t.closeMinimizeHint}</span>
             </span>
           </button>
 
@@ -78,7 +78,7 @@ export function CloseConfirmModal() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-(length:--fs-13) font-medium text-primary">{t.closeExitApp}</span>
-              <span className="block text-(length:--fs-11-5) text-muted mt-0.5">{t.closeExitHint}</span>
+              <span className="block text-(length:--fs-12) text-muted mt-0.5">{t.closeExitHint}</span>
             </span>
           </button>
         </div>

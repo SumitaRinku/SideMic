@@ -157,7 +157,7 @@ export function TtsSettings() {
 
   return (
     <>
-      <div className="px-5 pt-4 pb-1">
+      <div className="px-6 pt-4 pb-1">
         <div className="seg" role="tablist" aria-label={t.tts}>
           {tabs.map((x) => (
             <button
@@ -189,7 +189,7 @@ export function TtsSettings() {
                   type="button"
                   onClick={() => void callSafe(api.ttsOpenSystemVoices())}
                   title={t.ttsAddVoicesHint}
-                  className="btn btn-outline h-7"
+                  className="btn btn-outline"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{t.ttsAddVoices}</span>
@@ -203,8 +203,8 @@ export function TtsSettings() {
               </p>
             ) : (
               <>
-                <div className="flex flex-wrap items-center gap-2 py-1.5">
-                  <label className="field h-7 flex items-center gap-1.5 w-full sm:w-[210px] cursor-text pr-1">
+                <div className="flex flex-wrap items-center gap-2 py-1">
+                  <label className="field flex items-center gap-2 w-full sm:w-[210px] cursor-text pr-1">
                     <Search className="w-3.5 h-3.5 text-muted shrink-0" />
                     <input
                       type="text"
@@ -370,7 +370,7 @@ export function TtsSettings() {
               return pack ? <PackRow key={id} pack={pack} t={t} /> : null
             })}
             <Row label={t.ttsMirror} help={t.ttsMirrorHelp}>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <input
                   value={mirrorDraft}
                   onChange={(e) => setMirrorDraft(e.target.value)}
@@ -440,7 +440,7 @@ function CustomModelsSection({ t }: { t: T }) {
             onClick={() => void startImport()}
             disabled={state.busy}
             title={t.ttsImportOnnxHint}
-            className="btn btn-outline h-7"
+            className="btn btn-outline"
           >
             {state.busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderOpen className="w-3.5 h-3.5" />}
             <span>{t.ttsImport}</span>
@@ -449,7 +449,7 @@ function CustomModelsSection({ t }: { t: T }) {
             type="button"
             onClick={() => setGsvOpen((o) => !o)}
             disabled={state.busy}
-            className="btn btn-outline h-7"
+            className="btn btn-outline"
             aria-expanded={gsvOpen}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -529,11 +529,11 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
 
   const fileRow = (label: string, hint: string, value: string, kind: 'gpt' | 'sovits' | 'audio') => (
     <div className="flex items-center gap-3 min-h-9">
-      <span className="w-[116px] shrink-0 text-(length:--fs-12-5) text-secondary">{label}</span>
+      <span className="w-[116px] shrink-0 text-(length:--fs-13) text-secondary">{label}</span>
       <span className={`flex-1 min-w-0 truncate text-(length:--fs-12) ${value ? 'text-primary' : 'text-muted'}`} title={value}>
         {value ? baseName(value) : hint}
       </span>
-      <button type="button" onClick={() => void pick(kind)} className="btn btn-outline h-7">
+      <button type="button" onClick={() => void pick(kind)} className="btn btn-outline">
         <FolderOpen className="w-3.5 h-3.5" />
         <span>{t.gsvChoose}</span>
       </button>
@@ -547,7 +547,7 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
       {fileRow(t.gsvSovits, '.pth', form.sovitsPath, 'sovits')}
       {fileRow(t.gsvRefAudio, t.gsvRefAudioHint, form.refAudioPath, 'audio')}
       <div className="flex items-center gap-3 min-h-9">
-        <span className="w-[116px] shrink-0 text-(length:--fs-12-5) text-secondary">{t.gsvRefText}</span>
+        <span className="w-[116px] shrink-0 text-(length:--fs-13) text-secondary">{t.gsvRefText}</span>
         <input
           value={form.refText}
           onChange={(e) => set({ refText: e.target.value })}
@@ -563,7 +563,7 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
         </Select>
       </div>
       <div className="flex items-center gap-3 min-h-9">
-        <span className="w-[116px] shrink-0 text-(length:--fs-12-5) text-secondary">{t.gsvName}</span>
+        <span className="w-[116px] shrink-0 text-(length:--fs-13) text-secondary">{t.gsvName}</span>
         <input
           value={form.name}
           maxLength={40}
@@ -572,10 +572,10 @@ function GsvImportForm({ t, onDone }: { t: T; onDone: () => void }) {
         />
       </div>
       <div className="flex items-center justify-end gap-2 pt-1">
-        <button type="button" onClick={onDone} className="btn btn-outline h-7">
+        <button type="button" onClick={onDone} className="btn btn-outline">
           {t.ttsCancel}
         </button>
-        <button type="button" onClick={() => void submit()} disabled={!ready} className="btn btn-primary h-7">
+        <button type="button" onClick={() => void submit()} disabled={!ready} className="btn btn-primary">
           {t.gsvDoImport}
         </button>
       </div>
@@ -637,12 +637,12 @@ function GsvServerPanel({ t }: { t: T }) {
       title="GPT-SoVITS"
       action={
         <div className="flex items-center gap-1">
-          <span className="flex items-center gap-1.5 pr-1 text-(length:--fs-12) text-muted">
+          <span className="flex items-center gap-2 pr-1 text-(length:--fs-12) text-muted">
             <span className={`w-2 h-2 rounded-full ${dot}`} />
             {label}
           </span>
           {status?.launched ? (
-            <button type="button" onClick={() => void run(api.gsvStop)} disabled={busy} className="btn btn-outline h-7">
+            <button type="button" onClick={() => void run(api.gsvStop)} disabled={busy} className="btn btn-outline">
               <X className="w-3.5 h-3.5" />
               <span>{t.gsvStop}</span>
             </button>
@@ -653,7 +653,7 @@ function GsvServerPanel({ t }: { t: T }) {
                 onClick={() => void run(api.gsvStart)}
                 disabled={starting || !status?.canLaunch}
                 title={status?.canLaunch ? undefined : t.gsvNeedFolder}
-                className="btn btn-outline h-7"
+                className="btn btn-outline"
               >
                 {starting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                 <span>{t.gsvStart}</span>
@@ -684,12 +684,12 @@ function GsvServerPanel({ t }: { t: T }) {
           className="field h-8 w-[190px] select-text tnum"
         />
       </Row>
-      <div className="py-1.5">
-        <div className="text-(length:--fs-12-5) text-primary">
+      <div className="py-1">
+        <div className="text-(length:--fs-13) text-primary">
           {t.gsvFolder}
           <HelpTip>{t.gsvFolderHelp}</HelpTip>
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="mt-1 flex items-center gap-2">
           <span
             className={`field h-8 flex-1 min-w-0 flex items-center truncate text-(length:--fs-12) ${settings.ttsGsvFolder ? 'text-primary' : 'text-muted'}`}
             title={settings.ttsGsvFolder}
@@ -709,7 +709,7 @@ function GsvServerPanel({ t }: { t: T }) {
               <X className="w-3.5 h-3.5" />
             </button>
           )}
-          <button type="button" onClick={() => void pickFolder()} className="btn btn-outline h-8 shrink-0">
+          <button type="button" onClick={() => void pickFolder()} className="btn btn-outline shrink-0">
             <FolderOpen className="w-3.5 h-3.5" />
             <span>{t.gsvChoose}</span>
           </button>
@@ -770,7 +770,7 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
                 setEditing(false)
               }
             }}
-            className="field h-7 w-full max-w-[280px] select-text"
+            className="field w-full max-w-[280px] select-text"
           />
         ) : (
           <div className="text-(length:--fs-13) text-primary truncate">{model.name}</div>
@@ -801,7 +801,7 @@ function CustomModelRow({ model, t }: { model: CustomModelInfo; t: T }) {
           const next = await callSafe(api.customTtsRemove(model.id))
           if (next) setCustom(next)
         }}
-        className={`btn h-7 ${confirming ? 'btn-danger' : 'btn-outline'}`}
+        className={`btn ${confirming ? 'btn-danger' : 'btn-outline'}`}
       >
         <Trash2 className="w-3.5 h-3.5" />
         <span>{confirming ? t.ttsRemoveConfirm : t.ttsRemove}</span>
@@ -833,21 +833,21 @@ function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
       <div className="min-w-0 flex-1">
         <div className="text-(length:--fs-13) text-primary flex items-center gap-2">
           {name}
-          {pack.installed && <span className="text-(length:--fs-11-5) text-success">{t.ttsInstalled}</span>}
+          {pack.installed && <span className="text-(length:--fs-12) text-success">{t.ttsInstalled}</span>}
         </div>
         <div className="text-(length:--fs-12) text-muted leading-snug">{desc}</div>
         {status && (
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1 flex items-center gap-2">
             <span className="h-1 w-40 rounded-full bg-[var(--border-strong)] overflow-hidden">
               <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(3, ratio * 100)}%` }} />
             </span>
-            <span className="text-(length:--fs-11-5) text-muted tnum">{status}</span>
+            <span className="text-(length:--fs-12) text-muted tnum">{status}</span>
           </div>
         )}
         {pack.error && <div className="mt-1 text-(length:--fs-12) text-danger leading-snug">{pack.error}</div>}
       </div>
       {pack.busy ? (
-        <button type="button" onClick={() => void callSafe(api.neuralTtsCancel(pack.id))} className="btn btn-outline h-7">
+        <button type="button" onClick={() => void callSafe(api.neuralTtsCancel(pack.id))} className="btn btn-outline">
           <X className="w-3.5 h-3.5" />
           <span>{t.ttsCancel}</span>
         </button>
@@ -866,14 +866,14 @@ function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
             await callSafe(api.neuralTtsRemove(pack.id))
             void loadPacks()
           }}
-          className={`btn h-7 ${confirming ? 'btn-danger' : 'btn-outline'}`}
+          className={`btn ${confirming ? 'btn-danger' : 'btn-outline'}`}
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>{confirming ? t.ttsRemoveConfirm : t.ttsRemove}</span>
         </button>
       ) : (
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button type="button" onClick={() => void callSafe(api.neuralTtsInstall(pack.id))} className="btn btn-outline h-7">
+        <div className="flex items-center gap-2 shrink-0">
+          <button type="button" onClick={() => void callSafe(api.neuralTtsInstall(pack.id))} className="btn btn-outline">
             <Download className="w-3.5 h-3.5" />
             <span>{pack.error ? t.ttsRetry : t.ttsDownload(formatMb(pack.downloadBytes))}</span>
           </button>
@@ -881,7 +881,7 @@ function PackRow({ pack, t }: { pack: NeuralPackState; t: T }) {
             type="button"
             onClick={() => void callSafe(api.neuralTtsImportArchive(pack.id))}
             title={t.ttsImportLocalPackHint}
-            className="icon-btn h-7 w-7 border border-subtle"
+            className="icon-btn h-8 w-8 border border-subtle"
           >
             <FolderOpen className="w-3.5 h-3.5" />
           </button>
@@ -960,7 +960,7 @@ function RolesSection() {
                   <div className="text-(length:--fs-12) text-muted truncate">{roleSummary(role, voices, t)}</div>
                 </div>
                 {!active && (
-                  <button type="button" onClick={() => apply(role)} className="btn btn-outline h-7">
+                  <button type="button" onClick={() => apply(role)} className="btn btn-outline">
                     {t.ttsUseRole}
                   </button>
                 )}
@@ -978,7 +978,7 @@ function RolesSection() {
                     remove(role)
                   }}
                   title={confirmDeleteId === role.id ? t.ttsRemoveConfirm : t.ttsRemove}
-                  className={confirmDeleteId === role.id ? 'btn btn-danger h-7 text-(length:--fs-11-5)' : 'icon-btn'}
+                  className={confirmDeleteId === role.id ? 'btn btn-danger' : 'icon-btn'}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {confirmDeleteId === role.id && <span>{t.ttsRemoveConfirm}</span>}
@@ -997,7 +997,7 @@ function RolesSection() {
           placeholder={t.ttsRoleName}
           className="field h-8 flex-1 min-w-0 select-text"
         />
-        <button type="button" onClick={save} disabled={!name.trim() || !effectiveId} className="btn btn-outline h-8">
+        <button type="button" onClick={save} disabled={!name.trim() || !effectiveId} className="btn btn-outline">
           <Plus className="w-3.5 h-3.5" />
           <span>{t.ttsSaveRole}</span>
         </button>
