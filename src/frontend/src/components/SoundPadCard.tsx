@@ -39,26 +39,26 @@ const GRID_METRICS: Record<
   }
 > = {
   compact: {
-    card: 'p-2 pl-2.5 rounded-[10px]',
+    card: 'p-2 pl-3 rounded-lg',
     withWave: 'min-h-[92px]',
     noWave: 'min-h-[64px] justify-between gap-0.5',
     header: 'min-h-5',
-    title: 'text-(length:--fs-12-5)',
-    actions: 'top-1.5 right-1.5',
+    title: 'text-(length:--fs-13)',
+    actions: 'top-1.5 right-2',
     waveWrap: 'py-1',
     waveHeight: 18,
     footer: 'min-h-4 gap-1',
     footerLeft: 'gap-1',
-    hotkey: 'max-w-[96px]',
+    hotkey: 'max-w-[104px]',
   },
   comfortable: {
-    card: 'p-3 pl-3.5 rounded-xl',
+    card: 'p-3 pl-4 rounded-xl',
     withWave: 'min-h-[122px]',
     noWave: 'min-h-[84px] justify-between gap-1',
     header: 'min-h-6',
-    title: 'text-(length:--fs-13-5)',
-    actions: 'top-2.5 right-2',
-    waveWrap: 'py-1.5',
+    title: 'text-(length:--fs-14)',
+    actions: 'top-3 right-3',
+    waveWrap: 'py-1',
     waveHeight: 26,
     footer: 'h-5 gap-2',
     footerLeft: 'gap-2',
@@ -67,7 +67,7 @@ const GRID_METRICS: Record<
   spacious: {
     card: 'p-4 pl-4 rounded-xl',
     withWave: 'min-h-[144px]',
-    noWave: 'min-h-[104px] justify-between gap-1.5',
+    noWave: 'min-h-[104px] justify-between gap-2',
     header: 'min-h-6',
     title: 'text-(length:--fs-14)',
     actions: 'top-3 right-2.5',
@@ -84,21 +84,21 @@ const LIST_METRICS: Record<
   { row: string; playBtn: string; title: string; waveHeight: number }
 > = {
   compact: {
-    row: 'min-h-9 h-auto py-1 pl-2.5 pr-2 rounded-lg gap-2.5',
+    row: 'min-h-9 h-auto py-1 pl-3 pr-2 rounded-lg gap-2',
     playBtn: 'w-6 h-6',
-    title: 'text-(length:--fs-12-5)',
+    title: 'text-(length:--fs-13)',
     waveHeight: 16,
   },
   comfortable: {
-    row: 'min-h-12 h-auto py-1.5 pl-3 pr-2 rounded-[10px] gap-3',
+    row: 'min-h-12 h-auto py-1 pl-3 pr-3 rounded-lg gap-3',
     playBtn: 'w-7 h-7',
     title: 'text-(length:--fs-13)',
     waveHeight: 22,
   },
   spacious: {
-    row: 'min-h-14 h-auto py-2 pl-3.5 pr-2.5 rounded-xl gap-3.5',
+    row: 'min-h-14 h-auto py-2 pl-4 pr-3 rounded-xl gap-4',
     playBtn: 'w-8 h-8',
-    title: 'text-(length:--fs-13-5)',
+    title: 'text-(length:--fs-14)',
     waveHeight: 28,
   },
 }
@@ -326,7 +326,7 @@ function SoundPadCardImpl({
   // Overlap is the default, so only the other play modes earn a label.
   const modeInfo =
     clip.loop || clip.playMode !== 'Overlap' ? (
-      <span className="flex items-center gap-1.5 text-(length:--fs-11) text-secondary whitespace-nowrap min-w-0">
+      <span className="flex items-center gap-2 text-(length:--fs-11) text-secondary whitespace-nowrap min-w-0">
         {clip.loop && <Repeat className="w-3 h-3 shrink-0" aria-label={t.loop} />}
         {clip.playMode !== 'Overlap' && <span className="truncate">{t.playModes[clip.playMode]}</span>}
       </span>
@@ -451,7 +451,7 @@ function SoundPadCardImpl({
         </button>
 
         <div className={showWaveform ? 'w-[180px] min-w-0 shrink-0' : 'flex-1 min-w-0'}>
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {isMissing && (
               <span title={t.fileMissingHint} className="inline-flex text-warning shrink-0">
                 <TriangleAlert className="w-3.5 h-3.5" aria-label={t.fileMissingHint} />

@@ -88,9 +88,9 @@ function GateScreen({ gate, t, pcName }: { gate: DeviceGate; t: RemoteText; pcNa
           <X className="w-5 h-5 text-danger" />
         )}
       </span>
-      <h1 className="text-[17px] font-semibold text-primary">{title}</h1>
+      <h1 className="text-[16px] font-semibold text-primary">{title}</h1>
       <p className="text-[14px] text-secondary leading-relaxed max-w-[320px]">{body}</p>
-      <p className="text-[12.5px] text-muted">{t.thisDevice(device.name)}</p>
+      <p className="text-[13px] text-muted">{t.thisDevice(device.name)}</p>
     </div>
   )
 }
@@ -240,7 +240,7 @@ function RemoteApp() {
 
   if (!state) {
     return (
-      <div className="min-h-dvh grid place-items-center px-8 text-center text-[15px] text-secondary">
+      <div className="min-h-dvh grid place-items-center px-8 text-center text-[16px] text-secondary">
         {problem === 'badKey' ? t.badKey : problem === 'offline' ? t.offline : t.connecting}
       </div>
     )
@@ -263,12 +263,12 @@ function RemoteApp() {
   ]
 
   return (
-    <div className="min-h-dvh flex flex-col text-[15px] select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+    <div className="min-h-dvh flex flex-col text-[16px] select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
       <header
         className="sticky top-0 z-10 bg-app/95 backdrop-blur border-b border-subtle"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        <div className="flex items-center gap-1.5 pl-4 pr-2 h-12">
+        <div className="flex items-center gap-2 pl-4 pr-2 h-12">
           {searching ? (
             <input
               autoFocus
@@ -276,13 +276,13 @@ function RemoteApp() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t.search}
               enterKeyHint="search"
-              className="flex-1 min-w-0 h-9 rounded-md bg-inset border border-subtle px-3 text-[15px] text-primary outline-none focus:border-strong select-text"
+              className="flex-1 min-w-0 h-9 rounded-md bg-inset border border-subtle px-3 text-[16px] text-primary outline-none focus:border-strong select-text"
             />
           ) : (
             <>
               <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight">
-                <span className="font-semibold text-[15px] text-primary">SideMic</span>
-                <span className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-muted">
+                <span className="font-semibold text-[16px] text-primary">SideMic</span>
+                <span className="flex items-center gap-2 min-w-0 text-[12px] text-muted">
                   <span
                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${problem ? 'bg-danger' : 'bg-success'}`}
                     aria-label={problem ? t.reconnecting : t.connected}
@@ -316,9 +316,9 @@ function RemoteApp() {
             <SlidersHorizontal className="w-5 h-5" />
           </IconButton>
         </div>
-        {problem && <div className="px-4 pb-2 text-[12.5px] text-danger">{problem === 'badKey' ? t.badKey : t.reconnecting}</div>}
+        {problem && <div className="px-4 pb-2 text-[13px] text-danger">{problem === 'badKey' ? t.badKey : t.reconnecting}</div>}
         {composing && !searching && (
-          <div className="px-4 pb-2.5 flex flex-col gap-2">
+          <div className="px-4 pb-3 flex flex-col gap-2">
             <form
               className="flex gap-2"
               onSubmit={async (e) => {
@@ -344,13 +344,13 @@ function RemoteApp() {
                 onChange={(e) => setSpeech(e.target.value)}
                 placeholder={t.ttsPlaceholder}
                 enterKeyHint="send"
-                className="flex-1 min-w-0 h-10 rounded-md bg-inset border border-subtle px-3 text-[15px] text-primary outline-none focus:border-strong select-text"
+                className="flex-1 min-w-0 h-10 rounded-md bg-inset border border-subtle px-3 text-[16px] text-primary outline-none focus:border-strong select-text"
               />
               <button
                 type="submit"
                 disabled={!speech.trim() || ttsSending}
                 aria-label={t.ttsSend}
-                className="h-10 px-3.5 rounded-md bg-[var(--accent-strong)] text-white flex items-center gap-1.5 disabled:opacity-40"
+                className="h-10 px-4 rounded-md bg-[var(--accent-strong)] text-white flex items-center gap-2 disabled:opacity-40"
               >
                 {ttsSending ? (
                   <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
@@ -361,7 +361,7 @@ function RemoteApp() {
               </button>
             </form>
             {state.ttsRoles.length > 0 && (
-              <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
                 {state.ttsRoles.map((role) => {
                   const active = role.id === state.ttsActiveRoleId
                   return (
@@ -381,7 +381,7 @@ function RemoteApp() {
               </div>
             )}
             {state.ttsRecent.length > 0 && (
-              <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
                 {state.ttsRecent.map((line) => (
                   <button
                     key={line}
@@ -397,13 +397,13 @@ function RemoteApp() {
           </div>
         )}
         {!searching && (
-          <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none]">
+          <nav className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none]">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => selectTab(tab.id)}
-                className={`shrink-0 h-9 px-3.5 rounded-md text-[14px] border flex items-center gap-2 ${
+                className={`shrink-0 h-9 px-4 rounded-md text-[14px] border flex items-center gap-2 ${
                   tab.id === currentTab ? 'bg-elevated border-strong text-primary' : 'border-transparent text-secondary'
                 }`}
               >
@@ -419,7 +419,7 @@ function RemoteApp() {
         )}
       </header>
 
-      <main className="flex-1 px-3 pt-3 pb-4">
+      <main className="flex-1 px-4 pt-3 pb-4">
         {shownClips.length === 0 ? (
           <p className="text-center text-muted py-16">{searching && query.trim() ? t.noResults : t.noSounds}</p>
         ) : (
@@ -461,7 +461,7 @@ function RemoteApp() {
       </main>
 
       <footer
-        className="sticky bottom-0 bg-surface border-t border-subtle px-3 pt-2.5"
+        className="sticky bottom-0 bg-surface border-t border-subtle px-4 pt-3"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 10px)' }}
       >
         {main && (
@@ -498,7 +498,7 @@ function RemoteApp() {
       {sheet === 'mixer' && (
         <Sheet title={t.mixer} onClose={() => setSheet(null)} t={t}>
           <MixerPanel state={state} t={t} act={act} />
-          <h3 className="text-[12.5px] text-muted mt-5 mb-2">{t.display}</h3>
+          <h3 className="text-[13px] text-muted mt-6 mb-2">{t.display}</h3>
           <Line label={t.columns}>
             <div className="flex rounded-md border border-subtle overflow-hidden">
               {([2, 3, 4] as const).map((n) => (
@@ -528,7 +528,7 @@ function RemoteApp() {
               {voices.map((v) => {
                 const p = voiceProgress(v, since)
                 return (
-                  <li key={v.voiceId} className="flex items-center gap-2 py-1.5">
+                  <li key={v.voiceId} className="flex items-center gap-2 py-1">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-primary">{v.name}</div>
                       <Progress fraction={p.fraction} color={v.color} />
@@ -639,17 +639,17 @@ function SoundButton({
       }}
       data-playing={Boolean(voice)}
       className={`pad overflow-hidden rounded-xl text-left ${
-        compact ? 'min-h-[56px] px-2 py-2' : 'min-h-[68px] px-3 py-2.5'
+        compact ? 'min-h-[56px] px-2 py-2' : 'min-h-[68px] px-3 py-2'
       }`}
       style={{ '--pad-color': clip.color } as React.CSSProperties}
     >
       <span className="pad-strip" aria-hidden />
-      <span className={`block leading-snug font-medium text-primary line-clamp-2 break-words ${compact ? 'text-[13px]' : 'text-[15px]'}`}>
+      <span className={`block leading-snug font-medium text-primary line-clamp-2 break-words ${compact ? 'text-[13px]' : 'text-[16px]'}`}>
         {clip.name}
       </span>
-      <span className="block mt-0.5 text-[11.5px] text-muted tnum truncate">
+      <span className="block mt-0.5 text-[12px] text-muted tnum truncate">
         {progress ? `-${formatTime(progress.remainingSec)}` : clip.durationSec > 0 ? formatTime(clip.durationSec) : ''}
-        {clip.favorite && !compact && <Star className="inline w-3 h-3 ml-1.5 -mt-0.5" />}
+        {clip.favorite && !compact && <Star className="inline w-3 h-3 ml-2 -mt-0.5" />}
       </span>
       {progress && (
         <span className="absolute left-0 bottom-0 h-[3px]" style={{ width: `${progress.fraction * 100}%`, background: clip.color }} />
@@ -684,7 +684,7 @@ function NowPlaying({
   ].filter(Boolean)
 
   return (
-    <div className="mb-2.5">
+    <div className="mb-2">
       <div className="flex items-center gap-1">
         <button type="button" onClick={onOpenList} className="min-w-0 flex-1 text-left">
           <div className="truncate text-primary">{voice.name}</div>
@@ -835,7 +835,7 @@ function Level({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-1.5">
+      <div className="flex items-center gap-2 mb-2">
         <span className={`text-[14px] ${disabled ? 'text-muted' : 'text-primary'}`}>{label}</span>
         <span className="text-[13px] text-muted tnum">{format(shown)}</span>
         <div className="ml-auto">{toggle}</div>
@@ -864,7 +864,7 @@ function Level({
 
 function Progress({ fraction, color }: { fraction: number; color: string }) {
   return (
-    <div className="h-[3px] mt-1.5 rounded-full bg-inset overflow-hidden">
+    <div className="h-[3px] mt-1 rounded-full bg-inset overflow-hidden">
       <div className="h-full rounded-full" style={{ width: `${Math.min(100, fraction * 100)}%`, background: color }} />
     </div>
   )
@@ -942,7 +942,7 @@ function ToggleChip({ on, label, onClick, children }: { on: boolean; label: stri
       onClick={onClick}
       aria-pressed={on}
       aria-label={label}
-      className={`h-9 px-2.5 rounded-md flex items-center gap-1.5 text-[13px] border ${
+      className={`h-9 px-3 rounded-md flex items-center gap-2 text-[13px] border ${
         on ? 'border-subtle text-secondary' : 'border-transparent bg-danger-soft text-danger'
       }`}
     >

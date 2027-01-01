@@ -99,14 +99,14 @@ export function SettingsModal() {
 
   return (
     <Modal open={show} title={t.settings} onClose={() => setShow(false)} width={800} height={680}>
-      <nav className="w-[184px] shrink-0 border-r border-subtle p-2 flex flex-col gap-0.5 overflow-y-auto" aria-label={t.settings}>
+      <nav className="w-[184px] shrink-0 border-r border-subtle p-3 flex flex-col gap-0.5 overflow-y-auto" aria-label={t.settings}>
         {pages.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setPage(id)}
             aria-current={page === id ? 'page' : undefined}
-            className={`h-8 px-2.5 rounded-md flex items-center gap-2.5 text-(length:--fs-12-5) text-left cursor-pointer transition-colors ${
+            className={`h-8 px-3 rounded-md flex items-center gap-2 text-(length:--fs-13) text-left cursor-pointer transition-colors ${
               page === id ? 'bg-[var(--bg-hover)] text-primary font-medium' : 'text-secondary hover-surface'
             }`}
           >
@@ -396,12 +396,12 @@ export function SettingsModal() {
             <Section title={t.adminPrivilege}>
               <Row label={isElevated ? t.adminRunning : t.adminHint}>
                 {isElevated ? (
-                  <span className="inline-flex items-center gap-1.5 text-(length:--fs-12) text-success">
+                  <span className="inline-flex items-center gap-2 text-(length:--fs-12) text-success">
                     <Shield className="w-3.5 h-3.5" />
                     <span>{t.healthy}</span>
                   </span>
                 ) : (
-                  <button type="button" onClick={() => void callSafe(api.restartAsAdmin())} className="btn btn-outline h-7 shrink-0">
+                  <button type="button" onClick={() => void callSafe(api.restartAsAdmin())} className="btn btn-outline shrink-0">
                     <Shield className="w-3.5 h-3.5 text-accent" />
                     <span>{t.restartAsAdmin}</span>
                   </button>
@@ -420,7 +420,7 @@ export function SettingsModal() {
                     setShow(false)
                     setShowRoutingModal(true)
                   }}
-                  className="btn btn-outline h-7"
+                  className="btn btn-outline"
                 >
                   {t.configure}
                 </button>
@@ -433,7 +433,7 @@ export function SettingsModal() {
                     setShow(false)
                     setShowMusicModal(true)
                   }}
-                  className="btn btn-outline h-7"
+                  className="btn btn-outline"
                 >
                   {t.configure}
                 </button>
@@ -531,7 +531,7 @@ export function SettingsModal() {
                     setNormalizingAll(true)
                     void normalizeAllClips().finally(() => setNormalizingAll(false))
                   }}
-                  className="btn btn-outline h-7"
+                  className="btn btn-outline"
                 >
                   {normalizingAll ? t.normalizingAll : t.normalizeAll}
                 </button>
@@ -543,28 +543,28 @@ export function SettingsModal() {
         {page === 'remote' && <RemoteSettings />}
         {page === 'about' && (
           <>
-            <div className="px-5 py-5 border-b border-subtle bg-[linear-gradient(180deg,var(--accent-soft)_0%,transparent_100%)]">
+            <div className="px-6 py-6 border-b border-subtle bg-[linear-gradient(180deg,var(--accent-soft)_0%,transparent_100%)]">
               <div className="flex items-start gap-4">
                 <SideMicLogo className="w-14 h-14 shrink-0 drop-shadow-[0_6px_14px_rgba(234,88,12,0.28)]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-(length:--fs-18) font-semibold tracking-tight text-primary leading-none">SideMic</h3>
+                    <h3 className="text-(length:--fs-20) font-semibold tracking-tight text-primary leading-none">SideMic</h3>
                     <span className="font-mono text-(length:--fs-11) px-2 py-0.5 rounded-full bg-elevated border border-strong text-secondary tnum">
                       {updateState.currentVersion ? `v${updateState.currentVersion}` : 'dev'}
                     </span>
                   </div>
-                  <p className="text-(length:--fs-12-5) text-secondary mt-1.5 leading-snug">{t.aboutTagline}</p>
+                  <p className="text-(length:--fs-13) text-secondary mt-1 leading-snug">{t.aboutTagline}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => openExternal(REPO_URL)} className="btn btn-outline h-7 px-2.5 text-(length:--fs-12)">
+                    <button type="button" onClick={() => openExternal(REPO_URL)} className="btn btn-outline px-3">
                       <GitHubIcon className="w-3.5 h-3.5" />
                       <span>{t.openGithub}</span>
                       <ExternalLink className="w-3 h-3 text-muted" />
                     </button>
-                    <button type="button" onClick={() => openExternal(RELEASES_URL)} className="btn btn-outline h-7 px-2.5 text-(length:--fs-12)">
+                    <button type="button" onClick={() => openExternal(RELEASES_URL)} className="btn btn-outline px-3">
                       <Tag className="w-3.5 h-3.5 text-secondary" />
                       <span>{t.releaseNotes}</span>
                     </button>
-                    <button type="button" onClick={() => openExternal(ISSUES_URL)} className="btn btn-ghost h-7 px-2.5 text-(length:--fs-12)">
+                    <button type="button" onClick={() => openExternal(ISSUES_URL)} className="btn btn-ghost px-3">
                       <Bug className="w-3.5 h-3.5" />
                       <span>{t.reportIssue}</span>
                     </button>
@@ -612,7 +612,7 @@ export function SettingsModal() {
 
             <Section title={t.legalAndLinks}>
               <Row label={t.repositoryLabel}>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => openExternal(REPO_URL)}
@@ -644,7 +644,7 @@ export function SettingsModal() {
               <Row label={t.virtualCableLabel} hint={<span className="block max-w-[40ch]">{t.vbCableCredit}</span>}>
                 <VbCableCredit linkOnly />
               </Row>
-              <div className="pt-2.5 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-(length:--fs-11-5) text-muted">
+              <div className="pt-3 mt-2 border-t border-subtle flex items-center justify-between gap-2 text-(length:--fs-12) text-muted">
                 <span>Copyright © 2026 SumitaRinku</span>
               </div>
             </Section>

@@ -76,7 +76,7 @@ export function HelpTip({ children }: { children: React.ReactNode }) {
             setOpen((v) => !v)
           }
         }}
-        className="inline-flex align-[-2px] ml-1.5 text-muted hover:text-secondary focus-visible:text-secondary cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="inline-flex align-[-2px] ml-2 text-muted hover:text-secondary focus-visible:text-secondary cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <CircleHelp className="w-3.5 h-3.5" />
       </span>

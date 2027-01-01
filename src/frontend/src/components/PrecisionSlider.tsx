@@ -142,14 +142,14 @@ export const PrecisionSlider = memo(function PrecisionSlider({
               setEditing(false)
             }
           }}
-          className={`${readoutWidthClass} h-6 px-1 text-right text-(length:--fs-11-5) tnum bg-inset border border-[var(--accent)]/60 rounded text-primary outline-none shrink-0`}
+          className={`${readoutWidthClass} h-6 px-1 text-right text-(length:--fs-12) tnum bg-inset border border-[var(--accent)]/60 rounded text-primary outline-none shrink-0`}
         />
       ) : (
         <button
           type="button"
           onClick={startEdit}
           title={readoutTitle}
-          className={`${readoutWidthClass} h-6 px-1 text-right text-(length:--fs-11-5) tnum text-secondary hover:text-primary hover-surface rounded cursor-text shrink-0`}
+          className={`${readoutWidthClass} h-6 px-1 text-right text-(length:--fs-12) tnum text-secondary hover:text-primary hover-surface rounded cursor-text shrink-0`}
         >
           {format(value)}
         </button>

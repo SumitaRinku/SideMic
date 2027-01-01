@@ -101,12 +101,12 @@ export function Modal({
         style={{ width, height, boxShadow: 'var(--shadow-pop)' }}
         className="vox-modal max-w-full max-h-[86vh] rounded-2xl bg-surface flex flex-col overflow-hidden outline-none"
       >
-        <div className="h-[52px] pl-5 pr-3 flex items-center justify-between border-b border-subtle shrink-0">
-          <h2 id={titleId} className="text-(length:--fs-15) font-semibold tracking-[-0.01em] text-primary">{title}</h2>
+        <div className="h-[52px] px-6 flex items-center justify-between border-b border-subtle shrink-0">
+          <h2 id={titleId} className="text-(length:--fs-16) font-semibold tracking-[-0.01em] text-primary">{title}</h2>
           <div className="flex items-center gap-1">
             {headerRight}
             {onClose && (
-              <button type="button" onClick={onClose} aria-label={closeLabel} title={`${closeLabel} (Esc)`} className="icon-btn">
+              <button type="button" onClick={onClose} aria-label={closeLabel} title={`${closeLabel} (Esc)`} className="icon-btn -mr-1.5">
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -114,7 +114,7 @@ export function Modal({
         </div>
         <div className={height ? 'flex-1 min-h-0 flex' : 'flex-1 overflow-y-auto'}>{children}</div>
         {footer && (
-          <div className="h-14 px-5 flex items-center justify-between border-t border-subtle shrink-0">{footer}</div>
+          <div className="h-14 px-6 flex items-center justify-between border-t border-subtle shrink-0">{footer}</div>
         )}
       </div>
     </div>
@@ -134,9 +134,9 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className="px-5 py-4 border-b border-subtle last:border-b-0">
+    <section className="px-6 py-4 border-b border-subtle last:border-b-0">
       {(title || action) && (
-        <div className="flex items-center justify-between mb-2.5 min-h-6">
+        <div className="flex items-center justify-between mb-2 min-h-6">
           {title && (
             <h3 className="section-label">
               {title}
@@ -166,13 +166,13 @@ export function Row({
   children?: React.ReactNode
 }) {
   return (
-    <div className="min-h-9 flex items-center justify-between gap-4">
+    <div className={`min-h-9 flex items-center justify-between gap-4 ${hint ? 'py-1' : ''}`}>
       <div className="min-w-0">
-        <div className="text-(length:--fs-12-5) text-primary">
+        <div className="text-(length:--fs-13) text-primary">
           {label}
           {help && <HelpTip>{help}</HelpTip>}
         </div>
-        {hint && <div className="text-(length:--fs-11-5) text-muted leading-snug">{hint}</div>}
+        {hint && <div className="text-(length:--fs-12) text-muted leading-snug">{hint}</div>}
       </div>
       <div className="flex items-center gap-2 shrink-0">{children}</div>
     </div>

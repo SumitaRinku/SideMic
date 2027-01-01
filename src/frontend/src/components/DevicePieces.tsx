@@ -55,10 +55,10 @@ export function VirtualMicPicker() {
               {selected && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />}
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-(length:--fs-12-5) text-primary truncate">{pair.captureDevice.friendlyName}</span>
+              <span className="block text-(length:--fs-13) text-primary truncate">{pair.captureDevice.friendlyName}</span>
               {pair.family && <span className="block text-(length:--fs-11) text-muted truncate">{pair.family}</span>}
             </span>
-            <span className="flex items-center gap-1.5 text-(length:--fs-11-5) text-muted shrink-0">
+            <span className="flex items-center gap-2 text-(length:--fs-12) text-muted shrink-0">
               <span className={`w-1.5 h-1.5 rounded-full ${pair.isHealthy ? 'bg-success' : 'bg-warning'}`} />
               {pair.isHealthy ? t.healthy : t.needsAttention}
             </span>
@@ -90,7 +90,7 @@ export function VbCableCredit({ linkOnly = false }: { linkOnly?: boolean }) {
   )
   if (linkOnly) return <span className="text-(length:--fs-12)">{link}</span>
   return (
-    <p className="text-(length:--fs-11-5) text-muted leading-relaxed">
+    <p className="text-(length:--fs-12) text-muted leading-relaxed">
       {t.vbCableCredit} {link}
     </p>
   )
@@ -134,7 +134,7 @@ export function DriverInstaller() {
       <VbCableCredit />
 
       {driverProgress && (
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="flex items-center justify-between text-(length:--fs-12)">
             <span className={failed ? 'text-danger' : 'text-secondary'}>{driverProgress.message}</span>
             <span className="tnum text-muted">{driverProgress.percent}%</span>
@@ -151,7 +151,7 @@ export function DriverInstaller() {
       {driverProgress?.defaultPlaybackHijacked && (
         <div className="space-y-2 pt-1">
           <StatusNote tone="warn">{t.defaultPlaybackHijackedWarning}</StatusNote>
-          <button type="button" onClick={() => void callSafe(api.openSoundSettings())} className="btn btn-outline h-7">
+          <button type="button" onClick={() => void callSafe(api.openSoundSettings())} className="btn btn-outline">
             <ExternalLink className="w-3.5 h-3.5" />
             <span>{t.soundSettings}</span>
           </button>
@@ -222,11 +222,11 @@ export function InputDeviceHint() {
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 h-10 pl-3 pr-1.5 rounded-lg bg-inset">
+    <div className="flex items-center justify-between gap-3 h-10 pl-3 pr-2 rounded-lg bg-inset">
       <span className="text-(length:--fs-12) text-secondary truncate">
         {t.setInputDevice} <span className="text-primary font-medium">{active.captureDevice.friendlyName}</span>
       </span>
-      <button type="button" onClick={() => void copy()} className="btn btn-ghost h-7 !px-2 shrink-0">
+      <button type="button" onClick={() => void copy()} className="btn btn-ghost !px-2 shrink-0">
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
         <span>{copied ? t.copied : t.copy}</span>
       </button>
@@ -245,7 +245,7 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
 
   if (ffmpegAvailable) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-(length:--fs-12) text-success">
+      <span className="inline-flex items-center gap-2 text-(length:--fs-12) text-success">
         <Check className="w-3.5 h-3.5" />
         <span>{t.ffmpegFound}</span>
       </span>
@@ -256,7 +256,7 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
     return (
       <div className={`flex items-center gap-2 ${compact ? '' : 'w-full'}`}>
         <div className={compact ? 'w-32 space-y-1' : 'flex-1 min-w-0 space-y-1'}>
-          <div className="flex items-center justify-between gap-2 text-(length:--fs-11-5)">
+          <div className="flex items-center justify-between gap-2 text-(length:--fs-12)">
             <span className="text-secondary truncate">{ffmpegProgress.message}</span>
             <span className="tnum text-muted shrink-0">{ffmpegProgress.percent}%</span>
           </div>
@@ -281,8 +281,8 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-1.5">
-        <button type="button" onClick={() => void callSafe(api.installFfmpeg())} className="btn btn-outline h-7">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => void callSafe(api.installFfmpeg())} className="btn btn-outline">
           <Download className="w-3.5 h-3.5" />
           <span>{failed ? t.retry : t.ffmpegDownload}</span>
         </button>
@@ -290,13 +290,13 @@ export function FfmpegInstaller({ compact = false }: { compact?: boolean }) {
           type="button"
           onClick={() => void callSafe(api.importLocalFfmpeg())}
           title={t.ffmpegImportLocal}
-          className="icon-btn w-7 h-7 border border-subtle"
+          className="icon-btn w-8 h-8 border border-subtle"
         >
           <FolderOpen className="w-3.5 h-3.5" />
         </button>
       </div>
       {failed && ffmpegProgress?.message && (
-        <span className="text-(length:--fs-11-5) text-danger text-right max-w-[260px] leading-snug">{ffmpegProgress.message}</span>
+        <span className="text-(length:--fs-12) text-danger text-right max-w-[260px] leading-snug">{ffmpegProgress.message}</span>
       )}
     </div>
   )

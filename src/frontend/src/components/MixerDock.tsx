@@ -79,7 +79,7 @@ function FluidMeter({ channel, height = 5 }: { channel: MeterChannel; height?: n
 function OptionRow({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="min-h-8 flex items-center justify-between gap-3">
-      <span className="text-(length:--fs-12-5) text-primary">{label}</span>
+      <span className="text-(length:--fs-13) text-primary">{label}</span>
       <div className="flex items-center gap-2 shrink-0">{children}</div>
     </div>
   )
@@ -103,7 +103,7 @@ function OptionSlider({
   onDoubleClick?: () => void
 }) {
   return (
-    <div className="flex items-center gap-2 pl-1">
+    <div className="flex items-center gap-2">
       <StudioSlider value={value} min={min} max={max} step={step} onChange={onChange} onDoubleClick={onDoubleClick} className="flex-1" />
       <span className="w-14 text-right text-(length:--fs-12) tnum text-secondary">{format(value)}</span>
     </div>
@@ -154,7 +154,7 @@ function Channel({
   return (
     <div
       data-on={on}
-      className="min-w-0 rounded-[10px] bg-[var(--bg-inset)] border border-subtle [box-shadow:var(--shadow-inset)] px-2 pt-1 pb-2 flex flex-col gap-1"
+      className="min-w-0 rounded-lg bg-[var(--bg-inset)] border border-subtle [box-shadow:var(--shadow-inset)] px-2 pt-1 pb-2 flex flex-col gap-1"
     >
       <div className="flex items-center gap-1 min-w-0">
         {/* The channel name is its on/off switch; the lamp shows whether it is passing signal. */}
@@ -164,7 +164,7 @@ function Channel({
           disabled={!onToggle}
           title={toggleTitle}
           aria-pressed={onToggle ? on : undefined}
-          className={`h-6 pl-1.5 pr-2 -ml-0.5 rounded-md flex items-center gap-1.5 text-(length:--fs-12) font-medium min-w-0 transition-colors ${onToggle ? 'cursor-pointer hover-surface' : ''} ${
+          className={`h-6 px-2 -ml-1 rounded-md flex items-center gap-2 text-(length:--fs-12) font-medium min-w-0 transition-colors ${onToggle ? 'cursor-pointer hover-surface' : ''} ${
             on ? 'text-primary' : 'text-muted'
           }`}
         >
@@ -226,7 +226,7 @@ function AppAudioPanel() {
 
   return (
     <>
-      <div className="section-label mb-1">{t.appAudioOptions}</div>
+      <div className="section-label mb-2">{t.appAudioOptions}</div>
       <OptionRow label={t.appAudioSend}>
         <Toggle checked={s.appAudioEnabled} onChange={(appAudioEnabled) => void updateSettings({ appAudioEnabled }, true)} />
       </OptionRow>
@@ -251,7 +251,7 @@ function AppAudioPanel() {
         </div>
       )}
       {byApps && (
-        <div className="mt-1.5 -mx-1 max-h-[264px] overflow-y-auto" role="group" aria-label={t.appAudioPick}>
+        <div className="mt-1 -mx-1 max-h-[264px] overflow-y-auto" role="group" aria-label={t.appAudioPick}>
           {programs === null || programs.length === 0 ? (
             <div className="px-2 py-3 text-(length:--fs-12) text-muted">{programs ? t.appAudioNone : t.appAudioLoading}</div>
           ) : (
@@ -265,7 +265,7 @@ function AppAudioPanel() {
                   aria-checked={chosen}
                   title={p.exe}
                   onClick={() => toggleApp(p.exe)}
-                  className="w-full h-9 px-2 rounded-md flex items-center gap-2.5 text-left cursor-pointer hover-surface"
+                  className="w-full h-9 px-2 rounded-md flex items-center gap-2 text-left cursor-pointer hover-surface"
                 >
                   <span
                     className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center ${
@@ -279,7 +279,7 @@ function AppAudioPanel() {
                   ) : (
                     <AppWindow className="w-5 h-5 shrink-0 text-muted" />
                   )}
-                  <span className={`flex-1 min-w-0 truncate text-(length:--fs-12-5) ${p.running ? 'text-primary' : 'text-muted'}`}>{p.name}</span>
+                  <span className={`flex-1 min-w-0 truncate text-(length:--fs-13) ${p.running ? 'text-primary' : 'text-muted'}`}>{p.name}</span>
                   {p.playing ? (
                     <Volume2 className="w-3.5 h-3.5 shrink-0 text-accent" aria-label={t.appAudioPlaying} />
                   ) : (
@@ -381,7 +381,7 @@ const MixerChannels = memo(function MixerChannels() {
                 {!s.micPassthroughEnabled && (
                   <span
                     title={t.micMixLabel}
-                    className="h-5 px-1.5 rounded text-(length:--fs-10-5) font-medium inline-flex items-center border border-subtle text-muted"
+                    className="h-5 px-2 rounded text-(length:--fs-11) font-medium inline-flex items-center border border-subtle text-muted"
                   >
                     {t.bypass}
                   </span>
@@ -389,7 +389,7 @@ const MixerChannels = memo(function MixerChannels() {
                 {isPtt && micOn && (
                   <span
                     title={t.micPttLiveTitle(s.micPushToTalkHotkey)}
-                    className={`h-5 px-1.5 rounded text-(length:--fs-10-5) font-medium inline-flex items-center gap-1 border ${
+                    className={`h-5 px-2 rounded text-(length:--fs-11) font-medium inline-flex items-center gap-1 border ${
                       pttActive
                         ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-accent'
                         : 'border-subtle text-muted'
@@ -399,7 +399,7 @@ const MixerChannels = memo(function MixerChannels() {
                   </span>
                 )}
                 <Popover width={328} trigger={MicTrigger}>
-                  <div className="section-label mb-1">{t.micOptions}</div>
+                  <div className="section-label mb-2">{t.micOptions}</div>
                   <OptionRow label={t.micMixLabel}>
                     <Toggle
                       checked={s.micPassthroughEnabled}
@@ -442,7 +442,7 @@ const MixerChannels = memo(function MixerChannels() {
                           onChange={(micPushToTalkHotkey) => void updateSettings({ micPushToTalkHotkey }, true)}
                         />
                       </OptionRow>
-                      <div className="text-(length:--fs-11-5) text-muted mt-1">{t.micPttRelease}</div>
+                      <div className="text-(length:--fs-12) text-muted mt-1">{t.micPttRelease}</div>
                       <OptionSlider
                         value={s.micPushToTalkReleaseMs}
                         min={0}
@@ -468,7 +468,7 @@ const MixerChannels = memo(function MixerChannels() {
                   </OptionRow>
                   {s.noiseGateEnabled && (
                     <>
-                      <div className="text-(length:--fs-11-5) text-muted mt-1">{t.gateThreshold}</div>
+                      <div className="text-(length:--fs-12) text-muted mt-1">{t.gateThreshold}</div>
                       <OptionSlider
                         value={s.noiseGateThresholdDb}
                         min={-70}
@@ -514,8 +514,8 @@ const MixerChannels = memo(function MixerChannels() {
               <Popover width={356} trigger={SoundTrigger}>
                 {(close) => (
                   <>
-                    <div className="section-label mb-1">{t.soundOptions}</div>
-                    <div className="text-(length:--fs-11-5) text-muted mt-1 mb-1.5">{t.transitionLabel}</div>
+                    <div className="section-label mb-2">{t.soundOptions}</div>
+                    <div className="text-(length:--fs-12) text-muted mt-1 mb-2">{t.transitionLabel}</div>
                     <div className="seg w-full">
                       {TRANSITION_MODES.map((mode) => (
                         <button
@@ -531,7 +531,7 @@ const MixerChannels = memo(function MixerChannels() {
                     </div>
                     {s.transitionMode !== 'None' && (
                       <>
-                        <div className="text-(length:--fs-11-5) text-muted mt-2">{t.transitionDurationLabel}</div>
+                        <div className="text-(length:--fs-12) text-muted mt-2">{t.transitionDurationLabel}</div>
                         <OptionSlider
                           value={s.transitionDurationSec}
                           min={0.2}
@@ -556,7 +556,7 @@ const MixerChannels = memo(function MixerChannels() {
                           close()
                           setShowMusicModal(true)
                         }}
-                        className="btn btn-outline h-7"
+                        className="btn btn-outline"
                       >
                         {t.configure}
                       </button>
@@ -566,7 +566,7 @@ const MixerChannels = memo(function MixerChannels() {
                     </OptionRow>
                     {s.duckingEnabled && (
                       <>
-                        <div className="text-(length:--fs-11-5) text-muted mt-1">{t.duckingAmount}</div>
+                        <div className="text-(length:--fs-12) text-muted mt-1">{t.duckingAmount}</div>
                         <OptionSlider
                           value={s.duckingAmountDb}
                           min={-24}
@@ -576,7 +576,7 @@ const MixerChannels = memo(function MixerChannels() {
                           onChange={live('duckingAmountDb')}
                           onDoubleClick={() => void updateSettings({ duckingAmountDb: -12 }, true)}
                         />
-                        <div className="text-(length:--fs-11-5) text-muted mt-1">{t.duckingThreshold}</div>
+                        <div className="text-(length:--fs-12) text-muted mt-1">{t.duckingThreshold}</div>
                         <OptionSlider
                           value={s.duckingThresholdDb}
                           min={-55}
@@ -617,7 +617,7 @@ const MixerChannels = memo(function MixerChannels() {
                 onClick={() => void updateSettings({ browserMixEnabled: !s.browserMixEnabled }, true)}
                 title={s.browserMixEnabled ? t.browserMixOn : t.browserMixOff}
                 aria-pressed={s.browserMixEnabled}
-                className={`h-5 px-1.5 rounded text-(length:--fs-10-5) font-medium inline-flex items-center gap-1 border cursor-pointer transition-colors active:scale-95 ${
+                className={`h-5 px-2 rounded text-(length:--fs-11) font-medium inline-flex items-center gap-1 border cursor-pointer transition-colors active:scale-95 ${
                   s.browserMixEnabled
                     ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-accent'
                     : 'border-subtle text-muted hover:text-primary hover-surface'
@@ -647,7 +647,7 @@ const MixerChannels = memo(function MixerChannels() {
                 type="button"
                 onClick={() => void openBrowser()}
                 title={t.browserOpenHint}
-                className="h-6 px-2 rounded-md text-(length:--fs-12) text-muted hover:text-primary hover-surface cursor-pointer"
+                className="h-6 px-2 -ml-1 rounded-md text-(length:--fs-12) text-muted hover:text-primary hover-surface cursor-pointer"
               >
                 {t.openBrowserShort}
               </button>
@@ -672,7 +672,7 @@ const MixerChannels = memo(function MixerChannels() {
             options={
               <div className="flex items-center gap-1 shrink-0">
                 {appAudioReady && (
-                  <span className="h-5 px-1.5 rounded text-(length:--fs-10-5) font-medium inline-flex items-center border border-subtle text-muted whitespace-nowrap">
+                  <span className="h-5 px-2 rounded text-(length:--fs-11) font-medium inline-flex items-center border border-subtle text-muted whitespace-nowrap">
                     {s.appAudioMode === 'System' ? t.appAudioAll : t.appAudioCount(s.appAudioApps.length)}
                   </span>
                 )}
@@ -703,7 +703,7 @@ const MixerChannels = memo(function MixerChannels() {
               <button
                 type="button"
                 onClick={() => toggleAppAudioPanel.current()}
-                className="h-6 px-2 rounded-md text-(length:--fs-12) text-muted hover:text-primary hover-surface cursor-pointer"
+                className="h-6 px-2 -ml-1 rounded-md text-(length:--fs-12) text-muted hover:text-primary hover-surface cursor-pointer"
               >
                 {t.appAudioPick}
               </button>
@@ -796,7 +796,7 @@ export function MixerDock() {
   const fmtClock = primaryTotalSec > 0 && primaryTotalSec < 1 ? formatSec : formatClock
 
   return (
-    <footer className="px-4 pt-2.5 pb-3 border-t border-subtle bg-surface flex flex-col gap-2.5 shrink-0 select-none shadow-[0_-1px_0_rgba(0,0,0,0.25)]">
+    <footer className="p-3 border-t border-subtle bg-surface flex flex-col gap-3 shrink-0 select-none shadow-[0_-1px_0_rgba(0,0,0,0.25)]">
       {/* Now playing: transport, title and scrubber, then the panic button */}
       <div className="flex items-stretch gap-3">
         <div className="flex items-center gap-1 shrink-0" role="group" aria-label={t.nowPlaying}>
@@ -840,7 +840,7 @@ export function MixerDock() {
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-(length:--fs-14) font-semibold text-primary truncate">{primaryVoice.name}</span>
                 {playlist.active && playlistVoice && (
-                  <span className="text-(length:--fs-11) leading-5 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0 flex items-center gap-1">
+                  <span className="text-(length:--fs-11) leading-5 px-2 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0 flex items-center gap-1">
                     <ListMusic className="w-3 h-3" />
                     {playlist.index + 1}/{playlist.count}
                   </span>
@@ -849,12 +849,12 @@ export function MixerDock() {
                   <span className="text-(length:--fs-12) text-muted truncate">{t.playlistNextUp(playlist.nextName)}</span>
                 )}
                 {activeVoices.length > 1 && (
-                  <span className="text-(length:--fs-11) leading-5 px-1.5 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0">
+                  <span className="text-(length:--fs-11) leading-5 px-2 rounded bg-[var(--bg-hover)] text-secondary tnum shrink-0">
                     +{activeVoices.length - 1}
                   </span>
                 )}
                 {primaryVoice.isLocalPreviewOnly && (
-                  <span className="text-(length:--fs-11) leading-5 px-1.5 rounded bg-[var(--bg-hover)] text-secondary shrink-0 flex items-center gap-1">
+                  <span className="text-(length:--fs-11) leading-5 px-2 rounded bg-[var(--bg-hover)] text-secondary shrink-0 flex items-center gap-1">
                     <Headphones className="w-3 h-3" />
                     {t.preview}
                   </span>
@@ -921,15 +921,15 @@ export function MixerDock() {
           onClick={() => void stopAll()}
           title={stopAllHotkey ? `${t.stopAll} · ${stopAllHotkey}` : t.stopAll}
           data-live={activeVoices.length > 0}
-          className={`btn self-stretch h-auto min-h-[64px] min-w-[112px] w-auto max-w-[168px] px-3 flex-col !gap-1 !rounded-[10px] shrink-0 ${
+          className={`btn self-stretch h-auto min-h-[64px] min-w-[112px] w-auto max-w-[168px] px-3 flex-col !gap-1 !rounded-lg shrink-0 ${
             activeVoices.length > 0 ? 'btn-danger' : 'btn-danger-soft'
           }`}
         >
-          <span className="flex items-center gap-1.5 text-(length:--fs-13) font-semibold">
+          <span className="flex items-center gap-2 text-(length:--fs-13) font-semibold">
             <Square className="w-2.5 h-2.5 fill-current" />
             <span>{t.stopAll}</span>
           </span>
-          {stopAllHotkey && <span className={`keycap truncate max-w-full !text-(length:--fs-10) ${activeVoices.length > 0 ? '!bg-none !bg-black/20 !border-white/20 !text-white/90 !shadow-none' : ''}`}>{stopAllHotkey}</span>}
+          {stopAllHotkey && <span className={`keycap truncate max-w-full !text-(length:--fs-11) ${activeVoices.length > 0 ? '!bg-none !bg-black/20 !border-white/20 !text-white/90 !shadow-none' : ''}`}>{stopAllHotkey}</span>}
         </button>
       </div>
 

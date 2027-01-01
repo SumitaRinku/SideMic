@@ -204,7 +204,7 @@ export function Select({
     }
   }
 
-  const sizeClass = size === 'sm' ? 'h-7 text-(length:--fs-12) pl-2 pr-1.5' : 'h-[30px] text-(length:--fs-12-5) pl-2.5 pr-2'
+  const sizeClass = size === 'sm' ? 'h-7 text-(length:--fs-12) pl-2 pr-2' : 'h-8 text-(length:--fs-13) pl-3 pr-2'
 
   return (
     <>
@@ -218,7 +218,7 @@ export function Select({
         title={title ?? selected?.text}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
-        className={`field select-trigger ${sizeClass} inline-flex items-center gap-1.5 cursor-pointer text-left ${className}`}
+        className={`field select-trigger ${sizeClass} inline-flex items-center gap-2 cursor-pointer text-left ${className}`}
         data-open={open}
       >
         {leading && <span className="text-muted shrink-0 flex">{leading}</span>}
@@ -254,7 +254,7 @@ export function Select({
               return (
                 <div key={`${opt.group ?? ''}-${opt.value}-${i}`}>
                   {showGroupHeader && (
-                    <div className={`px-2.5 py-1 text-(length:--fs-10-5) font-medium uppercase tracking-wider text-muted ${i > 0 ? 'mt-1 pt-1.5 border-t border-subtle' : ''}`}>
+                    <div className={`px-2 py-1 text-(length:--fs-11) font-medium uppercase tracking-wider text-muted ${i > 0 ? 'mt-1 pt-2 border-t border-subtle' : ''}`}>
                       {opt.group}
                     </div>
                   )}
@@ -266,7 +266,7 @@ export function Select({
                     onMouseEnter={() => !opt.disabled && setActiveIndex(i)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => commit(i)}
-                    className={`min-h-8 pl-2.5 pr-2 py-1.5 rounded-md flex items-center gap-2 text-(length:--fs-12-5) select-none ${
+                    className={`min-h-8 px-2 py-1 rounded-md flex items-center gap-2 text-(length:--fs-13) select-none ${
                       opt.disabled
                         ? 'text-muted opacity-50 cursor-default'
                         : `cursor-pointer ${isActive ? 'bg-[var(--bg-hover)] text-primary' : 'text-secondary'}`

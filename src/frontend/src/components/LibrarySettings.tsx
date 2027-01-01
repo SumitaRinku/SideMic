@@ -22,11 +22,11 @@ function Issue({
   action: React.ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5 border-t border-subtle first:border-t-0">
-      <div className="min-w-0 flex items-start gap-2.5">
+    <div className="flex items-center justify-between gap-4 py-2 border-t border-subtle first:border-t-0">
+      <div className="min-w-0 flex items-start gap-2">
         <TriangleAlert className="w-3.5 h-3.5 mt-[3px] text-warning shrink-0" />
         <div className="min-w-0">
-          <div className="text-(length:--fs-12-5) text-primary">
+          <div className="text-(length:--fs-13) text-primary">
             {title}
             <HelpTip>{hint}</HelpTip>
           </div>
@@ -125,7 +125,7 @@ export function LibrarySettings() {
       <Section title={t.libraryLocation} help={t.libraryLocationHelp}>
 
         {info?.locationError && (
-          <div className="rounded-lg border border-[var(--warning)]/35 bg-warning-soft px-3 py-2.5 mb-2 flex items-start justify-between gap-3">
+          <div className="rounded-lg border border-[var(--warning)]/35 bg-warning-soft px-3 py-2 mb-2 flex items-start justify-between gap-3">
             <StatusNote tone="warn">{t.libraryUnreachable(info.locationError)}</StatusNote>
             <button
               type="button"
@@ -133,7 +133,7 @@ export function LibrarySettings() {
               onClick={() =>
                 void run('reset', () => callSafe(api.resetLibraryLocation()), (res) => res.changed && showToast(t.librarySwitched))
               }
-              className="btn btn-outline h-7 shrink-0"
+              className="btn btn-outline shrink-0"
             >
               {t.libraryUseDefaultFromNowOn}
             </button>
@@ -141,9 +141,9 @@ export function LibrarySettings() {
         )}
 
         <div className="flex items-center gap-2 pb-1">
-          <div className="field flex-1 min-w-0 h-9 flex items-center gap-2.5 !bg-[var(--bg-inset)]" title={info?.directory}>
+          <div className="field flex-1 min-w-0 h-9 flex items-center gap-2 !bg-[var(--bg-inset)]" title={info?.directory}>
             <HardDrive className="w-4 h-4 text-muted shrink-0" />
-            <span className="flex-1 min-w-0 truncate text-(length:--fs-12-5) text-primary select-text">{info?.directory ?? '…'}</span>
+            <span className="flex-1 min-w-0 truncate text-(length:--fs-13) text-primary select-text">{info?.directory ?? '…'}</span>
             {info && (
               <span className="chip shrink-0" data-on={!info.isDefault}>
                 {info.isDefault ? t.libraryDefaultLocation : t.libraryCustomLocation}
@@ -217,7 +217,7 @@ export function LibrarySettings() {
 
       <Section
         title={t.libraryFiles}
-        action={info && <span className="text-(length:--fs-11-5) text-muted tnum">{t.libraryStats(info.clipCount, formatBytes(info.libraryBytes))}</span>}
+        action={info && <span className="text-(length:--fs-12) text-muted tnum">{t.libraryStats(info.clipCount, formatBytes(info.libraryBytes))}</span>}
       >
         {!info ? (
           <div className="h-9 flex items-center text-muted">
@@ -241,7 +241,7 @@ export function LibrarySettings() {
                         showToast(res.relinked > 0 ? t.libraryRelinked(res.relinked, res.stillMissing) : t.libraryRelinkNone)
                       })
                     }
-                    className="btn btn-outline h-7"
+                    className="btn btn-outline"
                   >
                     {spin('relink', <FolderSearch className="w-3.5 h-3.5" />)}
                     <span>{t.libraryRelink}</span>
@@ -262,7 +262,7 @@ export function LibrarySettings() {
                         showToast(t.libraryConsolidated(res.changed))
                       )
                     }
-                    className="btn btn-outline h-7"
+                    className="btn btn-outline"
                   >
                     {spin('consolidate', <Copy className="w-3.5 h-3.5" />)}
                     <span>{t.libraryConsolidate}</span>
@@ -279,7 +279,7 @@ export function LibrarySettings() {
                     type="button"
                     disabled={busy !== null}
                     onClick={handleClean}
-                    className={`btn h-7 ${confirmKind === 'clean' ? 'btn-danger' : 'btn-danger-soft'}`}
+                    className={`btn ${confirmKind === 'clean' ? 'btn-danger' : 'btn-danger-soft'}`}
                   >
                     {spin('clean', <Trash2 className="w-3.5 h-3.5" />)}
                     <span>{confirmKind === 'clean' ? t.libraryCleanConfirm : t.libraryClean}</span>

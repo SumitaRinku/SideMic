@@ -39,7 +39,7 @@ export function RemoteApprovalPrompt() {
           key={p.id}
           data-state={state}
           style={{ boxShadow: 'var(--shadow-pop)' }}
-          className="vox-slide-right rounded-xl bg-elevated border border-subtle p-3.5 flex flex-col gap-2.5"
+          className="vox-slide-right rounded-xl bg-elevated border border-subtle p-4 flex flex-col gap-2"
         >
           <div className="flex items-start gap-3">
             <span className="w-8 h-8 rounded-lg bg-[var(--bg-hover)] grid place-items-center shrink-0">
@@ -47,15 +47,15 @@ export function RemoteApprovalPrompt() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-(length:--fs-13) font-medium text-primary">{t.remoteRequestTitle}</div>
-              <div className="text-(length:--fs-12-5) text-secondary truncate">{p.name}</div>
-              <div className="text-(length:--fs-11-5) text-muted tnum">{t.remoteAsks(p.ip)}</div>
+              <div className="text-(length:--fs-13) text-secondary truncate">{p.name}</div>
+              <div className="text-(length:--fs-12) text-muted tnum">{t.remoteAsks(p.ip)}</div>
             </div>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline h-7">
+            <button type="button" onClick={() => void run(() => api.remoteDeviceDeny(p.id))} className="btn btn-outline">
               {t.remoteDeny}
             </button>
-            <button type="button" onClick={() => void run(() => api.remoteDeviceAllow(p.id))} className="btn btn-primary h-7">
+            <button type="button" onClick={() => void run(() => api.remoteDeviceAllow(p.id))} className="btn btn-primary">
               {t.remoteAllow}
             </button>
           </div>
