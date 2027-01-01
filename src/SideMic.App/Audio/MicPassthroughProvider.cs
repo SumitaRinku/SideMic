@@ -19,7 +19,7 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
     private ISampleProvider? _resampler;
     private string? _activeDeviceId;
     private float _muteRamp = 1f;
-    private float _peak;
+    private readonly LevelMeter _meter = new();
     private float _rms;
     private bool _disposed;
 
@@ -41,8 +41,9 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
         set => _noiseGate.ThresholdDb = value;
     }
 
-    public float Peak => Volatile.Read(ref _peak);
+    /// <summary>Loudness of the latest buffer, for ducking; the meter uses <see cref="TakeLevel"/>.</summary>
     public float Rms => Volatile.Read(ref _rms);
+    public (float Peak, float Rms) TakeLevel() => _meter.Take();
     public bool IsGateOpen => _noiseGate.IsGateOpen;
     public string? ActiveDeviceId => _activeDeviceId;
     public string? LastError { get; private set; }
@@ -132,7 +133,6 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
         if (!Enabled || _capture is null)
         {
             Array.Clear(buffer, offset, count);
-            Volatile.Write(ref _peak, Volatile.Read(ref _peak) * 0.7f);
             Volatile.Write(ref _rms, 0f);
             return count;
         }
@@ -160,9 +160,8 @@ public sealed class MicPassthroughProvider : ISampleProvider, IDisposable
 
         _noiseGate.Process(span);
 
-        var (p, r) = MeteringSampleProvider.MeasureAndDecay(span, Volatile.Read(ref _peak));
-        Volatile.Write(ref _peak, p);
-        Volatile.Write(ref _rms, r);
+        _meter.Add(span);
+        Volatile.Write(ref _rms, AudioMath.ComputeRms(span));
         return count;
     }
 
