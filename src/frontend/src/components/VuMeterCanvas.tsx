@@ -6,13 +6,13 @@ export const METER_FLOOR_DB = -54
 
 export type MeterChannel = 'soundboard' | 'mic' | 'virtualOut' | 'monitor' | 'browser' | 'appAudio'
 
-const pick: Record<MeterChannel, (m: MeterSnapshot) => [number, number]> = {
-  soundboard: (m) => [m.soundboardPeak, m.soundboardRms],
-  mic: (m) => [m.micPeak, m.micRms],
-  virtualOut: (m) => [m.virtualOutPeak, m.virtualOutRms],
-  monitor: (m) => [m.monitorPeak, m.monitorRms],
-  browser: (m) => [m.browserPeak, m.browserRms],
-  appAudio: (m) => [m.appAudioPeak, m.appAudioRms],
+const pick: Record<MeterChannel, (m: MeterSnapshot) => number> = {
+  soundboard: (m) => m.soundboardPeak,
+  mic: (m) => m.micPeak,
+  virtualOut: (m) => m.virtualOutPeak,
+  monitor: (m) => m.monitorPeak,
+  browser: (m) => m.browserPeak,
+  appAudio: (m) => m.appAudioPeak,
 }
 
 /** Position (0..1) of a dBFS value on the meter scale. */
@@ -136,8 +136,7 @@ export function VuMeterCanvas({ channel, width = 184, height = 8, readoutRef }: 
     }
 
     const onMeters = (m: MeterSnapshot) => {
-      const [peak, rms] = pick[channel](m)
-      targetDb = linToDb(Math.max(rms * 1.4, peak * 0.85))
+      targetDb = linToDb(pick[channel](m))
       if (!raf) {
         last = performance.now()
         raf = requestAnimationFrame(tick)

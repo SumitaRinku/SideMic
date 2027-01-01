@@ -122,16 +122,11 @@ public sealed class AudioEngine : IDisposable
     private float[] _monSbBuf = new float[16384];
     private float[] _monVoiceTemp = new float[16384];
 
-    private float _soundboardPeak;
-    private float _soundboardRms;
-    private float _virtualOutPeak;
-    private float _virtualOutRms;
-    private float _monitorPeak;
-    private float _monitorRms;
-    private float _browserPeak;
-    private float _browserRms;
-    private float _appAudioPeak;
-    private float _appAudioRms;
+    private readonly LevelMeter _soundboardMeter = new();
+    private readonly LevelMeter _virtualOutMeter = new();
+    private readonly LevelMeter _monitorMeter = new();
+    private readonly LevelMeter _browserMeter = new();
+    private readonly LevelMeter _appAudioMeter = new();
 
     // Smooth per-frame ramps (eliminates zipper noise when dragging sliders)
     private float _duckingGain = 1f;
@@ -996,21 +991,10 @@ public sealed class AudioEngine : IDisposable
             _monitorMicRing.Write(_monMicWriteBuf.AsSpan(0, count));
         }
 
-        var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_virtSbBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
-        Volatile.Write(ref _soundboardPeak, sbPeak);
-        Volatile.Write(ref _soundboardRms, sbRms);
-
-        var (brPeak, brRms) = MeteringSampleProvider.MeasureAndDecay(_virtBrowserBuf.AsSpan(0, count), Volatile.Read(ref _browserPeak));
-        Volatile.Write(ref _browserPeak, brPeak);
-        Volatile.Write(ref _browserRms, brRms);
-
-        var (appPeak, appRms) = MeteringSampleProvider.MeasureAndDecay(_virtAppBuf.AsSpan(0, count), Volatile.Read(ref _appAudioPeak));
-        Volatile.Write(ref _appAudioPeak, appPeak);
-        Volatile.Write(ref _appAudioRms, appRms);
-
-        var (outPeak, outRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _virtualOutPeak));
-        Volatile.Write(ref _virtualOutPeak, outPeak);
-        Volatile.Write(ref _virtualOutRms, outRms);
+        _soundboardMeter.Add(_virtSbBuf.AsSpan(0, count));
+        _browserMeter.Add(_virtBrowserBuf.AsSpan(0, count));
+        _appAudioMeter.Add(_virtAppBuf.AsSpan(0, count));
+        _virtualOutMeter.Add(buffer.AsSpan(offset, count));
 
         return count;
     }
@@ -1055,9 +1039,7 @@ public sealed class AudioEngine : IDisposable
                 _monMicBuf[i + 1] *= _monMicRamp;
             }
 
-            var (sbPeak, sbRms) = MeteringSampleProvider.MeasureAndDecay(_monTeeBuf.AsSpan(0, count), Volatile.Read(ref _soundboardPeak));
-            Volatile.Write(ref _soundboardPeak, sbPeak);
-            Volatile.Write(ref _soundboardRms, sbRms);
+            _soundboardMeter.Add(_monTeeBuf.AsSpan(0, count));
         }
 
         MixVoices(_localPreviewVoices, _monPreviewBuf, count, ref _monVoiceTemp, ref _monPreviewSnapshot);
@@ -1091,9 +1073,7 @@ public sealed class AudioEngine : IDisposable
             buffer[offset + i + 1] = AudioMath.SoftClip((_monTeeBuf[i + 1] * sbGain + _monMicBuf[i + 1] * micGain + _monPreviewBuf[i + 1] * previewGain) * _monitorEnableRamp);
         }
 
-        var (mPeak, mRms) = MeteringSampleProvider.MeasureAndDecay(buffer.AsSpan(offset, count), Volatile.Read(ref _monitorPeak));
-        Volatile.Write(ref _monitorPeak, mPeak);
-        Volatile.Write(ref _monitorRms, mRms);
+        _monitorMeter.Add(buffer.AsSpan(offset, count));
 
         return count;
     }
@@ -1167,22 +1147,30 @@ public sealed class AudioEngine : IDisposable
 
         PruneOrphanedVoices();
 
+        // Read even while hidden, so reopening the window doesn't show a level from minutes ago.
+        var soundboard = _soundboardMeter.Take();
+        var mic = _micProvider.TakeLevel();
+        var virtualOut = _virtualOutMeter.Take();
+        var monitor = _monitorMeter.Take();
+        var browser = _browserMeter.Take();
+        var appAudio = _appAudioMeter.Take();
+
         if (!_windowVisible) return;
 
         var snapshot = new MeterSnapshot
         {
-            SoundboardPeak = Volatile.Read(ref _soundboardPeak),
-            SoundboardRms = Volatile.Read(ref _soundboardRms),
-            MicPeak = _micProvider.Peak,
-            MicRms = _micProvider.Rms,
-            VirtualOutPeak = Volatile.Read(ref _virtualOutPeak),
-            VirtualOutRms = Volatile.Read(ref _virtualOutRms),
-            MonitorPeak = Volatile.Read(ref _monitorPeak),
-            MonitorRms = Volatile.Read(ref _monitorRms),
-            BrowserPeak = Volatile.Read(ref _browserPeak),
-            BrowserRms = Volatile.Read(ref _browserRms),
-            AppAudioPeak = Volatile.Read(ref _appAudioPeak),
-            AppAudioRms = Volatile.Read(ref _appAudioRms),
+            SoundboardPeak = soundboard.Peak,
+            SoundboardRms = soundboard.Rms,
+            MicPeak = mic.Peak,
+            MicRms = mic.Rms,
+            VirtualOutPeak = virtualOut.Peak,
+            VirtualOutRms = virtualOut.Rms,
+            MonitorPeak = monitor.Peak,
+            MonitorRms = monitor.Rms,
+            BrowserPeak = browser.Peak,
+            BrowserRms = browser.Rms,
+            AppAudioPeak = appAudio.Peak,
+            AppAudioRms = appAudio.Rms,
             MicGateOpen = _micProvider.IsGateOpen,
             DuckingActive = _duckingActive
         };

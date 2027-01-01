@@ -138,6 +138,7 @@ function Channel({
   toggleTitle,
   onToggle,
   meter,
+  help,
   options,
   children,
 }: {
@@ -148,6 +149,7 @@ function Channel({
   toggleTitle?: string
   onToggle?: () => void
   meter: MeterChannel
+  help?: string
   options?: React.ReactNode
   children: React.ReactNode
 }) {
@@ -156,7 +158,7 @@ function Channel({
       data-on={on}
       className="min-w-0 rounded-lg bg-[var(--bg-inset)] border border-subtle [box-shadow:var(--shadow-inset)] px-2 pt-1 pb-2 flex flex-col gap-1"
     >
-      <div className="flex items-center gap-1 min-w-0">
+      <div className="@container flex items-center gap-1 min-w-0">
         {/* The channel name is its on/off switch; the lamp shows whether it is passing signal. */}
         <button
           type="button"
@@ -171,6 +173,7 @@ function Channel({
           <span className={`shrink-0 ${on ? 'text-secondary' : 'text-danger'}`}>{icon}</span>
           <span className="truncate">{label}</span>
         </button>
+        {help && <span className="-ml-3 shrink-0"><HelpTip>{help}</HelpTip></span>}
         <div className="flex-1" />
         {options}
       </div>
@@ -611,6 +614,7 @@ const MixerChannels = memo(function MixerChannels() {
             toggleTitle={browserIsOpen ? (browserMuted ? t.browserUnmutePage : t.browserMutePage) : undefined}
             onToggle={browserIsOpen ? () => void callSafe(api.browserCommand('mute', !browserMuted)) : undefined}
             meter="browser"
+            help={t.sendOnlyHelp}
             options={
               <button
                 type="button"
@@ -669,10 +673,12 @@ const MixerChannels = memo(function MixerChannels() {
             toggleTitle={appAudioReady ? (s.appAudioEnabled ? t.clickToMute : t.clickToUnmute) : undefined}
             onToggle={appAudioReady ? () => void updateSettings({ appAudioEnabled: !s.appAudioEnabled }, true) : undefined}
             meter="appAudio"
+            help={t.sendOnlyHelp}
             options={
               <div className="flex items-center gap-1 shrink-0">
                 {appAudioReady && (
-                  <span className="h-5 px-2 rounded text-(length:--fs-11) font-medium inline-flex items-center border border-subtle text-muted whitespace-nowrap">
+                  // Gives way to the channel name when the window is narrow.
+                  <span className="h-5 px-2 rounded text-(length:--fs-11) font-medium hidden @min-[180px]:inline-flex items-center border border-subtle text-muted whitespace-nowrap">
                     {s.appAudioMode === 'System' ? t.appAudioAll : t.appAudioCount(s.appAudioApps.length)}
                   </span>
                 )}
